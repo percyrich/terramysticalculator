@@ -26,13 +26,20 @@ public sealed record TerrainTransformed(int Hex, Terrain From, Terrain To) : Gam
 public sealed record DwellingBuilt(Piece Dwelling, int FromSlot, int Hex) : GameEvent;
 public sealed record BuildingUpgraded(Piece Building, int FromSlot, int Hex) : GameEvent; // the new building
 public sealed record BuildingReturned(Piece Building, int FromHex, int ToSlot) : GameEvent; // the one it replaced
-public sealed record SpadesGained(Faction Faction, int Count) : GameEvent;
+// Source, Trigger: what gave them (the view's light runs from both to the spades waiting on the player's panel; null:
+// not shown). Held: they wait to be spent (PlayerState.SpadesOwed); false for the factions that get something else for
+// them instead (Rules.GainSpades).
+public sealed record SpadesGained(Faction Faction, int Count, PointsArea? Source = null, PointsArea? Trigger = null,
+    bool Held = true) : GameEvent;
 public sealed record SpadesSpent(Faction Faction, int Hex, Terrain From, Terrain To, int FreeSpades, int PaidSpades) : GameEvent;
 public sealed record SpadesForfeited(Faction Faction, int Count) : GameEvent;
 public sealed record TownFormed(Faction Faction, KeyTile Tile, int Hex, ValueList<int> Hexes) : GameEvent;
 public sealed record LandscapePlaced(Piece Landscape, int Hex) : GameEvent;
 public sealed record LandscapeBonusOffered(Faction Faction, LandscapeOffer Offer) : GameEvent;
 public sealed record BridgesSkipped(Faction Faction, int Count) : GameEvent;
+// Bridges owed, to place at once (PlaceBridge). Source: what gave them (the view's light runs from it to the player's
+// bridges).
+public sealed record BridgesGained(Faction Faction, int Count, PointsArea? Source = null) : GameEvent;
 
 // ---------- Priests, tracks, favours ----------
 public sealed record PriestGained(Piece Priest) : GameEvent;
@@ -66,6 +73,10 @@ public sealed record PowerTokensAdded(Faction Faction, int Bowl, int Count, Powe
 public sealed record VictoryPointsGained(Faction Faction, int Amount, int NewTotal,
     PointsArea? Source = null, PointsArea? Trigger = null) : GameEvent;
 
+// Final scoring's points (EndGame.Finish), each from what scored them: the coins, a track, the largest network, the
+// final scoring tile. Not VictoryPointsGained: the log and the statistics take final scoring from GameState.FinalScores.
+public sealed record FinalPointsScored(Faction Faction, int Amount, PointsArea Source, PointsArea Trigger) : GameEvent;
+
 // Where victory points come from or what set them off, for the view: something on the board or on the scoring
 // player's panel.
 public abstract record PointsArea
@@ -81,6 +92,15 @@ public abstract record PointsArea
     public sealed record OnBridge(Bridge Bridge) : PointsArea; // a bridge on the map
     public sealed record KeyOn(int Hex) : PointsArea;          // the key token placed on that hex
     public sealed record Landscape(int Hex) : PointsArea;      // a special landscape on the map
+    // Spades and bridges gained (SpadesGained, BridgesGained) and final scoring (FinalPointsScored):
+    public sealed record PowerAction(int Action) : PointsArea;          // that power action on the board
+    public sealed record Octagon(BonusActionId Bonus) : PointsArea;     // that bonus action on the player's panel
+    public sealed record BookAction : PointsArea;                       // the player's book action
+    public sealed record Marker(Track Track) : PointsArea;              // the player's marker on that track
+    public sealed record CultTrack(Track Track) : PointsArea;           // that track
+    public sealed record Coins : PointsArea;                            // the player's coins
+    public sealed record Network(ValueList<int> Hexes) : PointsArea;    // the buildings of the player's largest network
+    public sealed record FinalTile : PointsArea;                        // Fire & Ice's final scoring tile
 }
 
 // ---------- Faction abilities ----------

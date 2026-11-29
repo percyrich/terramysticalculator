@@ -181,12 +181,16 @@ public static partial class Rules
 
     // Spades gained, to spend at once (SpendSpades). Factions without spades get something else: the Dragonlords a new
     // power token in bowl 1 per spade, the Acolytes a step per spade on a track of their choice (TakeCultStep); the
-    // Riverwalkers lose them.
-    private static GameState GainSpades(GameState state, Faction faction, int count, List<GameEvent> events, List<Issue>? warnings = null)
+    // Riverwalkers lose them. source, trigger: what gave them, for the view's light (SpadesGained; trigger null: the
+    // source).
+    private static GameState GainSpades(GameState state, Faction faction, int count, List<GameEvent> events, List<Issue>? warnings = null,
+        PointsArea? source = null, PointsArea? trigger = null)
     {
         if (count == 0)
             return state;
-        events.Add(new SpadesGained(faction, count));
+        // Not held for the factions below (they get something else); held, to spend, once past them.
+        var gained = events.Count;
+        events.Add(new SpadesGained(faction, count, source, trigger ?? source, Held: false));
         switch (faction)
         {
             case Faction.Dragonlords:
@@ -217,6 +221,7 @@ public static partial class Rules
                 warnings?.Add(new Issue(Severity.Note, $"The {Name(faction)} can't use spades, so {(count == 1 ? "the spade is" : $"the {count} spades are")} lost."));
                 return state;
         }
+        events[gained] = new SpadesGained(faction, count, source, trigger ?? source);
         return state.WithPlayer(state[faction] with { SpadesOwed = state[faction].SpadesOwed + count });
     }
 

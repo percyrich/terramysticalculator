@@ -193,7 +193,7 @@ public partial class Main : Control
         GameState before = _history.Current;
         MoveResult result = _history.Apply(move);
         ShowIssues(result.Issues); // errors for refused moves, warnings (e.g. debt) for accepted ones
-        List<Gain> gains = TakeGainsInFlight(result, before); // the counts wait for their lights (MainPoints.cs)
+        List<Gain> gains = TakeGainsInFlight(result, before, move); // the counts wait for their lights (MainPoints.cs)
         Render(animate: true);
         QueueGains(gains);
         FlyRocks(result); // the Geologists' rock onto their wheel (MainFanFactionsEmberGeologistsChangelings.cs)
@@ -380,13 +380,13 @@ public partial class Main : Control
             case Phase.ChoosingGame:
                 return _gameChosen ? "Click confirm to start with these options" : "Choose a game";
             case Phase.ChoosingFactions when TerrainChooser(state) is PlayerState choosing:
-                return $"{Who(choosing.Faction)} must choose their starting terrain: click one on the wheel";
+                return $"{Who(choosing.Faction)} must choose their starting terrain";
             case Phase.ChoosingFactions when Owing(p => p.FavoursOwed > 0) is PlayerState owing:
-                return $"{Who(owing.Faction)} must choose a favour: click one";
+                return $"{Who(owing.Faction)} must choose a favour";
             case Phase.ChoosingFactions:
                 return Rules.Apply(state, new ConfirmFactions()).Accepted ? "Choose more factions, or click confirm" : "Choose factions";
             case Phase.ChoosingVolcanoTerrain:
-                return $"{Who(TerrainChooser(state)?.Faction)} must choose their starting terrain: click one on the wheel";
+                return $"{Who(TerrainChooser(state)?.Faction)} must choose their starting terrain";
             case Phase.ChoosingTurnOrder:
                 return state.IsTurnOrderComplete ? "Turn order set: click confirm" : "Click the factions in turn order";
             case Phase.ChoosingMap:
@@ -399,7 +399,7 @@ public partial class Main : Control
             case Phase.ChoosingPassTiles:
                 return state.ChosenPassTiles.Count >= state.PassTilesNeeded
                     ? $"Click more pass tiles, or click confirm to start ({state.ChosenPassTiles.Count} chosen)"
-                    : $"Click the pass tiles in this game ({state.ChosenPassTiles.Count} chosen, at least {state.PassTilesNeeded})"
+                    : $"Click the pass tiles in this game ({state.ChosenPassTiles.Count} chosen of {state.PassTilesNeeded})"
                       + (state.Options.Calculator && state.ChosenPassTiles.Count == 0 ? " - or proceed with all" : "");
             case Phase.PlacingDwellings:
                 return $"{Who(state.ActivePlayer)} must place a starting dwelling";

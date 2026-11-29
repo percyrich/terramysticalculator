@@ -555,7 +555,8 @@ public static partial class Rules
             warnings.Add(new Issue(Severity.Note, $"No hex next to the {Name(faction)}' trading post can be transformed, so their free spade is lost."));
             return state;
         }
-        return GainSpades(state with { SpadedHexes = ValueList<int>.Empty, SpadeAnchorHex = hex }, faction, 1, events, warnings);
+        return GainSpades(state with { SpadedHexes = ValueList<int>.Empty, SpadeAnchorHex = hex }, faction, 1, events, warnings,
+            source: new PointsArea.OnHex(hex));
     }
 
     // ---------- Atlanteans ----------

@@ -197,9 +197,9 @@ public partial class Main
         _landscapes.Toggled += on => { if (on) _fanFactions.ButtonPressed = false; };
         _fanFactions.Toggled += on => { if (on) _landscapes.ButtonPressed = false; };
         _setUpInProgress = Check("SetUpInProgressCheck", "Set up a game in progress", false);
-        _calculator = Check("CalculatorCheck", "Calculator", false, "One faction against a neutral opponent, always in Free mode", newRow: false);
+        _calculator = Check("CalculatorCheck", "Calculator", false, "One faction against a neutral opponent", newRow: false);
         _calculator.Toggled += _ => RenderTopPanel(); // the rules slider hides
-        _calculatorStrict = Check("CalculatorStrictCheck", "Strict", false, "Debt is refused, and the +1 panel gives only power",
+        _calculatorStrict = Check("CalculatorStrictCheck", "Strict", false, "Debt is refused; the +1 panel gives only power",
             x: _calculator.Size.X + CalculatorStrictGap);
         _calculatorStrict.Disabled = true;
         _calculator.Toggled += on =>

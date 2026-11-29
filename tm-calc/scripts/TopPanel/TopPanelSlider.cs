@@ -36,9 +36,9 @@ public partial class TopPanelSlider : Control
     // One per notch, shown while the pointer is over that third of the slider (the Game modes doc's wording).
     public static readonly string[] Tooltips =
     {
-        "Plays by the rules: illegal moves and debt are refused.",
-        "Plays by the rules, but lets you go into debt with a warning.",
-        "Plan ahead: any faction, any number of actions, with normal costs and rewards.",
+        "Play every turn by the rules, debt is refused.",
+        "Play every turn by the rules, debt is allowed with a warning.",
+        "Any faction can take actions in any order, debt is allowed with a warning.",
     };
 
     public override string _GetTooltip(Vector2 atPosition) => Tooltips[Mathf.RoundToInt(NotchAt(atPosition.X))];

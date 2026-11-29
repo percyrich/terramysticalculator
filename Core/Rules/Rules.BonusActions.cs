@@ -47,7 +47,7 @@ public static partial class Rules
         var events = new List<GameEvent>();
         var warnings = new List<Issue>();
         var next = GainSpades(state with { ActionTaken = true, SpadedHexes = ValueList<int>.Empty }, move.Player,
-            BonusActions.Spades(spadeBonus.Action), events, warnings);
+            BonusActions.Spades(spadeBonus.Action), events, warnings, source: new PointsArea.Octagon(spadeBonus));
         if (spadeBonus.Action == BonusAction.SelkiesSpade) // shipping +1 until these spades are done (FinishSpading)
             next = next with { ShippingBoost = true };
         next = MarkBonusActionUsed(next, move.Player, spadeBonus);

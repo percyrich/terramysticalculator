@@ -233,11 +233,15 @@ public static partial class Rules
         };
         next = Receive(next, move.Player, action.Income, PowerSource.Income, events, warnings);
         if (action.Spades > 0)
-            next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty }, move.Player, action.Spades, events, warnings);
+            next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty }, move.Player, action.Spades, events, warnings,
+                source: new PointsArea.PowerAction(move.Action));
         if (action.Bridges > 0)
         {
             if (next.BridgesLeft(move.Player) - next[move.Player].BridgesOwed > 0 && BridgeSpots(next, move.Player).Count > 0)
+            {
                 next = next.WithPlayer(next[move.Player] with { BridgesOwed = next[move.Player].BridgesOwed + action.Bridges });
+                events.Add(new BridgesGained(move.Player, action.Bridges, new PointsArea.PowerAction(move.Action)));
+            }
             else
                 warnings.Add(new Issue(Severity.Note, $"The {Name(move.Player)} have no bridge left or nowhere to place one, so the power action is wasted."));
         }

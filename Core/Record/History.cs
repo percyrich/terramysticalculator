@@ -85,6 +85,7 @@ public sealed class History
 
     public GameState Current => _current.State;
     public IReadOnlyList<GameEvent> CurrentEvents => _current.Events; // what the current position's move brought about
+    public Move? CurrentMove => _current.Move;                         // the (last) move that made it; null at Session start
     public bool CanUndo => _current.Parent is not null;
     public bool CanRedo => NextOf(_current) is not null;
     public bool CanBookmark => _current.Bookmark is null;

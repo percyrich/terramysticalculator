@@ -174,6 +174,16 @@ public partial class PlayerPanel : Node2D
     [Export] public float PyroGap { get; set; } = 10f;
     [Export] public int PyroIconSize { get; set; } = 40;
     [Export] public int PyroFontSize { get; set; } = 26;
+
+    // Spades waiting to be spent (PlayerState.SpadesOwed): one spade icon each, in a row centred on SpadesOwedCentre
+    // (panel pixels: under the player button), SpadesOwedSpacing apart, closer together if the row would be wider than
+    // SpadesOwedWidth (overlapping). Full layout only: the row fades out in the compact one. PlayerPanelSpadesOwed.cs.
+    [ExportGroup("Spades owed")]
+    [Export] public Vector2 SpadesOwedCentre { get; set; } = new(1464, 160);
+    [Export] public int SpadesOwedIconSize { get; set; } = 40;
+    [Export] public float SpadesOwedSpacing { get; set; } = 42f;
+    [Export] public float SpadesOwedWidth { get; set; } = 124f;
+    [Export] public int SpadesOwedZIndex { get; set; } = 1;
     [ExportGroup("")]
     private Faction _previewFaction = Faction.Giants;
 
@@ -352,6 +362,9 @@ public partial class PlayerPanel : Node2D
             ShowBookAmounts(_book); // the Goblins' treasures
     }
 
+    // The icon of a count (the coins: where final scoring's coin points come from), or null.
+    public Sprite2D HoldingNode(ResourceKind kind) => HoldingIcon(kind);
+
     // Where a count is (victory points, coins, workers): what the lights fly to.
     public Vector2 HoldingCentre(ResourceKind kind) =>
         kind is ResourceKind.Treasure or ResourceKind.Lamp && _bookContent is not null && IsInstanceValid(_bookContent)
@@ -378,6 +391,7 @@ public partial class PlayerPanel : Node2D
         if (points < 0) debts.Add(ResourceKind.VictoryPoint);
         foreach (ResourceBundle bundle in _holdings)
             bundle.ShowAmounts(holdings, debts);
+        ShowSpadesOwed(); // PlayerPanelSpadesOwed.cs
     }
 
     // A white edge highlight (no glint) round the icon, in its bundle: where a picked-up worker or priest goes.
@@ -488,6 +502,11 @@ public partial class PlayerPanel : Node2D
     // ---------- Power offers and bridges ----------
 
 
+    // Where a bridge gained flies to (global): the last bridge of the supply, the one placed next (the supply's centre if
+    // none is left).
+    public Vector2 BridgeBankCentre =>
+        _supplyBridges.Count > 0 && IsInstanceValid(_supplyBridges[^1]) ? _supplyBridges[^1].GlobalPosition : _bridgeSupply.GlobalPosition;
+
     // One bridge sprite per bridge left, in a row centred on the BridgeSupply node; lit white (one glint) round the
     // supply while one must be placed now.
     public void ShowBridgeSupply(int left, PlayerColour colour, bool mustPlace)
@@ -532,6 +551,7 @@ public partial class PlayerPanel : Node2D
             _scoreBadge.ZIndex = compact ? ScoreBadgeCompactZIndex : ScoreBadgeZIndex;
         ShowUpgradeCosts(); // hidden in the compact layout
         PlaceBonusActions(); // the book action only in the full layout
+        FadeSpadesOwed(compact, seconds); // the full layout only (PlayerPanelSpadesOwed.cs)
     }
 
     // Where a node in the panel will be once the layout change under way has finished, in the panel's coordinates.

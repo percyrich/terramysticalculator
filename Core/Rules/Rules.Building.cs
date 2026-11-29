@@ -172,7 +172,8 @@ public static partial class Rules
         }
         // Ice Maidens with their Winterfall: a spade with every temple, spent at once.
         if (building.Kind == PieceKind.Temple && owner == Faction.IceMaidens && next.HasLandscape(owner))
-            next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty }, owner, Landscapes.IceMaidensSpadesPerTemple, events, warnings);
+            next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty }, owner, Landscapes.IceMaidensSpadesPerTemple, events, warnings,
+                source: new PointsArea.OnHex(hex));
         if (bonus is BonusActionId used)
             next = MarkBonusActionUsed(next, owner, used);
 
@@ -186,7 +187,7 @@ public static partial class Rules
         {
             Faction.Auren => EarnFavours(state, faction, Config.AurenStrongholdFavours, events, warnings),
             Faction.Halflings => GainSpades(state with { SpadedHexes = ValueList<int>.Empty, RewardSpades = true }, faction,
-                Config.HalflingsStrongholdSpades, events),
+                Config.HalflingsStrongholdSpades, events, source: new PointsArea.OnHex(hex)),
             Faction.Cultists => GainVictoryPoints(state, faction, Config.CultistsStrongholdVictoryPoints, events,
                 new PointsArea.OnHex(hex), new PointsArea.OnHex(hex)),
             // A reward after the action: held (PowerHeld) until the Alchemists take it (TakeHeldPower), at the latest at
@@ -195,7 +196,7 @@ public static partial class Rules
             Faction.Darklings => state.WithPlayer(state[faction] with { PriestExchangesLeft = Config.DarklingsPriestExchange }),
             Faction.Mermaids => FreeShippingUpgrade(state, faction, new PointsArea.OnHex(hex), events, warnings),
             Faction.Dragonlords => AddTokens(state, faction, 1, state.Players.Count, events),
-            Faction.Riverwalkers => FreeBridges(state, faction, Config.RiverwalkersStrongholdBridges, warnings),
+            Faction.Riverwalkers => FreeBridges(state, faction, Config.RiverwalkersStrongholdBridges, hex, events, warnings),
             Faction.ChaosMagicians => OfferPortal(state, faction, events),
             _ => OnFanStrongholdBuilt(state, faction, hex, events, warnings), // Rules.FanFactions.cs
         };

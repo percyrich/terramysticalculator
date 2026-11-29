@@ -123,4 +123,18 @@ public class EndGameTests
         Assert.Equal(ValueList.Of(G), s.Winners);
         Assert.Contains(result.Events, e => e is GameEnded);
     }
+
+    [Fact]
+    public void Final_scoring_comes_as_events_for_the_view_adding_up_to_the_total()
+    {
+        var round6 = Play(Concat(SoloStart, PassAndEnd(G, G, G, G, G)));
+        var result = Rules.Apply(PlayFrom(round6, new Pass(G)), End(G));
+        var score = Assert.Single(result.State.FinalScores);
+        var scored = result.Events.OfType<FinalPointsScored>().ToList();
+
+        Assert.Equal(score.Total - score.VictoryPointsBefore, scored.Sum(e => e.Amount));
+        Assert.Contains(scored, e => e.Amount == 18 && e.Source is PointsArea.Network network && network.Hexes.Count > 0);
+        // Not as VictoryPointsGained: the log and the statistics take final scoring from FinalScores.
+        Assert.DoesNotContain(result.Events, e => e is VictoryPointsGained { Source: PointsArea.Coins or PointsArea.Network });
+    }
 }

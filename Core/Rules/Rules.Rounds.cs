@@ -331,7 +331,9 @@ public static partial class Rules
                 events.Add(new SpadesForfeited(faction, lost));
                 spades -= lost;
             }
-            state = GainSpades(state, faction, spades, events, warnings);
+            // From the round tile and the player's marker on its track, as the coins and workers (the view's lights).
+            state = GainSpades(state, faction, spades, events, warnings, source: new PointsArea.RoundTile(),
+                trigger: tile.Track is Track track ? new PointsArea.Marker(track) : new PointsArea.RoundTile());
         }
         return state;
     }

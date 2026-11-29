@@ -113,6 +113,7 @@ public static class EndGame
         }
         foreach (var score in scores)
             state = state.WithPlayer(state[score.Faction] with { VictoryPoints = score.Total });
+        ScoredEvents(state, scores, events);
 
         var best = scores.Max(score => score.Total);
         var winners = new ValueList<Faction>(scores.Where(score => score.Total == best).Select(score => score.Faction));
@@ -124,6 +125,31 @@ public static class EndGame
             Winners = winners,
             FinalScores = new ValueList<FinalScore>(scores),
         };
+    }
+
+    // Each part of final scoring as an event, for the view's lights (FinalPointsScored), in the scoring table's order, a
+    // part at a time for every player: coins, each track (from the track and the player's marker), the largest network
+    // (from its buildings), the final scoring tile.
+    private static void ScoredEvents(GameState state, List<FinalScore> scores, List<GameEvent> events)
+    {
+        void Add(Faction faction, int amount, PointsArea source, PointsArea? trigger = null)
+        {
+            if (amount != 0)
+                events.Add(new FinalPointsScored(faction, amount, source, trigger ?? source));
+        }
+        foreach (var score in scores)
+            Add(score.Faction, score.CoinPoints, new PointsArea.Coins());
+        foreach (var track in Enum.GetValues<Track>())
+            foreach (var score in scores)
+                Add(score.Faction, score.TrackPoints[(int)track], new PointsArea.CultTrack(track), new PointsArea.Marker(track));
+        foreach (var score in scores)
+            if (score.NetworkPoints != 0)
+            {
+                var largest = Networks(state, score.Faction).OrderByDescending(network => network.Count).First();
+                Add(score.Faction, score.NetworkPoints, new PointsArea.Network(new ValueList<int>(largest)));
+            }
+        foreach (var score in scores)
+            Add(score.Faction, score.TilePoints, new PointsArea.FinalTile());
     }
 
     // Final scoring's steps 2 to 4 for every player as things stand (nothing changed; resources not converted), in the

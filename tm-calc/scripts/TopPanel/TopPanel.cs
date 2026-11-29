@@ -121,7 +121,7 @@ public partial class TopPanel : Control
 
     private static readonly (TopPanelArt.KeyKind Kind, string Tip)[] KeyTips =
     {
-        (TopPanelArt.KeyKind.Log, "The whole log"),
+        (TopPanelArt.KeyKind.Log, "Open move log (L)"),
         (TopPanelArt.KeyKind.Undo, "Back one move (Ctrl+Z)"),
         (TopPanelArt.KeyKind.Redo, "Forward one move (Ctrl+Y)"),
         (TopPanelArt.KeyKind.Bookmark, "Bookmark this position (B)"),
@@ -140,6 +140,8 @@ public partial class TopPanel : Control
             label.MouseFilter = MouseFilterEnum.Pass;
             AddChild(label);
             Label line = label;
+            if (label == _message)
+                label.ClipText = false; // its glow reaches past its box
             label.MouseEntered += () => { _hovered = line; RefreshExpanded(); };
             label.MouseExited += () => { if (_hovered == line) _hovered = null; RefreshExpanded(); };
         }
@@ -238,6 +240,13 @@ public partial class TopPanel : Control
     private void Restyle()
     {
         _message.LabelSettings = Text(MessageFontSize, MessageEmbolden, _messageColour, _messageItalic);
+        // The log line's black glow behind the message too (LogRichText.GlowLayers round its stroke): a shadow drawn as
+        // an outline that wide, not offset. The label doesn't clip (TrimEllipsis keeps it in its width), so the glow
+        // shows whole.
+        var (glowWidth, glowOpacity) = LogRichText.GlowLayers[0];
+        _message.LabelSettings.ShadowSize = LogOutline + glowWidth;
+        _message.LabelSettings.ShadowColor = new Color(0, 0, 0, glowOpacity);
+        _message.LabelSettings.ShadowOffset = Vector2.Zero;
         _logLine.LabelSettings = Text(LogFontSize, LogEmbolden, Colors.Transparent, false); // drawn by _logRich
         _logRich.Style(_logLine.LabelSettings.Font, LogFontSize, LogOutline);
         _expandedRich.Style(_logLine.LabelSettings.Font, LogFontSize, LogOutline);

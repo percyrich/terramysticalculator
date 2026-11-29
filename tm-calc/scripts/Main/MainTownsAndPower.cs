@@ -263,15 +263,22 @@ public partial class Main
 
     // The end of the game: the scores and statistics (EndgameScores, MainEndgame.cs) open once the game is finished,
     // until closed.
+    // While final scoring's points (or any others) are still on their way, it waits for the last to land
+    // (UpdatePointLights, MainPoints.cs).
     private void RenderFinalScores(GameState state)
     {
         if (state.Phase != Phase.Finished)
         {
+            _endgameWaiting = false;
             CloseEndgame(); // (an undo back from the end; its Closed marks it closed, so this comes first)
             _finalScoresClosed = false;
             return;
         }
-        if (!_finalScoresClosed && _endgame?.IsOpen != true)
+        if (_finalScoresClosed || _endgame?.IsOpen == true)
+            return;
+        if (PointLightsBusy)
+            _endgameWaiting = true;
+        else
             OpenEndgame();
     }
 
@@ -358,6 +365,7 @@ public partial class Main
     {
         foreach (Bridge gone in _bridgeSprites.Keys.Except(state.Bridges).ToList())
         {
+            _bridgeSlides.Remove(_bridgeSprites[gone]);
             RemoveSprite(_bridgeSprites[gone]);
             _bridgeSprites.Remove(gone);
         }
@@ -371,7 +379,8 @@ public partial class Main
             }
             sprite.ZIndex = MapTopDepth(state); // over the structures (MainPieces.MapDepth)
             sprite.Texture = Art.BridgeTexture(state[bridge.Owner].Colour); // the Shapeshifters' colour can change
-            PlaceAcross(sprite, bridge.HexA, bridge.HexB);
+            if (!BridgeSliding(sprite)) // the Architects' moved bridge on its way (MainFanFactions.cs)
+                PlaceAcross(sprite, bridge.HexA, bridge.HexB);
         }
 
         foreach (var (_, spotSprite) in _bridgeSpots)

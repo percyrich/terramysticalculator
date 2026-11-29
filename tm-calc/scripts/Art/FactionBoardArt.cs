@@ -158,7 +158,7 @@ public static class FactionBoardArt
         svg.Fill(new SvgPath().RoundRect(1.5f, 1.5f, w - 3, h - 3, 16.5f),
             Paint.Linear(0, 0, 0, h, (0, IconArt.Shade(frame, 0.16f)), (1, IconArt.Shade(frame, -0.16f))));
         svg.Fill(new SvgPath().RoundRect(Frame - 1.5f, Frame - 1.5f, w - 2 * Frame + 3, h - 2 * Frame + 3, 12.5f), edge);
-        IconArt.Stone(svg, new SvgPath().RoundRect(Frame, Frame, w - 2 * Frame, h - 2 * Frame, 11), w, h, IconArt.StoneTop, IconArt.StoneBottom);
+        IconArt.UiStone(svg, new SvgPath().RoundRect(Frame, Frame, w - 2 * Frame, h - 2 * Frame, 11), w, h);
 
         foreach (SlotRow row in LayoutFor(landscapes).Rows.Values)
         {
@@ -249,7 +249,7 @@ public static class FactionBoardArt
     // Compact: the parchment panel's height, fixed (its own, not the full layout's board's), so changes to the board
     // don't resize the compact sections. The top section fills down to it.
     private const float CompactStripHeight = 139.4f;
-    private static readonly Color Section = new("22374f");
+    private static readonly Color Section = IconArt.ToneDark; // the round tiles' darker tone
     public static Color SectionColour => Section; // the dark sections' fill (e.g. the score badge's)
 
     // Board: where the building board goes (full only, at BackingBoardScale); Strip: the parchment panel (compact only).
@@ -294,7 +294,7 @@ public static class FactionBoardArt
         var svg = new Svg(parts.Size.X, parts.Size.Y);
         float f = Frame * BackingBoardScale;
         Framed(svg, new Rect2(Vector2.Zero, parts.Size), BackingRadius, frame, f,
-            inside => IconArt.Stone(svg, inside, parts.Size.X, parts.Size.Y, IconArt.StoneTop, IconArt.StoneBottom));
+            inside => IconArt.UiStone(svg, inside, parts.Size.X, parts.Size.Y));
         foreach (Rect2 r in new[] { parts.Top, parts.Left, parts.Right })
             SunkenSection(svg, r);
         if (parts.Strip is Rect2 strip)
@@ -310,7 +310,7 @@ public static class FactionBoardArt
         {
             var svg = new Svg(size.X, size.Y);
             Framed(svg, new Rect2(Vector2.Zero, size), Mathf.Min(BackingRadius, size.Y / 3), frame, Frame * BackingBoardScale,
-                inside => IconArt.Stone(svg, inside, size.X, size.Y, IconArt.StoneTop, IconArt.StoneBottom));
+                inside => IconArt.UiStone(svg, inside, size.X, size.Y));
             return IconArt.Rasterise(svg.Text(), new Vector2I(Mathf.RoundToInt(size.X * scale), Mathf.RoundToInt(size.Y * scale)), scale);
         });
 

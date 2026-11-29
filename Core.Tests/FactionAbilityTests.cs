@@ -638,6 +638,13 @@ public class FactionAbilityTests
     private static GameState EngineersAtTheBridge() => Put(Play(Solo(E, 1, 108)), E, (17, PieceKind.Dwelling));
 
     [Fact]
+    public void The_Engineers_bridge_comes_from_their_book_for_the_view()
+    {
+        var result = Rules.Apply(EngineersAtTheBridge(), new BuildBridge(E));
+        Assert.Contains<GameEvent>(new BridgesGained(E, 1, new PointsArea.BookAction()), result.Events);
+    }
+
+    [Fact]
     public void Engineers_build_a_bridge_for_two_workers_as_their_action()
     {
         var result = Rules.Apply(EngineersAtTheBridge(), new BuildBridge(E));

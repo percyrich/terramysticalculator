@@ -110,6 +110,7 @@ public partial class Main
         StopPointLights(); // points still on their way go at once (MainPoints.cs)
         CancelPanelSteps();
         GameState was = _history.Current;
+        SlideMovedBridges(_history.CurrentEvents, back: true); // the Architects' bridge slides back (MainFanFactions.cs)
         _history.Undo();
         ReopenCustomMap(was); // back before a custom map was chosen: its editor again
         ShowNote("");
@@ -124,13 +125,14 @@ public partial class Main
             return;
         EndBonus();
         CancelPanelSteps();
-        // Shown as if the move were made here (Submit): its points and rewards fly, the Geologists' rock too; lights
-        // still on their way carry on.
+        // Shown as if the move were made here (Submit): its points and rewards fly, the Geologists' rock and the Architects'
+        // bridge too; lights still on their way carry on.
         GameState before = _history.Current;
         _history.Redo();
         var redone = new MoveResult(_history.Current, _history.CurrentEvents, MoveResult.NoIssues);
+        SlideMovedBridges(redone.Events, back: false); // MainFanFactions.cs
         ShowNote("");
-        List<Gain> gains = TakeGainsInFlight(redone, before); // the counts wait for their lights (MainPoints.cs)
+        List<Gain> gains = TakeGainsInFlight(redone, before, _history.CurrentMove); // the counts wait for their lights (MainPoints.cs)
         Render(animate: true);
         QueueGains(gains);
         FlyRocks(redone);

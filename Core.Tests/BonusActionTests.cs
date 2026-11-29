@@ -132,6 +132,15 @@ public class BonusActionTests
     // GiantsStronghold: buildings on 43 and 5; next to 5: 4 Desert, 6 Plains, 17 Swamp. 6 coins, 0 workers.
 
     [Fact]
+    public void Free_spades_say_which_octagon_gave_them_for_the_view()
+    {
+        var result = Rules.Apply(Play(GiantsStronghold), new BonusSpades(G, BonusSource.Stronghold));
+
+        var octagon = new PointsArea.Octagon(GiantsSpades);
+        Assert.Contains<GameEvent>(new SpadesGained(G, 2, octagon, octagon), result.Events); // held, to spend
+    }
+
+    [Fact]
     public void The_Giants_stronghold_gives_two_free_spades_as_the_action()
     {
         var s = PlayFrom(Play(GiantsStronghold), new BonusSpades(G, BonusSource.Stronghold));

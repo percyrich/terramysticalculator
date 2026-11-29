@@ -412,6 +412,29 @@ public partial class Main
             .Select(spot => ((int HexA, int HexB)?)spot.Edge)
             .FirstOrDefault();
 
+    // The moved bridges' slides under way: a render meanwhile leaves them going (RenderBridges).
+    private readonly Dictionary<Sprite2D, Tween> _bridgeSlides = new();
+
+    private bool BridgeSliding(Sprite2D sprite)
+    {
+        if (!_bridgeSlides.TryGetValue(sprite, out Tween tween))
+            return false;
+        if (tween.IsValid() && tween.IsRunning())
+            return true;
+        _bridgeSlides.Remove(sprite);
+        return false;
+    }
+
+    // Undo and redo: a bridge the Architects moved slides to its spot as when the move was made (back: from where it was
+    // moved to, back to where it was), from the sprite shown now.
+    private void SlideMovedBridges(IEnumerable<GameEvent> events, bool back)
+    {
+        if (events.OfType<BridgeMoved>().FirstOrDefault() is not BridgeMoved moved)
+            return;
+        (Bridge from, Bridge to) = back ? (moved.To, moved.From) : (moved.From, moved.To);
+        SlideBridgeFrom(from, from.Owner, (to.HexA, to.HexB));
+    }
+
     // The moved bridge's picture slides from where this one's is (RenderFanFactions).
     private void SlideBridgeFrom(Bridge bridge, Faction owner, (int HexA, int HexB) to)
     {
@@ -570,6 +593,7 @@ public partial class Main
                 sprite.GlobalPosition = from.Position;
                 sprite.GlobalRotation = from.Rotation;
                 Tween tween = CreateTween().SetParallel();
+                _bridgeSlides[sprite] = tween; // later renders leave it sliding (RenderBridges)
                 tween.TweenProperty(sprite, "position", end, BridgeSlideSeconds).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
                 tween.TweenProperty(sprite, "rotation", Mathf.Wrap(turn - sprite.Rotation, -Mathf.Pi, Mathf.Pi) + sprite.Rotation, BridgeSlideSeconds)
                     .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);

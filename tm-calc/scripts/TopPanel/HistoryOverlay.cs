@@ -73,20 +73,20 @@ public partial class HistoryOverlay : Control
     private readonly VBoxContainer _rows = new();
     private readonly Label _heading = new() { Text = "Bookmarks", MouseFilter = MouseFilterEnum.Ignore };
     private readonly HistoryMapView _map = new() { Name = "Map" };
-    private readonly TopPanelTextKey _save = new() { Text = "Save", TooltipText = "Save the whole history (Ctrl+S)" };
-    private readonly TopPanelTextKey _saveAs = new() { Text = "Save as", TooltipText = "Save under a new name (Ctrl+Shift+S)" };
+    private readonly TopPanelTextKey _save = new() { Text = "Save", TooltipText = "Save history (Ctrl+S)" };
+    private readonly TopPanelTextKey _saveAs = new() { Text = "Save as", TooltipText = "Save history under a new name (Ctrl+Shift+S)" };
     private readonly TopPanelTextKey _load = new() { Text = "Load", TooltipText = "Load a saved history (Ctrl+O)" };
-    private readonly TopPanelTextKey _bookmarklet = new() { Text = "BGA Bookmarklet", TooltipText = "The bookmarklet that exports a game from Board Game Arena" };
+    private readonly TopPanelTextKey _bookmarklet = new() { Text = "BGA Bookmarklet", TooltipText = "Get the bookmarklet that exports a game from Board Game Arena" };
     private readonly TopPanelTextKey _loadBga = new() { Text = "Load BGA JSON", TooltipText = "Convert a game exported from Board Game Arena and load it" };
     private readonly TopPanelTextKey _mark = new() { Text = "Mark as game line", TooltipText = "The line you are on becomes the game being followed" };
     private readonly TopPanelTextKey _back = new() { Text = "Back to game line", TooltipText = "Back to where you left the game line" };
-    private readonly TopPanelTextKey _notes = new() { Text = "Open notes", TooltipText = "The whole log, with every line, in a window of its own" };
+    private readonly TopPanelTextKey _notes = new() { Text = "Open notes", TooltipText = "Open the message log in a new window" };
     private readonly TopPanelTextKey _fullscreen = new()
     {
         Text = "Fullscreen", ToggleMode = true,
         TooltipText = "Fill the screen the game's window is on (move the window to another screen first), or back to a window",
     };
-    private readonly TopPanelTextKey _quit = new() { Text = "Quit", TooltipText = "Close the program now (nothing is asked)" };
+    private readonly TopPanelTextKey _quit = new() { Text = "Quit", TooltipText = "Close the calculator" };
     private readonly Dictionary<int, BookmarkRow> _rowsByPosition = new();
     private HistoryMap _shown;
     private int? _listHovered, _mapHovered;

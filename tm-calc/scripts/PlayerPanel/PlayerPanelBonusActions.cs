@@ -305,6 +305,10 @@ public partial class PlayerPanel
     public bool IsOverBookAction(Vector2 globalPoint) =>
         Visible && _bookAction is not null && _bookAction.Visible && _bookAction.IsOver(globalPoint);
 
+    // The octagon of an unlocked bonus action (where its light shows it used), or null.
+    public Node2D OctagonNode(BonusActionId bonus) =>
+        _octagons.TryGetValue(bonus, out ActionToken octagon) && IsInstanceValid(octagon) ? octagon : null;
+
     // The bonus action whose octagon is under the point, if any.
     public BonusActionId? BonusActionAt(Vector2 globalPoint) =>
         !Visible

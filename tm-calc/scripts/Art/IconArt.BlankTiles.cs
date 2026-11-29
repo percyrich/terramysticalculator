@@ -13,6 +13,29 @@ public static partial class IconArt
 
     internal static readonly Color StoneTop = new("6f8aa4"), StoneBottom = new("4c647d"), StoneEdge = new("22303b");
 
+    // The round tiles' two panel tones, used everywhere else: ToneLight for the stone of the top panel, its drop-downs
+    // (log, bookmark map), the player panels and building boards, and for the keys; ToneDark for their sunken sections
+    // (wells) and the cult tracks (CultArt.Base). The round tiles keep their own shaded stone.
+    public static readonly Color ToneLight = new("566f86"), ToneDark = new("3f5567");
+
+    // Shaded (true) or flat (false): that stone, its frames and the keys. Shaded: ±UiShade about each colour, lit from
+    // above, as the stone and frames were.
+    public static readonly bool UiGradients = false;
+    public const float UiShade = 0.1f;
+
+    // The UI's stone: ToneLight, flat or shaded (UiGradients).
+    internal static void UiStone(Svg svg, SvgPath path, float w, float h)
+    {
+        if (UiGradients)
+            Stone(svg, path, w, h, Shade(ToneLight, UiShade), Shade(ToneLight, -UiShade));
+        else
+            svg.Fill(path, ToneLight);
+    }
+
+    // A frame's colour band between y and y + h: flat, or lit from above (UiGradients; the boards' frames always are).
+    internal static Paint FrameFill(Color frame, float y, float h, bool shaded) =>
+        shaded ? Paint.Linear(0, y, 0, y + h, (0, Shade(frame, 0.16f)), (1, Shade(frame, -0.16f))) : (Paint)frame;
+
     // Stone: a plain, gentle gradient.
     internal static void Stone(Svg svg, SvgPath path, float w, float h, Color top, Color bottom) =>
         svg.Fill(path, Paint.Linear(0, 0, w * 0.3f, h, (0, top), (1, bottom)));
@@ -38,8 +61,8 @@ public static partial class IconArt
         Stone(svg, outer, w, h, StoneTop, StoneBottom);
         svg.Stroke(outer, StoneEdge, 2);
         Rect2 left = RoundTilePanel(0), right = RoundTilePanel(1);
-        Sunken(svg, left.Position.X, left.Position.Y, left.Size.X, left.Size.Y, RoundTilePanelRadius, new Color("3f5567"));
-        Sunken(svg, right.Position.X, right.Position.Y, right.Size.X, right.Size.Y, RoundTilePanelRadius, new Color("566f86"));
+        Sunken(svg, left.Position.X, left.Position.Y, left.Size.X, left.Size.Y, RoundTilePanelRadius, ToneDark);
+        Sunken(svg, right.Position.X, right.Position.Y, right.Size.X, right.Size.Y, RoundTilePanelRadius, ToneLight);
     }
 
     // A round tile's right-hand panel on its own (the blue square the last round's symbol sits in), `side` pixels
@@ -52,7 +75,7 @@ public static partial class IconArt
         {
             float width = panel.Size.X * widthShare;
             var svg = new Svg(width, panel.Size.Y);
-            Sunken(svg, 0, 0, width, panel.Size.Y, RoundTilePanelRadius, new Color("566f86"));
+            Sunken(svg, 0, 0, width, panel.Size.Y, RoundTilePanelRadius, ToneLight);
             var pixels = new Vector2I(Mathf.Max(1, Mathf.RoundToInt(side * widthShare)), Mathf.Max(1, Mathf.RoundToInt(side)));
             return Rasterise(svg.Text(), pixels, side / panel.Size.X);
         });

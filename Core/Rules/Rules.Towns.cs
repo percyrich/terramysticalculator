@@ -103,6 +103,7 @@ public static partial class Rules
         if (move.Player == Faction.Architects) // a priest
         {
             next = state.WithPlayer(player with { BridgesOwed = player.BridgesOwed + 1 }) with { ActionTaken = true };
+            events.Add(new BridgesGained(move.Player, 1, new PointsArea.BookAction()));
             for (var i = 0; i < Config.ArchitectsBridgePriests; i++)
                 next = PayPriest(next, move.Player, events, warnings);
         }
@@ -110,6 +111,7 @@ public static partial class Rules
         {
             var paid = player.Pay(new Cost(Coins: 0, Workers: Config.EngineersBridgeWorkers)) with { BridgesOwed = player.BridgesOwed + 1 };
             next = state.WithPlayer(paid) with { ActionTaken = true };
+            events.Add(new BridgesGained(move.Player, 1, new PointsArea.BookAction()));
         }
         warnings.AddRange(DebtWarning(next[move.Player]));
         return MoveResult.Ok(next, events, warnings);
@@ -152,7 +154,8 @@ public static partial class Rules
     }
 
     // Riverwalkers' stronghold: up to this many bridges, placed at once for free; any may be left unplaced (SkipBridges).
-    private static GameState FreeBridges(GameState state, Faction faction, int count, List<Issue> warnings)
+    // hex: the stronghold's (where the view's light starts).
+    private static GameState FreeBridges(GameState state, Faction faction, int count, int hex, List<GameEvent> events, List<Issue> warnings)
     {
         var player = state[faction];
         var bridges = Math.Min(count, state.BridgesLeft(faction) - player.BridgesOwed);
@@ -161,6 +164,7 @@ public static partial class Rules
             warnings.Add(new Issue(Severity.Note, $"The {Name(faction)} have no bridge left or nowhere to place one, so their free bridges are lost."));
             return state;
         }
+        events.Add(new BridgesGained(faction, bridges, new PointsArea.OnHex(hex)));
         return state.WithPlayer(player with { BridgesOwed = player.BridgesOwed + bridges, BridgesOptional = true });
     }
 

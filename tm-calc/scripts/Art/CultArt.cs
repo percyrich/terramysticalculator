@@ -27,7 +27,7 @@ public static class CultArt
         _ => new Color("8d9cad"), // Air: a blue-grey
     };
 
-    // The base of the tracks and zones (FactionBoardArt.SectionColour, #22374f); the priest slots' fill; the slot
+    // The base of the tracks and zones (FactionBoardArt.SectionColour: the round tiles' darker tone, IconArt.ToneDark); the priest slots' fill; the slot
     // numbers' colour (the cult's lightened, to read on the dark).
     public static Color Base => FactionBoardArt.SectionColour;
     public const float SlotTint = 0.3f;
@@ -45,8 +45,11 @@ public static class CultArt
     // padlock sits on it.
 
     public const float Pitch = 36;
-    private const float TrackWidth = 120, ColumnWidth = 112, StepRadius = 8, Line = 3, Divider = 1.5f, PowerLine = 5;
+    private const float TrackWidth = 120, ColumnWidth = 112, StepRadius = 8, Line = 3, Separator = 4, PowerLine = 5;
     private const float TopWidth = 0.6f, TopHeight = 1.05f; // step 10's ellipse, as fractions of a full step
+    // Each step 0 to 9 is its own well (dark, sunken: a shadow along its top and left, a light along its bottom and
+    // right), filling the column inside its edge line; between two wells only a line in the cult's colour, Separator
+    // wide (or the purple line where reaching the step above pays power), so one well meets the next in one change.
     // Room above and below, the same, so the track's centre stays on step 5's centre (as in the track scene).
     private const float Margin = 4;
 
@@ -119,22 +122,53 @@ public static class CultArt
             return new SvgPath().MoveTo(left, upper).LineTo(right, upper)
                 .Arc(right - r, lower - r, r, 0, Mathf.Pi / 2).Arc(left + r, lower - r, r, Mathf.Pi / 2, Mathf.Pi).Close();
         }
-        Sunken(svg, Column, Base);
         SvgPath column = Column(0, 0, 0, 0);
+        svg.Fill(column, edge); // what shows between the wells: the separators
 
-        // The lines between steps: thin in the cult's colour; purple below a step that pays power, wider for more.
-        for (var step = 1; step <= 9; step++)
+        // Each step a well (the bottom one rounded as the column); between them the separator, or purple below a step
+        // that pays power (wider for more).
+        float wellRadius = StepRadius - Line;
+        for (var step = 0; step <= 9; step++)
         {
-            float y = Step(step).End.Y;
-            int power = PowerAt(step);
-            svg.Stroke(new SvgPath().MoveTo(x0, y).LineTo(x1, y), power > 0 ? PowerEdge : edge, power > 0 ? PowerLine * power : Divider);
+            Rect2 well = StepWell(step);
+            float radius = step == 0 ? wellRadius : 0;
+            Sunken(svg, (dx, dy, dw, dh) => WellPath(well.Position.X + dx, well.Position.Y + dy, well.Size.X + dw, well.Size.Y + dh, radius), Base);
         }
+        for (var step = 1; step <= 9; step++)
+            if (PowerAt(step) is int power and > 0)
+            {
+                float y = Step(step).End.Y;
+                svg.Stroke(new SvgPath().MoveTo(x0, y).LineTo(x1, y), PowerEdge, PowerLine * power);
+            }
         svg.Stroke(column, edge, Line);
 
         // Step 10 first, so the widest purple line, between it and step 9, lies over its foot.
-        DarkEllipse(svg, Step(10), edge, Line);
+        DarkEllipse(svg, Step(10), edge, Line, Base);
         svg.Stroke(new SvgPath().MoveTo(x0, top + Line / 2).LineTo(x1, top + Line / 2), PowerEdge, PowerLine * PowerAt(10));
         return svg.Text();
+    }
+
+    // Step 0 to 9's well, in texture pixels: the column inside its edge line, up to the line between it and the next
+    // step (half the line each side: the separator, or the purple line), and for step 9 to the purple band along the
+    // column's top.
+    private static Rect2 StepWell(int step)
+    {
+        Rect2 cell = Step(step);
+        float x0 = (TrackWidth - ColumnWidth) / 2 + Line, x1 = (TrackWidth + ColumnWidth) / 2 - Line;
+        float Half(int below) => (PowerAt(below) > 0 ? PowerLine * PowerAt(below) : Separator) / 2; // the line below `below`
+        float top = step == 9 ? PowerBand.End.Y : cell.Position.Y + Half(step + 1);
+        float bottom = step == 0 ? cell.End.Y - Line : cell.End.Y - Half(step);
+        return new Rect2(x0, top, x1 - x0, bottom - top);
+    }
+
+    // A well's outline: square, or with its bottom corners rounded by `bottomRadius` (step 0, as the column).
+    private static SvgPath WellPath(float x, float y, float w, float h, float bottomRadius)
+    {
+        if (bottomRadius <= 0)
+            return new SvgPath().MoveTo(x, y).LineTo(x + w, y).LineTo(x + w, y + h).LineTo(x, y + h).Close();
+        float r = Mathf.Min(bottomRadius, Mathf.Min(w, h) / 2);
+        return new SvgPath().MoveTo(x, y).LineTo(x + w, y)
+            .Arc(x + w - r, y + h - r, r, 0, Mathf.Pi / 2).Arc(x + r, y + h - r, r, Mathf.Pi / 2, Mathf.Pi).Close();
     }
 
     // ---------- Padlock ----------
@@ -255,14 +289,14 @@ public static class CultArt
         svg.Stroke(new SvgPath().RoundRect(x, y, w, h, r), edge, line);
     }
 
-    // Step 10: a dark sunken ellipse filling its area, edged inside it.
-    private static void DarkEllipse(Svg svg, Rect2 area, Color edge, float line)
+    // Step 10: a dark sunken ellipse filling its area (`fill`: tinted as the steps' wells), edged inside it.
+    private static void DarkEllipse(Svg svg, Rect2 area, Color edge, float line, Color fill)
     {
         Vector2 c = area.GetCenter();
         float rx = area.Size.X / 2 - line / 2, ry = area.Size.Y / 2 - line / 2;
         SvgPath Shape(float dx, float dy, float dw, float dh) =>
             new SvgPath().Ellipse(c.X + dx + dw / 2, c.Y + dy + dh / 2, Mathf.Max(1, rx + dw / 2), Mathf.Max(1, ry + dh / 2));
-        Sunken(svg, Shape, Base);
+        Sunken(svg, Shape, fill);
         svg.Stroke(Shape(0, 0, 0, 0), edge, line);
     }
 

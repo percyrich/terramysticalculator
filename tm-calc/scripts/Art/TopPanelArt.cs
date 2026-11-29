@@ -41,7 +41,7 @@ public static class TopPanelArt
     public static readonly string[] RulesLabels = { "Strict", "Lenient", "Free" };
 
     public static readonly Color MessageColour = new("f2f6f9"), LogColour = new("a9b9c8");
-    private static readonly Color Section = new("22374f"), KeyOutline = new("16202b"), IconFill = new("eef3f8"), BookmarkGold = new("f0d27a");
+    private static readonly Color Section = IconArt.ToneDark, KeyOutline = new("16202b"), IconFill = new("eef3f8"), BookmarkGold = new("f0d27a");
 
     public enum KeyKind { Log, Undo, Redo, Bookmark, Map }
     public enum KeyLook { Normal, Hover, Pressed, Disabled }
@@ -149,7 +149,7 @@ public static class TopPanelArt
         {
             var svg = new Svg(size.X, size.Y);
             Framed(svg, new Rect2(Vector2.Zero, size), OuterRadius, frame, Frame,
-                inside => IconArt.Stone(svg, inside, size.X, size.Y, IconArt.StoneTop, IconArt.StoneBottom));
+                inside => IconArt.UiStone(svg, inside, size.X, size.Y));
             Rect2 list = LogList(size);
             Sunken(svg, list, 12);
             return IconArt.Rasterise(svg.Text(), new Vector2I(Mathf.RoundToInt(size.X), Mathf.RoundToInt(size.Y)), 1);
@@ -168,7 +168,7 @@ public static class TopPanelArt
         {
             var svg = new Svg(size.X, size.Y);
             Framed(svg, new Rect2(Vector2.Zero, size), OuterRadius, frame, Frame,
-                inside => IconArt.Stone(svg, inside, size.X, size.Y, IconArt.StoneTop, IconArt.StoneBottom));
+                inside => IconArt.UiStone(svg, inside, size.X, size.Y));
             foreach (var (area, radius) in sections)
                 Sunken(svg, area, radius);
             return IconArt.Rasterise(svg.Text(), new Vector2I(Mathf.RoundToInt(size.X), Mathf.RoundToInt(size.Y)), 1);
@@ -247,9 +247,8 @@ public static class TopPanelArt
             float drop = down ? 1.5f : 0, tone = (look == KeyLook.Hover ? 0.1f : 0) + (down ? -0.12f : 0);
             if (enabled && !down)
                 svg.Fill(new SvgPath().RoundRect(x, y + 2, w, h, KeyRadius), new Color(0, 0, 0, 0.45f));
-            Color top = new(enabled ? "93a9bd" : "6d7f90"), bottom = new(enabled ? "5d7690" : "55667a");
             SvgPath body = new SvgPath().RoundRect(x, y + drop, w, h, KeyRadius);
-            svg.Fill(body, Paint.Linear(0, y, 0, y + h, (0, Shift(top, tone)), (1, Shift(bottom, tone))));
+            svg.Fill(body, KeyFill(enabled, tone, y, h));
             if (enabled && !down)
             {
                 svg.Save();
@@ -305,7 +304,7 @@ public static class TopPanelArt
     {
         BarLayout l = Layout(width);
         var svg = new Svg(l.FullWidth, Height);
-        FramedBar(svg, width, frame, inside => IconArt.Stone(svg, inside, l.FullWidth, Height, IconArt.StoneTop, IconArt.StoneBottom));
+        FramedBar(svg, width, frame, inside => IconArt.UiStone(svg, inside, l.FullWidth, Height));
         float r = l.SocketRadius;
         Sunken(svg, new Rect2(l.Socket - new Vector2(r, r), new Vector2(2 * r, 2 * r)), r);
         Sunken(svg, l.History, SectionRadius);
@@ -321,7 +320,7 @@ public static class TopPanelArt
     {
         Color edge = frame.Luminance < 0.25f ? new Color("d6d0c8") : new Color("1b1b1b");
         svg.Fill(BarShape(width, 0), edge);
-        svg.Fill(BarShape(width, 1.5f), Paint.Linear(0, 0, 0, Height, (0, IconArt.Shade(frame, 0.16f)), (1, IconArt.Shade(frame, -0.16f))));
+        svg.Fill(BarShape(width, 1.5f), IconArt.FrameFill(frame, 0, Height, IconArt.UiGradients));
         svg.Fill(BarShape(width, Frame - 1.5f), edge);
         inside(BarShape(width, Frame));
     }
@@ -394,7 +393,7 @@ public static class TopPanelArt
         svg.Fill(SvgPath.Circle(c, c + drop, r + 2), new Color(0, 0, 0, 0.16f));
         svg.Fill(SvgPath.Circle(c, c + drop * 0.6f, r + 0.6f), new Color(0, 0, 0, 0.32f));
         SvgPath body = SvgPath.Circle(c, c, r);
-        svg.Fill(body, Paint.Linear(0, c - r, 0, c + r, (0, Shift(new Color("a7bacb"), held ? -0.06f : 0.04f)), (1, Shift(new Color("5d7690"), held ? -0.06f : 0))));
+        svg.Fill(body, KeyFill(true, held ? -0.06f : 0, c - r, 2 * r));
         svg.Save();
         svg.Clip(body);
         svg.Stroke(SvgPath.Circle(c, c + 1.8f, r - 1), new Color(1, 1, 1, 0.45f), 2.5f);
@@ -413,8 +412,7 @@ public static class TopPanelArt
         float x = area.Position.X, y = area.Position.Y, w = area.Size.X, h = area.Size.Y;
         Color edge = frame.Luminance < 0.25f ? new Color("d6d0c8") : new Color("1b1b1b");
         svg.Fill(new SvgPath().RoundRect(x, y, w, h, radius), edge);
-        svg.Fill(new SvgPath().RoundRect(x + 1.5f, y + 1.5f, w - 3, h - 3, radius - 1.5f),
-            Paint.Linear(0, y, 0, y + h, (0, IconArt.Shade(frame, 0.16f)), (1, IconArt.Shade(frame, -0.16f))));
+        svg.Fill(new SvgPath().RoundRect(x + 1.5f, y + 1.5f, w - 3, h - 3, radius - 1.5f), IconArt.FrameFill(frame, y, h, IconArt.UiGradients));
         svg.Fill(new SvgPath().RoundRect(x + width - 1.5f, y + width - 1.5f, w - 2 * width + 3, h - 2 * width + 3, Mathf.Max(2, radius - width + 1.5f)), edge);
         inside(new SvgPath().RoundRect(x + width, y + width, w - 2 * width, h - 2 * width, Mathf.Max(1, radius - width)));
     }
@@ -447,9 +445,8 @@ public static class TopPanelArt
         if (on)
             for (var i = 3; i >= 1; i--) // the glow: widening, fainter strokes round the key
                 svg.Stroke(new SvgPath().RoundRect(x, y + drop, w, h, KeyRadius), new Color(frame, 0.12f * (4 - i)), 3.5f * i);
-        Color top = new(enabled ? "93a9bd" : "6d7f90"), bottom = new(enabled ? "5d7690" : "55667a");
         SvgPath body = new SvgPath().RoundRect(x, y + drop, w, h, KeyRadius);
-        svg.Fill(body, Paint.Linear(0, y, 0, y + h, (0, Shift(top, lift + dark)), (1, Shift(bottom, lift + dark))));
+        svg.Fill(body, KeyFill(enabled, lift + dark, y, h));
         if (enabled && !down)
         {
             svg.Save();
@@ -467,6 +464,16 @@ public static class TopPanelArt
         if (!enabled)
             svg.Restore();
         return svg.Text();
+    }
+
+    // A key's body: the light tone (dimmer when it can't be used), `tone` lighter (hover) or darker (pressed); flat, or
+    // shaded from y to y + h (IconArt.UiGradients).
+    private static Paint KeyFill(bool enabled, float tone, float y, float h)
+    {
+        Color body = Shift(enabled ? IconArt.ToneLight : IconArt.Shade(IconArt.ToneLight, -0.15f), tone);
+        return IconArt.UiGradients
+            ? Paint.Linear(0, y, 0, y + h, (0, Shift(body, IconArt.UiShade)), (1, Shift(body, -IconArt.UiShade)))
+            : body;
     }
 
     // Towards white for a ≥ 0, black below.
