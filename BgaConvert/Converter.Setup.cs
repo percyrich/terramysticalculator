@@ -4,10 +4,11 @@ using Core;
 
 namespace BgaImport;
 
-// Converter, continued: the setup: the game, factions, turn order, map, tiles, Start.
+// Converter, continued: the setup, in Core's order: the game, map, round tiles, pass tiles, factions (in turn order),
+// special terrains, starting VP (the auction's bids), Start.
 public sealed partial class Converter
 {
-    // ---------- Setup: the game, factions, turn order, map, tiles, Start ----------
+    // ---------- Setup ----------
 
     private void Setup()
     {
@@ -42,7 +43,13 @@ public sealed partial class Converter
         foreach (var c in choices)
             _faction[c.Id] = c.Faction;
 
-        // Starting VP (auction bids); 20 without an auction.
+        // The faction auction: every bid in the order made ("bids on the Halflings with 38 Starting VPs"): the faction and
+        // the starting VP it sets. None without an auction.
+        var bids = notes.Where(n => n.Type == "justAMessage" && n.Log.Contains("bids on") && n.Str("faction_type") is not null)
+            .Select(n => (Note: n, Faction: Tables.ToFaction(n.Str("faction_type")!), Points: n.Amount("starting_vp")))
+            .ToList();
+
+        // Starting VP as BGA ends the setup (the auction's results); 20 without an auction.
         var startingVp = new Dictionary<string, int>();
         foreach (var n in notes.Where(n => n.Type == "updateScoreSmallDelay" && n.Args["starting_vp"] is not null && n.Str("player_id") is not null))
             startingVp[n.Str("player_id")!] = n.Amount("starting_vp");
@@ -108,16 +115,23 @@ public sealed partial class Converter
             : customBoard?.Args["bridges"] as JsonObject);
         foreach (var (id, node) in (JsonObject)_g.GameData["bonus_cards"]!)
             _passTiles[int.Parse(id)] = Tables.PassTile(J.Int(node?["bonus_type"]) ?? -1);
-        // The Archivists' extra bonus card: not in the game data (taken at move 1), added by its own note.
+        // The Archivists' extra bonus card: not in the game data (taken at move 1), added by its own note. Added to the
+        // bank as they are chosen.
+        var extraCards = new List<int>();
         foreach (var added in notes.Where(m => m.Type == "addNewBonusCard"))
             if (added.Args["new_bonus_card"] is JsonObject card && J.Int(card["bonus_id"]) is int cardId)
+            {
                 _passTiles[cardId] = Tables.PassTile(J.Int(card["bonus_type"]) ?? -1);
+                extraCards.Add(cardId);
+            }
         foreach (var (id, node) in (JsonObject)_g.GameData["town_tiles"]!)
             _keyTiles[int.Parse(id)] = Tables.KeyTile(J.Int(node?["town_type"]) ?? -1);
         var roundTiles = ((JsonObject)_g.GameData["scoring_tiles"]!)
             .Select(kv => (Round: int.Parse(kv.Key), Type: J.Int(kv.Value?["scoring_type"]) ?? -1))
             .OrderBy(t => t.Round).Select(t => Tables.RoundTile(t.Type)).ToList();
-        var passTiles = _passTiles.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToList();
+        // The pass tiles in BGA's card order (the bank's order), the Archivists' apart.
+        var passTiles = _passTiles.Where(kv => !extraCards.Contains(kv.Key)).OrderBy(kv => kv.Key).Select(kv => kv.Value).ToList();
+        int? archivistsTile = extraCards.Count > 0 ? _passTiles[extraCards[0]] : null;
 
         // Older logs have no option lines: the game data and what is in play tell.
         if (Option("Mini-expansions") == "")
@@ -139,7 +153,12 @@ public sealed partial class Converter
         foreach (var c in choices)
             header.AppendLine($"  {c.Order}. {_nameById.GetValueOrDefault(c.Id, c.Id)}: {Factions.Name(c.Faction)}, starting VP {startingVp.GetValueOrDefault(c.Id, Config.StartingVictoryPoints)}");
         header.AppendLine($"Round tiles (Core ids, round 1 first): {string.Join(", ", roundTiles)}");
-        header.AppendLine($"Pass tiles (Core ids): {string.Join(", ", passTiles.OrderBy(t => t))}");
+        header.AppendLine($"Pass tiles (Core ids, bank order): {string.Join(", ", passTiles)}"
+            + (archivistsTile is int extraTile ? $"; the Archivists add {extraTile}" : ""));
+        if (bids.Count > 0)
+            header.AppendLine(SealedBids(bids)
+                ? $"Faction auction: sealed bids ({bids.Count}, all at once): starting VP as BGA sets them"
+                : $"Faction auction: {bids.Count} bids, opening at {bids.Max(b => b.Points)} VP");
         header.AppendLine("Mode: Strict (a move leaving anyone in debt is refused).");
         // BGA's material for each faction (the version this table was played with) against Core's.
         var versionDiffs = _versionDiffs;
@@ -169,8 +188,21 @@ public sealed partial class Converter
 
         var options = new GameOptions(VariableTurnOrder: true, MiniExpansion: mini, FireAndIce: fireAndIceFactions || tile is not null,
             FinalScoring: tile, StartingMode: PlayMode.Strict, Landscapes: landscapes, FanFactions: fan);
-        if (!Do(new ChooseGame(GameKind.TerraMystica, options), null))
+        if (!Do(new ChooseGame(GameKind.TerraMystica, options), null)
+            || !Do(customRows is not null ? (Move)new ChooseCustomMap(customRows) : new ChooseMap(map.Value), null))
             return;
+        foreach (var roundTile in roundTiles)
+            if (!Do(new ChooseRoundTile(roundTile), null))
+                return;
+        if (!Do(new ConfirmRoundTiles(), null))
+            return;
+        foreach (var passTile in passTiles)
+            if (!Do(new AddPassTile(passTile), null))
+                return;
+        if (!Do(new ConfirmPassTiles(), null))
+            return;
+        // The factions in turn order: each ice or variable faction's starting terrain at once, the Ice Maidens' favour,
+        // the Archivists' extra pass tile.
         foreach (var c in choices)
         {
             if (!Do(new AddPlayer(c.Faction), null))
@@ -188,40 +220,74 @@ public sealed partial class Converter
                 if (c.Faction == Faction.IceMaidens && !Do(new TakeFavour(c.Faction, Tables.Favour(favour.Int("favor_type") ?? -1)), favour))
                     return;
             }
+            if (c.Faction == Faction.Archivists && archivistsTile is int extra && !Do(new AddPassTile(extra), null))
+                return;
         }
         if (!Do(new ConfirmFactions(), null))
             return;
-        // Volcano factions' starting terrains and the Changelings' B and C, in the order the factions were chosen.
-        foreach (var c in choices)
-            if (Factions.Kind(c.Faction) == FactionKind.Volcano && c.Start is not null)
-            {
-                if (!Do(new ChooseStartingTerrain(c.Faction, Tables.ToTerrain(c.Start!)), null))
-                    return;
-            }
-            else if (c.Faction == Faction.Changelings && c.Start?.Split(',') is { Length: 3 } abc)
-            {
-                if (!Do(new ChooseChangelingTerrains(c.Faction, Tables.ToTerrain(abc[1]), Tables.ToTerrain(abc[2])), null))
-                    return;
-            }
-        for (var i = 0; i < choices.Count - 1; i++) // the last is placed automatically
-            if (!Do(new ChooseTurnOrder(choices[i].Faction), null))
+        // The special terrains: the volcano faction's starting terrain, then the Changelings' B and C.
+        foreach (var c in choices.Where(c => Factions.Kind(c.Faction) == FactionKind.Volcano && c.Start is not null))
+            if (!Do(new ChooseStartingTerrain(c.Faction, Tables.ToTerrain(c.Start!)), null))
                 return;
-        foreach (var c in choices)
-            if (startingVp.TryGetValue(c.Id, out var vp) && vp != Config.StartingVictoryPoints)
-                if (!Do(new AdjustStartingVictoryPoints(c.Faction, vp - Config.StartingVictoryPoints), null))
-                    return;
-        if (!Do(new ConfirmTurnOrder(), null)
-            || !Do(customRows is not null ? (Move)new ChooseCustomMap(customRows) : new ChooseMap(map.Value), null))
+        foreach (var c in choices.Where(c => c.Faction == Faction.Changelings))
+            if (c.Start?.Split(',') is { Length: 3 } abc
+                && !Do(new ChooseChangelingTerrains(c.Faction, Tables.ToTerrain(abc[1]), Tables.ToTerrain(abc[2])), null))
+                return;
+        if (!SetStartingVictoryPoints(choices.Select(c => (c.Id, c.Faction)).ToList(), bids, startingVp))
             return;
-        foreach (var roundTile in roundTiles)
-            if (!Do(new ChooseRoundTile(roundTile), null))
-                return;
-        if (!Do(new ConfirmRoundTiles(), null))
-            return;
-        foreach (var passTile in passTiles)
-            if (!Do(new AddPassTile(passTile), null))
-                return;
         Do(new StartGame(), null);
+    }
+
+    // A sealed-bid auction: every player bids on every faction at once (one packet), and BGA works out the starting VP
+    // from all the bids together: there is no sequence of bids to follow.
+    private static bool SealedBids(List<(Note Note, Faction Faction, int Points)> bids) =>
+        bids.Count > 1 && bids.Select(bid => bid.Note.Packet).Distinct().Count() == 1;
+
+    // The starting VP. With an auction bid in turn: every faction first at the auction's opening value (its highest
+    // bid), in turn order, then each bid that changes a faction's value, in the order made (one Core move a bid, however
+    // far it drops). Without one (or with sealed bids, SealedBids): each faction's starting VP as BGA set it. Either way
+    // each faction must end on BGA's starting VP ("is playing ... with N Starting VPs"); any difference is reported and
+    // set right. False if Core refused.
+    private bool SetStartingVictoryPoints(List<(string Id, Faction Faction)> factions,
+        List<(Note Note, Faction Faction, int Points)> bids, Dictionary<string, int> startingVp)
+    {
+        var points = factions.ToDictionary(f => f.Faction, _ => Config.StartingVictoryPoints);
+        bool Set(Faction faction, int value, Note? n)
+        {
+            if (value == points[faction])
+                return true;
+            if (!Do(new AdjustStartingVictoryPoints(faction, value - points[faction]), n))
+                return false;
+            points[faction] = value;
+            return true;
+        }
+
+        if (bids.Count > 0 && !SealedBids(bids))
+        {
+            var opening = bids.Max(bid => bid.Points);
+            foreach (var (_, faction) in factions)
+                if (!Set(faction, opening, null))
+                    return false;
+            foreach (var bid in bids)
+            {
+                if (!points.ContainsKey(bid.Faction))
+                {
+                    Problem(bid.Note, $"a bid on the {Factions.Name(bid.Faction)}, who are not in the game: left out");
+                    continue;
+                }
+                if (!Set(bid.Faction, bid.Points, bid.Note))
+                    return false;
+            }
+        }
+        foreach (var (id, faction) in factions)
+            if (startingVp.TryGetValue(id, out var vp) && vp != points[faction])
+            {
+                if (bids.Count > 0 && !SealedBids(bids))
+                    Problem(null, $"auction: the {Factions.Name(faction)} end the bids on {points[faction]} VP, BGA starts them on {vp}: set to BGA's");
+                if (!Set(faction, vp, null))
+                    return false;
+            }
+        return true;
     }
 
     private void ReadBridgeSpots(JsonObject? spots)

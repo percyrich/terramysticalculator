@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Core;
@@ -13,13 +14,14 @@ public sealed record LoadProblem(int Position, Move Move, GameState Before, stri
 
 public sealed record LoadResult(History? History, string? Error, LoadProblem? Problem);
 
-// The save file (.tmcalc): readable JSON. { "Format": "tmcalc", "Version": 1, "History": { ... } }. Moves are written as
+// The save file (.tmcalc): readable JSON. { "Format": "tmcalc", "Version": 2, "History": { ... } }. Moves are written as
 // objects with "$type" (the move's record name) and their fields; enums by name. Loading replays the moves through the
 // rules, so a save holds no game state of its own: a rule change can make an old save stop part-way (LoadProblem).
+// Version 1 had the old setup order; such a save is migrated as it loads (SaveMigration).
 public static class SaveGame
 {
     public const string Format = "tmcalc";
-    public const int Version = 1;
+    public const int Version = 2;
     public const string Extension = "tmcalc";
 
     private sealed record SaveFile(string Format, int Version, HistoryData History);
@@ -37,9 +39,17 @@ public static class SaveGame
         SaveFile? file;
         try
         {
-            file = JsonSerializer.Deserialize<SaveFile>(json, Options);
+            var root = JsonNode.Parse(json);
+            if (root is JsonObject saved && (string?)saved["Format"] == Format && (int?)saved["Version"] == 1
+                && saved["History"] is JsonObject old)
+            {
+                saved["History"] = SaveMigration.FromVersion1(old);
+                saved["Version"] = Version;
+            }
+            file = root is null ? null : JsonSerializer.Deserialize<SaveFile>(root, Options);
         }
-        catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException)
+        catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException or InvalidOperationException
+            or FormatException or KeyNotFoundException)
         {
             return new LoadResult(null, $"Not a readable save: {e.Message}", null);
         }
