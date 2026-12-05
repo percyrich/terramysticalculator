@@ -39,7 +39,7 @@ public partial class Main
     {
         if (_neutralBank is null)
             return;
-        bool calculator = state.Options.Calculator && _board.Visible;
+        bool calculator = state.Options.Calculator && BoardsShown(state);
         _neutralBank.Visible = calculator;
         if (calculator)
             _map.ShowNeutral(state.Neutrals.Hexes, NeutralBank.Purple);
@@ -85,7 +85,7 @@ public partial class Main
     // Presses, drags and releases for the neutral pieces (from OnModeInput). True if the event was taken.
     private bool OnNeutralInput(InputEvent e, GameState state, Vector2 mouse)
     {
-        if (!state.Options.Calculator || !_board.Visible)
+        if (!state.Options.Calculator || !BoardsShown(state))
             return false;
         if (e is InputEventMouseMotion)
         {

@@ -326,12 +326,15 @@ public partial class TopPanel : Control
             _expandedRich.Visible = true;
             return;
         }
+        // The message on one line: laid out exactly as the line itself (the same height of box inside the padding and
+        // the same vertical alignment), so the text doesn't move when the box appears round it.
+        box.ContentMarginTop = box.ContentMarginBottom = padY;
         _expanded.AddThemeStyleboxOverride("normal", box);
         _expanded.LabelSettings = settings;
         _expanded.Text = string.Join("\n", lines);
-        _expanded.VerticalAlignment = VerticalAlignment.Top;
+        _expanded.VerticalAlignment = line.VerticalAlignment;
         _expanded.Position = line.Position - new Vector2(padX, padY);
-        _expanded.Size = new Vector2(width + 2 * padX + 4, 0); // as tall as its lines
+        _expanded.Size = new Vector2(width + 2 * padX + 4, line.Size.Y + 2 * padY);
         _expanded.Visible = true;
     }
 }

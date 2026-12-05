@@ -163,9 +163,10 @@ public partial class Main
             return;
         }
 
-        if (!_board.Visible)
+        // The setup screens (the board beside them, but nothing on it to click yet).
+        if (_history.Current.Phase < Phase.SettingStartingVictoryPoints)
         {
-            if (_gameSelect.Visible && OnPressGameSelect(mouse)) // the game and the final scoring tile (MainGameSelect.cs)
+            if (_history.Current.Phase == Phase.ChoosingGame && OnPressGameSelect(mouse)) // the game and the final scoring tile (MainGameSelect.cs)
             {
                 GetViewport().SetInputAsHandled();
                 return;

@@ -72,6 +72,8 @@ public partial class Main
             return;
         if (state.Phase != Phase.ChoosingMap)
             _customMapOpen = false;
+        else
+            _mapChoices.ShowAll(); // back on the map screen (an undo): the miniature that flew away too
         _customMap.Visible = _customMapOpen;
         _mapChoices.Visible = !_customMapOpen;
         _customMapButton.Visible = !_customMapOpen;

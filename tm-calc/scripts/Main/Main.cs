@@ -51,7 +51,8 @@ public partial class Main : Control
     private Node2D _pieceLayer;
     private Node2D _favourBank;
 
-    // Setup screens, one per setup phase (the faction screen also does turn order).
+    // Setup screens, one per setup phase (the faction screen also the special terrains). From the round tiles on they
+    // are on the left, where the player boards go later, beside the board.
     private CanvasItem _gameSelect;
     private CanvasItem _mapSelect;
     private Node2D _roundTileSelect; // Tile0..Tile8, each a tile_choice.tscn
@@ -208,17 +209,20 @@ public partial class Main : Control
         switch (_history.Current.Phase)
         {
             case Phase.ChoosingGame when _gameChosen: Submit(new ChooseGame(GameKind.TerraMystica, ChosenOptions())); break;
-            case Phase.ChoosingFactions: Submit(new ConfirmFactions()); break;
-            case Phase.ChoosingTurnOrder: Submit(new ConfirmTurnOrder()); break;
             case Phase.ChoosingRoundTiles: Submit(new ConfirmRoundTiles()); break;
+            case Phase.ChoosingPassTiles: Submit(new ConfirmPassTiles()); break;
+            case Phase.ChoosingFactions: Submit(new ConfirmFactions()); break;
+            case Phase.SettingStartingVictoryPoints: Submit(new StartGame()); break;
         }
     }
 
-    // The move a click on a setup screen makes, if it lands on something clickable:
-    //   choosing factions: toggle the faction in or out;
-    //   choosing turn order: give it the next place, or take its place away (and every later one);
-    //   choosing round tiles: the same as turn order, for rounds;
-    //   choosing pass tiles: toggle the tile in or out.
+    // The move a click on a setup screen makes, if it lands on something that can be chosen (nothing is unchosen: Undo
+    // takes a choice back):
+    //   the map: that map;
+    //   round tiles: the next round's tile;
+    //   pass tiles: the bank's next tile;
+    //   factions: the next in the turn order; the Ice Maidens' favour from the favour bank; the Archivists' pass tile
+    //   from the overlay.
     private Move SetupMoveAt(Vector2 point)
     {
         GameState state = _history.Current;
@@ -226,18 +230,18 @@ public partial class Main : Control
             return null; // its lit terrains take their own clicks; the rest of it does nothing
         switch (state.Phase)
         {
-            case Phase.ChoosingFactions when _favourOverlay.Visible:
-                return OverlayFavourUnder(point) is int favour && state.Players.FirstOrDefault(p => p.FavoursOwed > 0) is PlayerState owing
-                    ? new TakeFavour(owing.Faction, favour)
-                    : null;
-            case Phase.ChoosingFactions when ChoiceUnder(point) is Faction faction:
-                return state.IsInGame(faction) ? new RemovePlayer(faction) : new AddPlayer(faction);
-            case Phase.ChoosingTurnOrder when ChoiceUnder(point) is Faction faction:
-                return state.TurnOrder.Contains(faction) ? new UnchooseTurnOrder(faction) : new ChooseTurnOrder(faction);
-            case Phase.ChoosingRoundTiles when TileChoiceUnder(_roundTileSelect, RoundTiles.Count, point) is int tile:
-                return state.ChosenRoundTiles.Contains(tile) ? new UnchooseRoundTile(tile) : new ChooseRoundTile(tile);
-            case Phase.ChoosingPassTiles when TileChoiceUnder(_passTileSelect, PassTiles.Count, point) is int tile:
-                return state.ChosenPassTiles.Contains(tile) ? new RemovePassTile(tile) : new AddPassTile(tile);
+            case Phase.ChoosingFactions when _passTileOverlay.Visible:
+                return OverlayPassTileUnder(point) is int extra ? new AddPassTile(extra) : null;
+            case Phase.ChoosingFactions when state.Players.FirstOrDefault(p => p.FavoursOwed > 0) is PlayerState owing:
+                return FavourUnder(point) is int favour ? new TakeFavour(owing.Faction, favour) : null;
+            case Phase.ChoosingFactions when ChoiceUnder(point) is Faction faction && !state.IsInGame(faction):
+                return new AddPlayer(faction);
+            case Phase.ChoosingRoundTiles when TileChoiceUnder(_roundTileSelect, RoundTiles.Count, point) is int tile
+                && !state.ChosenRoundTiles.Contains(tile):
+                return new ChooseRoundTile(tile);
+            case Phase.ChoosingPassTiles when TileChoiceUnder(_passTileSelect, PassTiles.Count, point) is int tile
+                && state.PassTileBank.IndexOf(tile) < 0:
+                return new AddPassTile(tile);
             case Phase.ChoosingMap when _mapChoices.MapAt(point) is MapId map:
                 return new ChooseMap(map);
             default:
@@ -310,25 +314,30 @@ public partial class Main : Control
     {
         GameState state = _history.Current;
 
-        // Before Start: one setup screen per phase. From Start on: the board.
-        bool boardShown = state.Phase >= Phase.PlacingDwellings;
-        // The board's first showing: everything in place at once (the active board already open, not opening).
-        if (boardShown && !_board.Visible)
-            animate = false;
-        _gameSelect.Visible = state.Phase == Phase.ChoosingGame;
-        _factionSelect.Visible = state.Phase is Phase.ChoosingFactions or Phase.ChoosingVolcanoTerrain or Phase.ChoosingTurnOrder;
-        _mapSelect.Visible = state.Phase == Phase.ChoosingMap;
+        // One setup screen per setup phase, fading in and out. The board from the map's choice on (the map, the tiles,
+        // the banks, the tracks), the player boards once the factions are complete: until then the board is drawn
+        // without them (board: the game with no players).
+        bool boardShown = state.Phase >= Phase.ChoosingRoundTiles;
+        bool boardsAppear = animate && BoardsShown(state) && !_boardsWereShown;
+        _boardsWereShown = BoardsShown(state);
+        ShowScreen(_gameSelect, state.Phase == Phase.ChoosingGame, animate);
+        ShowScreen(_factionSelect, state.Phase is Phase.ChoosingFactions or Phase.ChoosingSpecialTerrain, animate);
+        ShowScreen(_mapSelect, state.Phase == Phase.ChoosingMap, animate);
         RenderCustomMap(state); // the custom map editor or the six maps (MainCustomMap.cs)
-        _roundTileSelect.Visible = state.Phase == Phase.ChoosingRoundTiles;
-        _passTileSelect.Visible = state.Phase == Phase.ChoosingPassTiles;
-        _board.Visible = boardShown;
+        ShowScreen(_roundTileSelect, state.Phase == Phase.ChoosingRoundTiles, animate);
+        ShowScreen(_passTileSelect, state.Phase == Phase.ChoosingPassTiles, animate);
+        bool mapChosenNow = animate && boardShown && !_board.Visible;
+        ShowScreen(_board, boardShown, animate);
+        GameState board = BoardState(state);
 
         RenderControls(state);
         if (!_map.IsBuiltFor(state.Layout, state.ChosenMap))
             _map.Build(state.Layout, state.ChosenMap); // another map chosen (or unchosen by undo or a jump)
+        if (mapChosenNow)
+            FlyChosenMap(state); // the miniature to its place on the board (MainMaps.cs)
         // The Kingdom of Ember's lava flow while its path is chosen: the map, its lava and the pieces as the flow so far
         // leaves them (MainFanFactionsEmberGeologistsChangelings.cs); everything else from the game as it is.
-        GameState shown = FlowShown(state);
+        GameState shown = FlowShown(board);
         _flowStep = NewFlowStep(shown, animate); // a step of the flow just clicked or taken back: animated its own way
         // A transformed hex turns over (MapView's transform animation); the flow's hexes change as its stack lands.
         _map.ShowTerrain(shown.HexTerrain, animate, _flowStep?.Switched, SlideSeconds);
@@ -336,24 +345,26 @@ public partial class Main : Control
         RenderGameSelect(); // MainGameSelect.cs
         RenderFinalTile(state);
         RenderTileSelects(state);
-        RenderRoundTiles(state);
-        RenderReach(state);
-        RenderPanels(state, animate); // before pieces: pieces on a panel need to know where it is going
+        RenderRoundTiles(state, animate);
+        RenderReach(board);
+        RenderPanels(board, animate); // before pieces: pieces on a panel need to know where it is going
         RenderPieces(shown, animate);
         AnimateFlowStep(shown); // the flowing structure: carried on its stack, then dropped (MainFanFactionsEmberGeologistsChangelings.cs)
         RenderFanMap(shown, animate); // lava, the Wyrm's tokens, the pyro (MainFanFactionsOnMap.cs)
-        RenderFavours(state, animate);
-        RenderTownsAndPower(state, animate);
-        RenderFactionAbilities(state);
-        RenderFanFactions(state); // MainFanFactions.cs
-        RenderBuildOffer(state); // after the pieces: it lights the leftmost dwelling's sprite
-        RenderLandscapes(state); // after the build offer: the landscape token's light, the Witches' choice (MainLandscapes.cs)
-        RenderPassTiles(state, animate);
-        RenderTrackers(state, animate);
-        LabelPriestSlots(state);
+        RenderFavours(state, animate); // (the Ice Maidens' favour beside their portrait until their board appears)
+        RenderTownsAndPower(board, animate);
+        RenderFactionAbilities(board);
+        RenderFanFactions(board); // MainFanFactions.cs
+        RenderBuildOffer(board); // after the pieces: it lights the leftmost dwelling's sprite
+        RenderLandscapes(board); // after the build offer: the landscape token's light, the Witches' choice (MainLandscapes.cs)
+        RenderPassTiles(board, animate);
+        RenderTrackers(board, animate);
+        LabelPriestSlots(board);
+        if (boardsAppear)
+            FadeInBoards(); // the player boards, everything on them and the trackers
         RenderHistory(); // the history buttons, and the bookmark map if open (MainHistory.cs)
-        RenderConversions(state); // the conversions under bowl III, if open: which can be made now (MainPower.cs)
-        RenderSafeEditor(state);  // Setup: the Treasurers' Safe editor, if open (MainSafeEditor.cs)
+        RenderConversions(board); // the conversions under bowl III, if open: which can be made now (MainPower.cs)
+        RenderSafeEditor(board);  // Setup: the Treasurers' Safe editor, if open (MainSafeEditor.cs)
         UpdatePowerHover(GetGlobalMousePosition()); // what is clickable may have changed
     }
 
@@ -379,16 +390,6 @@ public partial class Main : Control
         {
             case Phase.ChoosingGame:
                 return _gameChosen ? "Click confirm to start with these options" : "Choose a game";
-            case Phase.ChoosingFactions when TerrainChooser(state) is PlayerState choosing:
-                return $"{Who(choosing.Faction)} must choose their starting terrain";
-            case Phase.ChoosingFactions when Owing(p => p.FavoursOwed > 0) is PlayerState owing:
-                return $"{Who(owing.Faction)} must choose a favour";
-            case Phase.ChoosingFactions:
-                return Rules.Apply(state, new ConfirmFactions()).Accepted ? "Choose more factions, or click confirm" : "Choose factions";
-            case Phase.ChoosingVolcanoTerrain:
-                return $"{Who(TerrainChooser(state)?.Faction)} must choose their starting terrain";
-            case Phase.ChoosingTurnOrder:
-                return state.IsTurnOrderComplete ? "Turn order set: click confirm" : "Click the factions in turn order";
             case Phase.ChoosingMap:
                 return _customMapOpen ? CustomMapInstruction() : "Choose a map";
             case Phase.ChoosingRoundTiles:
@@ -397,10 +398,21 @@ public partial class Main : Control
                     : $"Click the round tiles in round order ({state.ChosenRoundTiles.Count} of {Config.Rounds})"
                       + (state.Options.Calculator && state.ChosenRoundTiles.Count == 0 ? " - or proceed without" : "");
             case Phase.ChoosingPassTiles:
-                return state.ChosenPassTiles.Count >= state.PassTilesNeeded
-                    ? $"Click more pass tiles, or click confirm to start ({state.ChosenPassTiles.Count} chosen)"
-                    : $"Click the pass tiles in this game ({state.ChosenPassTiles.Count} chosen of {state.PassTilesNeeded})"
-                      + (state.Options.Calculator && state.ChosenPassTiles.Count == 0 ? " - or proceed with all" : "");
+                return PassTilesInstruction(state);
+            case Phase.ChoosingFactions when TerrainChooser(state) is PlayerState choosing:
+                return $"{Who(choosing.Faction)} must choose their starting terrain";
+            case Phase.ChoosingFactions when Owing(p => p.FavoursOwed > 0) is PlayerState owing:
+                return $"{Who(owing.Faction)} must choose a favour: click a lit one";
+            case Phase.ChoosingFactions when Owing(p => p.ExtraBankTileOwed) is PlayerState archivists:
+                return $"{Who(archivists.Faction)} must add a pass tile to the bank: click one";
+            case Phase.ChoosingFactions:
+                return state.Players.Count >= state.FactionCount
+                    ? "Factions chosen: click confirm"
+                    : $"Click the factions in turn order ({state.Players.Count} of {state.FactionCount})";
+            case Phase.ChoosingSpecialTerrain:
+                return $"{Who(TerrainChooser(state)?.Faction)} must choose their starting terrain";
+            case Phase.SettingStartingVictoryPoints:
+                return "Set starting VPs - (shift) left/right click VP icon to increase/decrease";
             case Phase.PlacingDwellings:
                 return $"{Who(state.ActivePlayer)} must place a starting dwelling";
             case Phase.PickingPassTiles:
@@ -468,6 +480,20 @@ public partial class Main : Control
         if (state.ActionTaken)
             return $"{Who(me.Faction)} must finish their action";
         return $"{round}: Take an action (or click pass tile)";
+    }
+
+    // The pass tiles' screen: how many are chosen, and the number of factions they make.
+    private static string PassTilesInstruction(GameState state)
+    {
+        int count = state.PassTileBank.Count;
+        if (state.Options.Calculator)
+            return count >= Rules.FewestPassTiles ? $"Click more pass tiles, or click confirm ({count} chosen)"
+                : $"Click the pass tiles in this game ({count} chosen, at least {Rules.FewestPassTiles})" + (count == 0 ? " - or proceed with all" : "");
+        if (count < Rules.FewestPassTiles)
+            return $"Click the pass tiles in this game ({count} chosen, at least {Rules.FewestPassTiles}: {Config.ExtraPassTiles} more than the factions)";
+        return count < Rules.MostPassTiles
+            ? $"Click more pass tiles, or click confirm for {count - Config.ExtraPassTiles} factions ({count} pass tiles)"
+            : $"Click confirm for {count - Config.ExtraPassTiles} factions ({count} pass tiles)";
     }
 
     private static string WinnerText(ValueList<Faction> winners) =>

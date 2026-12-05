@@ -60,25 +60,30 @@ public partial class Main
     }
 
     // Favour tiles: stacked in the bank (one stack per favour, top copy drawn on top), or in a row
-    // on their owner's panel. While the active player owes a favour, the top tile of every stack they could take
-    // from (not one they already have) has a yellow edge highlight with a glint.
+    // on their owner's panel (while the factions are chosen, before the boards appear: beside the owner's portrait, the
+    // Ice Maidens'). While a player owes a favour (the active player; during faction choice, the Ice Maidens), the top
+    // tile of every stack they could take from (not one they already have) has a yellow edge highlight with a glint.
     private void RenderFavours(GameState state, bool animate)
     {
         var placements = new Dictionary<FavourTile, Placement>();
         var onTop = new HashSet<FavourTile>(); // the top tile of each bank stack: the one that can be taken
-        bool owed = state.Phase is Phase.Playing or Phase.SettingUp // Setup: favours owed by the selected faction too
-            && state.ActivePlayer is Faction active && state[active].FavoursOwed > 0;
+        var inBank = new HashSet<FavourTile>();
+        PlayerState owing = state.Phase == Phase.ChoosingFactions ? state.Players.FirstOrDefault(p => p.FavoursOwed > 0)
+            : state.Phase is Phase.Playing or Phase.SettingUp // Setup: favours owed by the selected faction too
+                && state.ActivePlayer is Faction active && state[active].FavoursOwed > 0 ? state[active] : null;
+        bool owed = owing is not null;
         // The favours the player owing one already has: those can't be taken again, so aren't lit.
-        var held = new HashSet<int>(state.ActivePlayer is Faction taker
-            ? state[taker].FavourTiles.Select(owned => owned.Id)
-            : Enumerable.Empty<int>());
+        var held = new HashSet<int>(owing?.FavourTiles.Select(owned => owned.Id) ?? Enumerable.Empty<int>());
 
         for (var id = 0; id < state.FavourBank.Count; id++)
         {
             ValueList<FavourTile> stack = state.FavourBank[id];
             Node2D anchor = _favourBank.GetNode<Node2D>($"Stack{FavourBankPlace(id)}");
             for (var i = 0; i < stack.Count; i++)
+            {
                 placements[stack[i]] = new Placement(anchor, FavourStackOffset * i, i, null);
+                inBank.Add(stack[i]);
+            }
             if (stack.Count > 0)
                 onTop.Add(stack[^1]);
         }
@@ -86,6 +91,12 @@ public partial class Main
         for (var p = 0; p < state.Players.Count; p++)
         {
             PlayerState player = state.Players[p];
+            if (!BoardsShown(state)) // no board yet: beside the portrait (MainFactions.cs)
+            {
+                for (var i = 0; i < player.FavourTiles.Count; i++)
+                    placements[player.FavourTiles[i]] = new Placement(FavourSpot(player.Faction), FavourStackOffset * i, i, null);
+                continue;
+            }
             PlayerPanel panel = _panels[p];
             for (var i = 0; i < player.FavourTiles.Count; i++)
                 placements[player.FavourTiles[i]] = new Placement(panel.FavourRow,
@@ -93,7 +104,7 @@ public partial class Main
         }
 
         _bankFavours.Clear();
-        _bankFavours.UnionWith(placements.Where(pair => pair.Value.Panel is null).Select(pair => pair.Key));
+        _bankFavours.UnionWith(inBank);
 
         foreach (FavourTile gone in _favourSprites.Keys.Except(placements.Keys).ToList())
         {
@@ -108,7 +119,7 @@ public partial class Main
             Vector2 target = TargetFor(placement.Panel is null ? placement with { Offset = placement.Offset * scale } : placement);
             Node2D sprite = FavourSpriteFor(tile, target, scale);
             sprite.ZIndex = placement.Depth + RaiseFor(placement.Panel) + (tile == _hoveredFavour ? FavourHoverRaise : 0);
-            EdgeHighlight.Set(sprite, owed && placement.Panel is null && onTop.Contains(tile) && !held.Contains(tile.Id),
+            EdgeHighlight.Set(sprite, owed && inBank.Contains(tile) && onTop.Contains(tile) && !held.Contains(tile.Id),
                 HighlightArt.Colour.Yellow, glints: 1);
             // Its bonus action (if it has one), crossed out once its holder has used it this round.
             if (sprite is FavourTileView view)
@@ -185,14 +196,6 @@ public partial class Main
     private static Node2D TileChoice(Node2D screen, int tile) => screen.GetNode<Node2D>($"Tile{tile}");
 
     // A choice shows the tile's view on its Tile sprite (which draws nothing itself).
-    // A chosen tile on a setup screen: a white edge highlight round the tile view (no glint).
-    // warn: red instead of white (round tile 4 as round 5 or 6: to be avoided in proper play).
-    private static void ShowChosen(Node2D choice, bool chosen, bool warn = false)
-    {
-        var view = choice.GetNode<Sprite2D>("Tile").GetChild<Node2D>(0);
-        EdgeHighlight.Set(view, chosen, warn ? HighlightArt.Colour.Red : HighlightArt.Colour.White, glints: 0);
-    }
-
     private static void SetUpTileChoice(Node2D choice, Node2D view)
     {
         TextStyle.OutlinedBlack(choice.GetNode<Label>("OrderLabel")); // the round number, once chosen
@@ -207,23 +210,21 @@ public partial class Main
 
     private const int SpadeRoundTile = 4; // RoundTiles.All[4]: 2 VP per spade, a coin per earth step
 
-    // Round tiles: highlighted and numbered by round once chosen. Pass tiles: highlighted when in the game.
+    // A tile chosen is on the board (it flew there: RenderRoundTiles, RenderPassTiles), so its choice is hidden; the
+    // mini-expansion's tiles are dimmed without it.
     private void RenderTileSelects(GameState state)
     {
         for (var tile = 0; tile < RoundTiles.Count; tile++)
         {
             Node2D choice = TileChoice(_roundTileSelect, tile);
-            int round = state.ChosenRoundTiles.IndexOf(tile); // -1 if not chosen
-            // Round tile 4 (2 VP per spade, a coin per earth step) as the fifth or sixth round: lit red, a reminder that
-            // a ruling says to avoid it.
-            ShowChosen(choice, round >= 0, warn: tile == SpadeRoundTile && round >= 4);
+            choice.Visible = !state.ChosenRoundTiles.Contains(tile);
             choice.Modulate = RoundTiles.All[tile].MiniExpansion && !state.Options.MiniExpansion ? UnchosenTint : Colors.White;
-            choice.GetNode<Label>("OrderLabel").Text = round >= 0 ? (round + 1).ToString() : "";
+            choice.GetNode<Label>("OrderLabel").Text = "";
         }
         for (var tile = 0; tile < PassTiles.Count; tile++)
         {
             Node2D choice = TileChoice(_passTileSelect, tile);
-            ShowChosen(choice, state.ChosenPassTiles.Contains(tile));
+            choice.Visible = state.PassTileBank.IndexOf(tile) < 0;
             choice.Modulate = PassTiles.All[tile].MiniExpansion && !state.Options.MiniExpansion ? UnchosenTint : Colors.White;
             choice.GetNode<Label>("OrderLabel").Text = "";
         }
@@ -231,30 +232,41 @@ public partial class Main
 
     // ---------- Round tiles and pass tiles on the board ----------
 
-    // The six chosen round tiles beside the map, round 1 at Round1. Rounds already played are dimmed; the current
-    // round's tile has a white edge highlight.
+    // The six chosen round tiles beside the map, round 1 at Round1 (at the bottom). Rounds without a tile yet (while
+    // they are chosen; Calculator: rounds left without one) show a blank tile. A tile chosen flies there from its choice,
+    // and back if undone. Rounds already played are dimmed; the current round's tile has a white edge highlight.
+    // While they are chosen, round tile 4 (2 VP per spade, a coin per earth step) as the fifth or sixth round is lit red:
+    // a reminder that a ruling says to avoid it.
     // These never move, so each sprite is simply a child of its marker.
-    private void RenderRoundTiles(GameState state)
+    private void RenderRoundTiles(GameState state, bool animate)
     {
+        bool choosing = animate && _roundTileSelect.Visible; // tiles fly between the screen and the board
         for (var round = 1; round <= Config.Rounds; round++)
         {
             int index = round - 1;
-            // Calculator: a round left without a tile shows a blank one once the game has started (-1).
-            int? tile = round <= state.ChosenRoundTiles.Count ? state.ChosenRoundTiles[index]
-                : state.Options.Calculator && state.Phase >= Phase.PlacingDwellings ? -1 : null;
+            Node2D marker = _roundTileRow.GetNode<Node2D>($"Round{round}");
+            int? tile = round <= state.ChosenRoundTiles.Count ? state.ChosenRoundTiles[index] : -1;
             if (_roundTileShown[index] != tile) // the choice changed (e.g. undone during setup)
             {
-                _roundTileSprites[index]?.QueueFree();
+                if (_roundTileSprites[index] is Node2D old)
+                {
+                    if (choosing && _roundTileShown[index] is int gone and >= 0)
+                        FlyBackAndFree(old, TileChoice(_roundTileSelect, gone).GetNode<Node2D>("Tile"));
+                    else
+                        old.QueueFree();
+                }
                 _roundTileSprites[index] = null;
                 if (tile == -1)
                 {
-                    _roundTileSprites[index] = new Sprite2D { Texture = Art.RoundTileTexture() }; // a blank round (Calculator)
-                    _roundTileRow.GetNode<Node2D>($"Round{round}").AddChild(_roundTileSprites[index]);
+                    _roundTileSprites[index] = new Sprite2D { Texture = Art.RoundTileTexture() }; // a blank round
+                    marker.AddChild(_roundTileSprites[index]);
                 }
                 else if (tile is int chosen)
                 {
                     _roundTileSprites[index] = RoundTileView.Create(chosen, endOfRound: round < Config.Rounds);
-                    _roundTileRow.GetNode<Node2D>($"Round{round}").AddChild(_roundTileSprites[index]);
+                    marker.AddChild(_roundTileSprites[index]);
+                    if (choosing)
+                        FlyIn(_roundTileSprites[index], TileChoice(_roundTileSelect, chosen).GetNode<Node2D>("Tile"));
                 }
                 _roundTileShown[index] = tile;
             }
@@ -266,7 +278,9 @@ public partial class Main
                 // Fan factions: the Time Travellers' turn (or selected) scores the previous and next round's tiles:
                 // their left halves lit yellow, and only the current round's right half (its cult reward) white.
                 bool travellers = current && state.ActivePlayer == Faction.TimeTravellers && state.Phase == Phase.Playing;
-                EdgeHighlight.Set(sprite, current && !travellers, HighlightArt.Colour.White, glints: 0);
+                bool avoided = state.Phase == Phase.ChoosingRoundTiles && tile == SpadeRoundTile && round >= 5;
+                EdgeHighlight.Set(sprite, current && !travellers || avoided,
+                    avoided ? HighlightArt.Colour.Red : HighlightArt.Colour.White, glints: 0);
                 ShowRoundTileHalf(sprite, 1, travellers, HighlightArt.Colour.White);
                 bool scoring = state.ActivePlayer == Faction.TimeTravellers && state.Phase == Phase.Playing
                     && Rules.ScoringTiles(state, Faction.TimeTravellers).Any()
@@ -324,6 +338,12 @@ public partial class Main
             EdgeHighlight.SetOnArea(holder, on, rect, rect.Size.X * 0.08f, 0, colour);
     }
 
+    // The choice a pass tile flies from or back to, while the pass tile screen or the Archivists' overlay is shown.
+    private Node2D PassTileChoiceShown(int tile) =>
+        _passTileSelect.Visible ? TileChoice(_passTileSelect, tile).GetNode<Node2D>("Tile")
+        : _passTileOverlay.Visible && _overlayPassTiles.TryGetValue(tile, out Node2D view) ? view
+        : null;
+
     // Pass tiles: in their bank slot (with the coins on them), or on their holder's panel.
     // Those in the bank have a white edge highlight while a tile must be picked from it: during setup, and after passing.
     private void RenderPassTiles(GameState state, bool animate)
@@ -359,7 +379,11 @@ public partial class Main
 
         foreach (int gone in _passTileSprites.Keys.Except(placements.Keys).ToList())
         {
-            RemoveSprite(_passTileSprites[gone]);
+            // Undone while the pass tiles (or the Archivists' extra one) are chosen: back to its choice.
+            if (animate && PassTileChoiceShown(gone) is Node2D choice)
+                FlyBackAndFree(_passTileSprites[gone], choice);
+            else
+                RemoveSprite(_passTileSprites[gone]);
             _passTileSprites.Remove(gone);
         }
 
@@ -375,6 +399,11 @@ public partial class Main
                 sprite.Scale = scale;
                 _pieceLayer.AddChild(sprite);
                 _passTileSprites[tile] = sprite;
+                // Chosen now: it flies in from its choice (the pass tile screen, or the Archivists' overlay).
+                if (animate && PassTileChoiceShown(tile) is Node2D choice)
+                    FlyIn(sprite, choice);
+                else if (animate && state.Phase == Phase.ChoosingFactions && _overlayPassTileShown.TryGetValue(tile, out var overlaid))
+                    FlyIn(sprite, overlaid.Position, overlaid.Scale);
             }
 
             if (sprite is PassTileView view)

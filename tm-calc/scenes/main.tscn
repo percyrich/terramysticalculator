@@ -22,7 +22,7 @@ script = ExtResource("1_o5qli")
 PriestZoneGap = 2.0
 BackgroundColour = Color(0.002100377, 0.03253733, 0.04369285, 1)
 ShowBackgroundPicker = false
-FactionGridStep = Vector2(150, 330)
+FactionGridStep = Vector2(150, 165)
 FactionPortraitScale = 0.7
 ShuffleTransition = 7
 NeutralBankOffset = Vector2(1300, 250)
@@ -324,7 +324,7 @@ offset_bottom = 40.0
 [node name="RoundTileSelect" type="Node2D" parent="." unique_id=81386747]
 unique_name_in_owner = true
 visible = false
-position = Vector2(750, 400)
+position = Vector2(230, 380)
 script = ExtResource("8_trceg")
 Prefix = "Tile"
 Step = Vector2(250, 0)
@@ -360,43 +360,43 @@ position = Vector2(500, 300)
 [node name="PassTileSelect" type="Node2D" parent="." unique_id=784070227]
 unique_name_in_owner = true
 visible = false
-position = Vector2(500, 400)
+position = Vector2(50, 560)
 
 [node name="Tile0" parent="PassTileSelect" unique_id=1289211641 instance=ExtResource("9_85g3d")]
-scale = Vector2(0.8, 0.8)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile1" parent="PassTileSelect" unique_id=1142311424 instance=ExtResource("9_85g3d")]
-position = Vector2(100, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(94, 0)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile2" parent="PassTileSelect" unique_id=1530650913 instance=ExtResource("9_85g3d")]
-position = Vector2(200, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(188, 0)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile3" parent="PassTileSelect" unique_id=1131622579 instance=ExtResource("9_85g3d")]
-position = Vector2(300, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(282, 0)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile4" parent="PassTileSelect" unique_id=1540649248 instance=ExtResource("9_85g3d")]
-position = Vector2(400, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(376, 0)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile5" parent="PassTileSelect" unique_id=1192767449 instance=ExtResource("9_85g3d")]
-position = Vector2(500, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(470, 0)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile6" parent="PassTileSelect" unique_id=1925459281 instance=ExtResource("9_85g3d")]
-position = Vector2(600, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(564, 0)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile7" parent="PassTileSelect" unique_id=1739694395 instance=ExtResource("9_85g3d")]
-position = Vector2(700, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(658, 0)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile8" parent="PassTileSelect" unique_id=367322531 instance=ExtResource("9_85g3d")]
-position = Vector2(800, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(752, 0)
+scale = Vector2(0.75, 0.75)
 
 [node name="Tile9" parent="PassTileSelect" unique_id=1952268244 instance=ExtResource("9_85g3d")]
-position = Vector2(900, 0)
-scale = Vector2(0.8, 0.8)
+position = Vector2(846, 0)
+scale = Vector2(0.75, 0.75)

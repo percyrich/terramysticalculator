@@ -58,13 +58,25 @@ public partial class Main
     [Export] public Color FinalTileDisabledTint { get; set; } = new(0.55f, 0.55f, 0.55f, 0.55f); // while Fire & Ice is unticked
     [Export] public float GameChoiceHighlightScale { get; set; } = 0.5f;
 
+    [ExportGroup("Setup")]
+    [Export] public float FadeSeconds { get; set; } = 0.25f; // the setup screens, the board and the player boards fading in and out
+
     [ExportGroup("Faction selection")]
-    [Export] public Vector2 FactionGridStep { get; set; } = new(250, 330);  // from one column / row to the next
+    // The choices' size: FactionGridArea (screen pixels) shared out into a cell per faction (a row per colour, a column
+    // per faction of that colour), each choice scaled to fit its cell. Where they go is GridPlace's: FactionGridMargin
+    // (screen pixels) from the top of the screen (the top row's portraits), the bottom (the bottom row's names, or its
+    // open terrain wheel) and the left (an open terrain wheel in the first column); the last column as far from the
+    // map as the first is from the left of the screen.
+    [Export] public Rect2 FactionGridArea { get; set; } = new(20, 20, 900, 920);
+    [Export] public float FactionGridMargin { get; set; } = 10f;
+    [Export] public Vector2 FactionGridStep { get; set; } = new(250, 165);  // the cell a choice needs at full size
     [Export] public float FactionPortraitScale { get; set; } = 0.85f;
-    [Export] public float TurnOrderSpacing { get; set; } = 300f;            // between the chosen factions in their row
+    // The name under the portrait: its font (choice pixels), and the gap from the portraits' box to the top of its
+    // box (screen pixels).
     [Export] public int FactionNameFontSize { get; set; } = 22;
-    [Export] public Vector2 FactionNameOffset { get; set; } = new(0, 145);  // the name's centre, from the portrait's
-    [Export] public float FireAndIceColumnGap { get; set; } = 60f;          // extra space before the ice column
+    [Export] public float FactionNameGap { get; set; } = 0f;
+    // The place in the turn order, in the middle of the highlight (choice pixels: the font is the scene's OrderLabel's).
+    [Export] public Vector2 FactionOrderLabelSize { get; set; } = new(160, 100);
     // The starting-terrain wheel: its size and nudge from the portrait it is over, and the disc behind it.
     [Export] public float FactionWheelScale { get; set; } = 0.8f;
     [Export] public Vector2 FactionWheelOffset { get; set; }
@@ -72,24 +84,20 @@ public partial class Main
     // The chosen terrain's badge on the portrait: its size, and where it sits from the portrait's centre (portrait pixels).
     [Export] public float FactionBadgeScale { get; set; } = 0.6f;
     [Export] public Vector2 FactionBadgeOffset { get; set; } = new(80, -110);
-    // While the turn order is chosen: each chosen faction's starting VP above its portrait (choice pixels), clickable:
-    // left +1, right −1, Shift ×10 (MainModes.OnModeInput).
-    [Export] public Vector2 StartingVictoryPointsOffset { get; set; } = new(0, -175);
-    [Export] public int StartingVictoryPointsIconSize { get; set; } = 72;
-    [Export] public int StartingVictoryPointsFontSize { get; set; } = 30;
-    // The Ice Maidens' favour: the tiles laid out as in the bank (a column per track), this far apart, this size,
-    // nudged from the screen's centre, over a dim of this colour.
-    [Export] public Vector2 FavourOverlayStep { get; set; } = new(240, 140);
-    [Export] public float FavourOverlayScale { get; set; } = 1f;
-    [Export] public Vector2 FavourOverlayOffset { get; set; }
-    [Export] public Color FavourOverlayDimColour { get; set; } = new(0, 0, 0, 0.6f);
+    // The Ice Maidens' favour until their board appears: centred on the middle of their portrait's right edge, nudged
+    // by this (choice pixels), and its size there.
+    [Export] public Vector2 FactionFavourOffset { get; set; } = Vector2.Zero;
+    [Export] public float FactionFavourScale { get; set; } = 1f;
+    // The Archivists' extra pass tile: the tiles not chosen in a row, its middle at PassTileOverlayCentre (screen
+    // pixels), this far apart, this size, over a dim of this colour.
+    [Export] public Vector2 PassTileOverlayCentre { get; set; } = new(470, 480);
+    [Export] public float PassTileOverlayStep { get; set; } = 100f;
+    [Export] public float PassTileOverlayScale { get; set; } = 0.8f;
+    [Export] public Color PassTileOverlayDimColour { get; set; } = new(0, 0, 0, 0.6f);
     // A chosen faction's white edge highlight (ShowChosenFaction).
     [Export] public float FactionHighlightMargin { get; set; }          // how far it stands out from the portrait (choice pixels)
     [Export] public float FactionHighlightCornerRadius { get; set; } = 16f;
     [Export] public float FactionHighlightScale { get; set; } = 1f;      // its line widths
-    // With the fan factions (four rows: the published factions above, the fan factions below), the portraits and the
-    // rows' spacing are this much of their usual size.
-    [Export] public float FanFactionGridScale { get; set; } = 0.62f;
 
     [ExportGroup("Map choice")]
     [Export] public Vector2 MapChoicesCentre { get; set; } = new(960, 470); // screen pixels: the middle of the grid

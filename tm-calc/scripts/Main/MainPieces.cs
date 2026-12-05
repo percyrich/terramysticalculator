@@ -93,6 +93,7 @@ public partial class Main
             }
 
             PlayerState player = state.Players[i];
+            Faction? shownBefore = panel.ShownFaction;
             if (panel.Board is BuildingBoard landscapeBoard)
                 landscapeBoard.Landscapes = state.Options.Landscapes; // the dwelling row's well for the landscape
             ShowInFlightOn(panel, player.Faction); // points, coins and workers still to land (MainPoints.cs)
@@ -102,6 +103,9 @@ public partial class Main
             panel.ShowScores(scores[i], player.VictoryPoints, Art.PieceColour(player.Colour));
             // The turn-order step: the boards clicked so far outlined in white.
             panel.ShowBoardHighlight(state.Phase == Phase.OrderingTurns && (state.StartOrder?.Contains(player.Faction) ?? false));
+            // The starting VP: every board's VP count lit, to be clicked.
+            if (state.Phase == Phase.SettingStartingVictoryPoints || _victoryPointsLit)
+                panel.HighlightVictoryPointZone(state.Phase == Phase.SettingStartingVictoryPoints);
             // The player button (on the active player's panel): a tick once the rules let the turn end (action taken,
             // favours, spades, bridge, towns, power offers settled), dots while the action is under way, else blank.
             panel.ShowPlayerButton(_bonus is { } rivers && rivers.Bonus.Action == BonusAction.RiverTokens && rivers.Faction == player.Faction
@@ -137,7 +141,9 @@ public partial class Main
 
             // Outside play the stack is empty; then panels simply sit in player order.
             int place = stack.IndexOf(player.Faction);
-            Vector2 target = state.Phase == Phase.Finished ? GameOverSlot(place >= 0 ? place : i, panel)
+            // The starting VP and the end of the game: every board compact, stacked with no gaps.
+            Vector2 target = state.Phase is Phase.Finished or Phase.SettingStartingVictoryPoints
+                ? CompactStackSlot(place >= 0 ? place : i, panel)
                 : IsFixedStack(state) && place >= 0 ? FixedSlot(state, place, panel) : _panelSlots[place >= 0 ? place : i];
             target.Y += CalculatorGainShift(state, player.Faction); // Calculator's +1 panel above it (MainCalculatorGain.cs)
             // A compact panel opened to full size grows downwards from its top; if that would run off the bottom of the
@@ -150,16 +156,22 @@ public partial class Main
                     target.Y -= full - small;
             }
             _panelTargets[panel] = target;
-            Slide(panel, target, animate);
+            // A board appearing (its faction new to it) is put straight in its place, to fade in there (FadeInBoards).
+            Slide(panel, target, animate && panel.Visible && shownBefore == player.Faction);
         }
+        _victoryPointsLit = state.Phase == Phase.SettingStartingVictoryPoints;
     }
+
+    private bool _victoryPointsLit; // the boards' VP counts lit for the starting VP (RenderPanels)
 
     // A passed player's panel (and what is on it) is greyed out, but not once the game is over.
     private static bool ShownPassed(GameState state, Faction faction) =>
         state.Phase != Phase.Finished && state.HasPassed(faction);
 
-    // Once the game is over every board is compact (unless inspected), stacked from the first slot with no gaps.
-    private Vector2 GameOverSlot(int place, PlayerPanel panel)
+    // While the starting VP are set, and once the game is over, every board is compact (unless inspected), stacked from
+    // the first slot with no gaps. Leaving the starting VP (the tick: StartGame), the boards slide to their usual slots
+    // and the first player's opens.
+    private Vector2 CompactStackSlot(int place, PlayerPanel panel)
     {
         float small = FactionBoardArt.BackingLayout(true).Size.Y * panel.Scale.Y;
         return new Vector2(_panelSlots[Mathf.Min(place, _panelSlots.Length - 1)].X, _panelSlots[0].Y + place * small);

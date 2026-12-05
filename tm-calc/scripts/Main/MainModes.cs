@@ -184,8 +184,8 @@ public partial class Main
         bool right = button.ButtonIndex == MouseButton.Right;
         if (OnSafeEditorPress(mouse, right)) // Setup: the Treasurers' Safe editor, if open (MainSafeEditor.cs)
             return true;
-        // The turn order screen: a faction's starting VP (MainFactions.cs).
-        if (state.Phase == Phase.ChoosingTurnOrder && StartingVictoryPointsUnder(mouse) is Faction starter)
+        // The starting VP: a board's VP count (left +1, right -1, Shift x10).
+        if (state.Phase == Phase.SettingStartingVictoryPoints && VictoryPointsBoardUnder(mouse) is Faction starter)
         {
             GetViewport().SetInputAsHandled();
             Submit(new AdjustStartingVictoryPoints(starter, (right ? -1 : 1) * (Input.IsKeyPressed(Key.Shift) ? 10 : 1)));
@@ -221,6 +221,12 @@ public partial class Main
         OnSetupPress(state, mouse, right, Input.IsKeyPressed(Key.Shift));
         return true;
     }
+
+    // The faction whose board's VP count is under the point (full size or compact), if any.
+    private Faction? VictoryPointsBoardUnder(Vector2 point) =>
+        _panels.Where(panel => panel.Visible && panel.ShownFaction is not null && panel.IsOverHolding(ResourceKind.VictoryPoint, point))
+            .Select(panel => panel.ShownFaction)
+            .FirstOrDefault();
 
     private void OnSetupPress(GameState state, Vector2 mouse, bool right, bool shift)
     {

@@ -5,11 +5,11 @@ namespace TMCalc;
 
 // The rest of Main: the step button: the top panel's game button (TopPanel.GameButton, a PlayerButton in the power tokens' purple; its
 // GamePressed is wired in MainTopPanel.cs), always shown.
-//   Waiting (the dots): something must be done before the game can go on: select the game, choose factions (or a
-//     choice owed), set the turn order, choose a map, pick the round tiles or enough pass tiles, place starting
+//   Waiting (the dots): something must be done before the game can go on: select the game, choose a map, pick the
+//     round tiles or enough pass tiles, choose the factions (or a choice owed), the special terrains, place starting
 //     dwellings, pick pass tiles, the round-end cult steps and spades.
 //   Confirm (the tick): the step can be finished as it is; pressing it does that: the game (with its options), the
-//     factions, the turn order, the round tiles, starting with the pass tiles chosen (StartGame),
+//     round tiles, the pass tiles (ConfirmPassTiles), the factions, starting with the starting VP set (StartGame),
 //     no more free spades (FinishSpades: those left are lost, the build offer declined), no more of the Riverwalkers'
 //     free bridges (SkipBridges), no more of the Darklings' worker exchanges (FinishPriestExchange), the Cultists' cult
 //     step given up (DeclineCultStep), the Shapeshifters' power token declined (AnswerTokenOffer, no), the stronghold's
@@ -45,11 +45,11 @@ public partial class Main
         return state.Phase switch
         {
             Phase.ChoosingGame => _gameChosen ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
-            Phase.ChoosingFactions => Can(new ConfirmFactions()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
-            Phase.ChoosingTurnOrder => state.IsTurnOrderComplete ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
             Phase.ChoosingRoundTiles => Can(new ConfirmRoundTiles()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting, // Calculator: any number
-            Phase.ChoosingPassTiles => Can(new StartGame()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
-            Phase.ChoosingVolcanoTerrain or Phase.ChoosingMap or Phase.PlacingDwellings or Phase.PickingPassTiles => PlayerButton.Mode.Waiting,
+            Phase.ChoosingPassTiles => Can(new ConfirmPassTiles()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
+            Phase.ChoosingFactions => Can(new ConfirmFactions()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
+            Phase.SettingStartingVictoryPoints => PlayerButton.Mode.Confirm, // Start
+            Phase.ChoosingSpecialTerrain or Phase.ChoosingMap or Phase.PlacingDwellings or Phase.PickingPassTiles => PlayerButton.Mode.Waiting,
             Phase.Playing or Phase.RoundEndSpades when StepMove(state) is Move move && Can(move) => PlayerButton.Mode.Confirm,
             Phase.RoundEndSpades => PlayerButton.Mode.Waiting,
             Phase.SettingUp => Rules.SetupIssues(state).Count == 0 ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting, // Done
@@ -86,11 +86,9 @@ public partial class Main
         GameState state = _history.Current;
         switch (state.Phase)
         {
-            case Phase.ChoosingGame or Phase.ChoosingFactions or Phase.ChoosingTurnOrder or Phase.ChoosingRoundTiles:
+            case Phase.ChoosingGame or Phase.ChoosingRoundTiles or Phase.ChoosingPassTiles or Phase.ChoosingFactions
+                or Phase.SettingStartingVictoryPoints:
                 OnProceed();
-                break;
-            case Phase.ChoosingPassTiles:
-                Submit(new StartGame());
                 break;
             case Phase.SettingUp:
                 OnSetupDone(); // MainModes.cs

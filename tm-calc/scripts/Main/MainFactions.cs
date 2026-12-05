@@ -12,15 +12,21 @@ namespace TMCalc;
 public partial class Main
 {
     // ---------- The faction selection screen ----------
-    // Built in code from faction_choice.tscn (Highlight, Portrait, OrderLabel), one per faction, under %FactionSelect:
-    // while factions are chosen, one column per home terrain in the wheel's order, the two factions of that colour
-    // one above the other, then (FireAndIceColumnGap further on) a column each for the ice, volcano and variable
-    // factions; a faction that can't be added now is dimmed (its colour taken, a choice owed first, ...). During
-    // turn order only the chosen factions show, in a row, numbered as they are clicked.
+    // Built in code from faction_choice.tscn (Portrait, OrderLabel), one per faction, under %FactionSelect, in the space
+    // the player boards take later (FactionGridArea, screen pixels): a row per colour, the home terrains in the wheel's
+    // order, then the ice, volcano and variable factions (with Fire & Ice only); in each row the published factions, then
+    // the fan factions (with them only). Each choice is scaled to fit its cell (FactionGridStep: the space it needs at
+    // full size); the rows and columns are spread out to the screen's edges and the map (GridPlace), each name under
+    // its portrait. The factions are clicked in turn order: each chosen one is highlighted and numbered with its place in
+    // the middle of its highlight; one that can't be added now is dimmed (its colour taken, every faction chosen, a choice
+    // owed first, ...). Undo takes a choice back.
     // Fire & Ice: a faction that chooses its starting terrain gets a colour wheel over its portrait (ice and variable
-    // factions as soon as they are added, volcano factions once Proceed is pressed: Phase.ChoosingVolcanoTerrain), the
-    // terrains it may take lit; once chosen, that terrain's circle (with the ice or variable ring) stays on its
-    // portrait as a badge. The Ice Maidens then choose their favour from the favour tiles laid over the screen.
+    // factions as soon as they are added, the volcano faction once the factions are confirmed:
+    // Phase.ChoosingSpecialTerrain), the terrains it may take lit; once chosen, that terrain's circle (with the ice or
+    // variable ring) stays on its portrait as a badge. The Ice Maidens then take their favour from the favour bank, lit
+    // as for a temple; it sits centred on the middle of their portrait's right edge (FavourSpot) until their board
+    // appears (RenderFavours). The Archivists add a pass tile to the bank: those not chosen are laid out over the
+    // screen (the pass tile overlay).
 
     private const string FactionChoiceScene = "res://scenes/faction_choice.tscn";
 
@@ -38,20 +44,23 @@ public partial class Main
         {
             Node2D choice = scene.Instantiate<Node2D>();
             choice.Name = faction.ToString();
-            choice.Position = GridPlace(faction);
             _factionSelect.AddChild(choice);
-            TextStyle.OutlinedBlack(choice.GetNode<Label>("OrderLabel")); // the place in the turn order
+            Label order = choice.GetNode<Label>("OrderLabel"); // the place in the turn order
+            TextStyle.OutlinedBlack(order);
+            order.HorizontalAlignment = HorizontalAlignment.Center;
+            order.VerticalAlignment = VerticalAlignment.Center;
+            order.MouseFilter = Control.MouseFilterEnum.Ignore;
+            order.ZIndex = 1;
             Sprite2D portrait = choice.GetNode<Sprite2D>("Portrait");
             portrait.Texture = Art.PortraitTexture(faction);
             portrait.Scale = Vector2.One * FactionPortraitScale;
 
+            // The name under the portrait, on one line (placed in RenderFactionSelect, once the portraits' size is known).
             var name = new Label
             {
                 Name = "NameLabel",
                 Text = Factions.Name(faction),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Size = new Vector2(240, FactionNameFontSize * 1.5f),
-                Position = FactionNameOffset * FactionPortraitScale - new Vector2(120, FactionNameFontSize * 0.75f),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
             name.AddThemeFontSizeOverride("font_size", FactionNameFontSize);
@@ -65,6 +74,9 @@ public partial class Main
             };
             choice.AddChild(badge);
             badge.Spread = 0f; // one circle
+            // Where the Ice Maidens' favour sits until their board appears (RenderFavours).
+            // (placed in FavourSpot, once the portrait's drawn part is known).
+            choice.AddChild(new Node2D { Name = "FavourSpot", Scale = Vector2.One * FactionFavourScale });
             _choices[faction] = choice;
         }
 
@@ -81,95 +93,173 @@ public partial class Main
             else if (ChangelingsChoosing(_history.Current)) // fan factions: B, then C (MainFanFactionsEmberGeologistsChangelings.cs)
                 OnChangelingTerrainChosen(terrain);
         };
-        BuildFavourOverlay();
+        BuildPassTileOverlay();
     }
 
     private ColourWheel _setupWheel;
 
-    // The faction choosing its starting terrain now, if any: an ice or variable faction just added, or a volcano
-    // faction once the factions are confirmed.
+    // The faction choosing its starting terrain now, if any: an ice or variable faction just added, or the volcano
+    // faction once the factions are confirmed (before the Changelings' B and C: Rules.LateTerrainChooser).
     private static PlayerState TerrainChooser(GameState state) => state.Phase switch
     {
         Phase.ChoosingFactions => state.Players.FirstOrDefault(p => p.Kind is FactionKind.Ice or FactionKind.Variable && p.StartingTerrain is null),
-        // (with the Changelings' B and C, in the order the factions were chosen: Rules.LateTerrainChooser)
-        Phase.ChoosingVolcanoTerrain => state.Players.FirstOrDefault(p => p.Kind == FactionKind.Volcano && p.Faction == Rules.LateTerrainChooser(state)),
+        Phase.ChoosingSpecialTerrain => state.Players.FirstOrDefault(p => p.Kind == FactionKind.Volcano && p.Faction == Rules.LateTerrainChooser(state)),
         _ => null,
     };
 
-    // ---------- The Ice Maidens' favour, chosen on the faction screen ----------
-
-    private Node2D _favourOverlay;
-    private readonly Dictionary<int, Node2D> _overlayFavours = new();
-
-    private void BuildFavourOverlay()
+    // Where a faction's favour taken during faction choice sits (the Ice Maidens'): beside its portrait.
+    // The favour's centre on the middle of the right edge of the portrait's drawn part (+ FactionFavourOffset).
+    private Node2D FavourSpot(Faction faction)
     {
-        _favourOverlay = new Node2D { Name = "FavourOverlay", Visible = false, ZIndex = 40 };
-        _factionSelect.AddChild(_favourOverlay);
+        Node2D spot = Choice(faction).GetNode<Node2D>("FavourSpot");
+        Sprite2D portrait = ChoicePortrait(faction);
+        Rect2 painted = PaintedRect(portrait);
+        spot.Position = portrait.Position + new Vector2(painted.End.X, painted.GetCenter().Y) * portrait.Scale + FactionFavourOffset;
+        return spot;
+    }
+
+    // ---------- The Archivists' extra pass tile, chosen on the faction screen ----------
+
+    private Node2D _passTileOverlay;
+    private readonly Dictionary<int, Node2D> _overlayPassTiles = new();
+    // Where each tile of the overlay was last shown (global position and scale): the one chosen flies from there to
+    // the bank (RenderPassTiles), though the overlay is gone by then.
+    private readonly Dictionary<int, (Vector2 Position, Vector2 Scale)> _overlayPassTileShown = new();
+
+    private void BuildPassTileOverlay()
+    {
+        _passTileOverlay = new Node2D { Name = "PassTileOverlay", Visible = false, ZIndex = 40 };
+        _factionSelect.AddChild(_passTileOverlay);
         const float far = 5000f; // the dim covers the whole screen, wherever the faction screen is
-        _favourOverlay.AddChild(new Polygon2D
+        _passTileOverlay.AddChild(new Polygon2D
         {
-            Name = "Dim", Color = FavourOverlayDimColour,
+            Name = "Dim", Color = PassTileOverlayDimColour,
             Polygon = new[] { new Vector2(-far, -far), new Vector2(far, -far), new Vector2(far, far), new Vector2(-far, far) },
         });
-        for (var id = 0; id < Favours.Count; id++)
+        for (var tile = 0; tile < PassTiles.Count; tile++)
         {
-            Node2D tile = FavourTileView.Create(id);
-            int place = FavourBankPlace(id); // three per track, as in the bank: a column per track here
-            tile.Position = FavourOverlayOffset + new Vector2((place / 3 - 1.5f) * FavourOverlayStep.X, (place % 3 - 1) * FavourOverlayStep.Y);
-            tile.Scale = Vector2.One * FavourOverlayScale;
-            _favourOverlay.AddChild(tile);
-            _overlayFavours[id] = tile;
+            Node2D view = PassTileView.Create(tile);
+            view.Scale = Vector2.One * PassTileOverlayScale;
+            _passTileOverlay.AddChild(view);
+            _overlayPassTiles[tile] = view;
         }
     }
 
-    // While a faction owes a favour during faction choice: every favour it could take lit yellow, the others dimmed.
-    private void RenderFavourOverlay(GameState state)
+    // While the Archivists owe a pass tile: the tiles not chosen, in a row centred on PassTileOverlayCentre (screen
+    // pixels), lit white (no glint).
+    private void RenderPassTileOverlay(GameState state)
     {
-        PlayerState owing = state.Phase == Phase.ChoosingFactions ? state.Players.FirstOrDefault(p => p.FavoursOwed > 0) : null;
-        _favourOverlay.Visible = owing is not null;
-        if (owing is null)
+        bool owing = state.Phase == Phase.ChoosingFactions && state.Players.Any(p => p.ExtraBankTileOwed);
+        _passTileOverlay.Visible = owing;
+        if (!owing)
             return;
-        foreach (var (id, tile) in _overlayFavours)
+        List<int> open = Rules.UnchosenPassTiles(state).ToList();
+        Vector2 centre = _factionSelect.ToLocal(PassTileOverlayCentre);
+        foreach (var (tile, view) in _overlayPassTiles)
         {
-            bool can = Rules.CanTakeFavour(state, owing.Faction, id);
-            EdgeHighlight.Set(tile, can, HighlightArt.Colour.Yellow, glints: 1);
-            tile.Modulate = can ? Colors.White : UnchosenTint;
+            int place = open.IndexOf(tile);
+            view.Visible = place >= 0;
+            if (place < 0)
+                continue;
+            view.Position = centre + new Vector2((place - (open.Count - 1) / 2f) * PassTileOverlayStep, 0);
+            EdgeHighlight.Set(view, true, HighlightArt.Colour.White);
+            _overlayPassTileShown[tile] = (view.GlobalPosition, view.GlobalScale);
         }
     }
 
-    private int? OverlayFavourUnder(Vector2 point) =>
-        _overlayFavours.Where(pair => Hit.IsOver(pair.Value, point)).Select(pair => (int?)pair.Key).FirstOrDefault();
+    private int? OverlayPassTileUnder(Vector2 point) =>
+        _passTileOverlay.Visible
+            ? _overlayPassTiles.Where(pair => pair.Value.Visible && Hit.IsOver(pair.Value, point)).Select(pair => (int?)pair.Key).FirstOrDefault()
+            : null;
 
-    // Where a faction's portrait goes while factions are chosen: its column, the rows of those shown centred on the
-    // grid's middle (two rows; four with the fan factions).
-    private Vector2 GridPlace(Faction faction)
-    {
-        int column = GridColumn(faction);
-        GameOptions options = _history.Current.Options;
-        List<Faction> inColumn = AllFactions.Where(other => GridColumn(other) == column && Shown(options, other)).ToList();
-        int row = Math.Max(0, inColumn.IndexOf(faction));
-        float middle = (Math.Max(2, inColumn.Count) - 1) / 2f;
-        // Seven colours, then ice, volcano, variable (only the seven without Fire & Ice).
-        bool fireAndIce = _history.Current.Options.FireAndIce;
-        int columns = fireAndIce ? 10 : 7;
-        float gap = fireAndIce ? (column >= 7 ? 1 : -1) * FireAndIceColumnGap / 2 : 0;
-        float x = (column - (columns - 1) / 2f) * FactionGridStep.X + gap;
-        float rows = options.FanFactions ? FanFactionGridScale : 1f;
-        return new Vector2(x, (row - middle) * FactionGridStep.Y * rows);
-    }
+    // ---------- The grid ----------
 
-    // The factions in the grid for these options: Fire & Ice's only with it, the fan factions only with them.
-    private static bool Shown(GameOptions options, Faction faction) =>
-        (options.FireAndIce || Factions.Kind(faction) == FactionKind.Base) && (options.FanFactions || !Factions.IsFanFaction(faction));
-
-    // The base game's factions by home terrain in the wheel's order (0-6), then the ice (7), volcano (8) and variable (9).
-    private static int GridColumn(Faction faction) => Factions.Kind(faction) switch
+    // A faction's row: the base game's factions by home terrain in the wheel's order (0-6), then the ice (7), volcano
+    // (8) and variable (9) factions.
+    private static int GridRow(Faction faction) => Factions.Kind(faction) switch
     {
         FactionKind.Base => Terrains.Wheel.IndexOf(Factions.HomeTerrain(faction)),
         FactionKind.Ice => 7,
         FactionKind.Volcano => 8,
         _ => 9,
     };
+
+    // The factions in the grid for these options: Fire & Ice's only with it, the fan factions only with them.
+    private static bool Shown(GameOptions options, Faction faction) =>
+        (options.FireAndIce || Factions.Kind(faction) == FactionKind.Base) && (options.FanFactions || !Factions.IsFanFaction(faction));
+
+    // The rows shown (seven, or ten with Fire & Ice), and the most factions in a row (two, or four with the fan factions).
+    private static List<int> ShownRows(GameOptions options) =>
+        AllFactions.Where(faction => Shown(options, faction)).Select(GridRow).Distinct().OrderBy(row => row).ToList();
+
+    private static int GridColumns(GameOptions options) =>
+        AllFactions.Where(faction => Shown(options, faction)).GroupBy(GridRow).Max(row => row.Count());
+
+    // A faction's column: its place in its row, in enum order (the published ones first).
+    private static int GridColumn(GameOptions options, Faction faction) =>
+        Math.Max(0, AllFactions.Where(other => GridRow(other) == GridRow(faction) && Shown(options, other)).ToList().IndexOf(faction));
+
+    // One faction's cell, for the choices' size only: FactionGridArea's size shared out.
+    private Vector2 FactionCell(GameOptions options) =>
+        new(FactionGridArea.Size.X / GridColumns(options), FactionGridArea.Size.Y / ShownRows(options).Count);
+
+    // A choice's size: as big as its cell allows (FactionGridStep is the space it takes at full size), never bigger.
+    private float FactionChoiceScale(GameOptions options)
+    {
+        Vector2 cell = FactionCell(options);
+        return Mathf.Min(1f, Mathf.Min(cell.X / FactionGridStep.X, cell.Y / FactionGridStep.Y));
+    }
+
+    // Where a faction's choice goes (its portrait's centre), the rows and columns evenly spread (screen pixels):
+    // - top: the top row's portraits FactionGridMargin below the top of the screen;
+    // - bottom: the bottom row FactionGridMargin above the bottom of the screen: its starting-terrain wheel (fully
+    //   spread, with its backing) if it is a row of factions that choose their terrain here, and its names;
+    // - left: the starting-terrain wheel over a portrait in the first column FactionGridMargin inside the left of the
+    //   screen;
+    // - right: the last column's portraits as far from the map's left side (before the map is shown: the right of
+    //   FactionGridArea) as the first column's are from the left of the screen.
+    // %FactionSelect is taken to be at screen scale.
+    private Vector2 GridPlace(Faction faction)
+    {
+        GameOptions options = _history.Current.Options;
+        List<Faction> shown = AllFactions.Where(other => Shown(options, other)).ToList();
+        List<int> rows = ShownRows(options);
+        int columns = GridColumns(options);
+        float scale = FactionChoiceScale(options);
+        Rect2 box = PortraitBox();
+        Rect2 screen = GetViewportRect();
+
+        float wheelReach = (_setupWheel.RingRadius + _setupWheel.CircleRadius + _setupWheel.BackingMargin) * FactionWheelScale;
+
+        float top = screen.Position.Y + FactionGridMargin - box.Position.Y * scale;
+        float nameHeight = shown.Max(other => NameSize(other).Y);
+        float bottom = screen.End.Y - FactionGridMargin - box.End.Y * scale - FactionNameGap - nameHeight * scale;
+        int lastRow = rows[^1];
+        if (shown.Any(other => GridRow(other) == lastRow && Factions.Kind(other) != FactionKind.Base))
+            bottom = Mathf.Min(bottom, screen.End.Y - FactionGridMargin - wheelReach - FactionWheelOffset.Y);
+        float rowStep = rows.Count > 1 ? (bottom - top) / (rows.Count - 1) : 0;
+
+        float left = screen.Position.X + FactionGridMargin + wheelReach - FactionWheelOffset.X;
+        float edgeGap = left + box.Position.X * scale - screen.Position.X; // the left of the screen to the first portraits
+        Rect2 map = _map.ShownBounds();
+        float mapLeft = map.Size.X > 0 ? map.Position.X : FactionGridArea.End.X;
+        float right = mapLeft - edgeGap - box.End.X * scale;
+        float columnStep = columns > 1 ? (right - left) / (columns - 1) : 0;
+
+        int row = Math.Max(0, rows.IndexOf(GridRow(faction)));
+        return _factionSelect.ToLocal(new Vector2(left + GridColumn(options, faction) * columnStep, top + row * rowStep));
+    }
+
+    // Every portrait's box in its choice's pixels: the drawn part of every portrait together (StandardPortraitRect).
+    private Rect2 PortraitBox()
+    {
+        Sprite2D portrait = ChoicePortrait(AllFactions[0]);
+        Rect2 painted = StandardPortraitRect();
+        return new Rect2(portrait.Position + painted.Position * portrait.Scale, painted.Size * portrait.Scale);
+    }
+
+    // A name's size on one line, in its choice's pixels.
+    private Vector2 NameSize(Faction faction) => Choice(faction).GetNode<Label>("NameLabel").GetCombinedMinimumSize();
 
     private Node2D Choice(Faction faction) => _choices[faction];
     private Sprite2D ChoicePortrait(Faction faction) => Choice(faction).GetNode<Sprite2D>("Portrait");
@@ -180,38 +270,41 @@ public partial class Main
             .Select(faction => (Faction?)faction)
             .FirstOrDefault();
 
-    // Choosing factions: every portrait in the grid, the chosen highlighted, those that can't be added now dimmed.
-    // Turn order: only the chosen, in a row in the order they were added, numbered once placed.
+    // Every portrait in the grid: the chosen highlighted and numbered in turn order, those that can't be added now dimmed.
     private void RenderFactionSelect(GameState state)
     {
         if (!_factionSelect.Visible)
             return; // brought up to date when it shows again
-        bool turnOrder = state.Phase == Phase.ChoosingTurnOrder;
         List<Faction> chosen = state.Players.Select(player => player.Faction).ToList();
         foreach (Faction faction in AllFactions)
         {
             Node2D choice = Choice(faction);
             bool inGame = state.IsInGame(faction);
-            bool unavailable = !inGame && !turnOrder && !Rules.Apply(state, new AddPlayer(faction)).Accepted;
-            ShowChosenFaction(choice, inGame && !turnOrder);
+            bool unavailable = !inGame && !Rules.Apply(state, new AddPlayer(faction)).Accepted;
+            ShowChosenFaction(choice, inGame);
             choice.Modulate = unavailable ? UnchosenTint : Colors.White;
-            choice.Visible = (!turnOrder || inGame) && Shown(state.Options, faction);
-            choice.Scale = Vector2.One * (state.Options.FanFactions && !turnOrder ? FanFactionGridScale : 1f); // four rows
+            choice.Visible = Shown(state.Options, faction);
+            choice.Scale = Vector2.One * FactionChoiceScale(state.Options);
+            choice.Position = GridPlace(faction); // straight there: the portraits never slide about
             ShowTerrainBadge(choice, inGame ? state[faction] : null);
 
-            ShowStartingVictoryPoints(choice, turnOrder && inGame ? Rules.StartingVictoryPoints(state[faction]) : null);
+            // The place in the turn order, in the middle of the highlight.
+            Label order = choice.GetNode<Label>("OrderLabel");
+            int place = chosen.IndexOf(faction); // -1 if not chosen
+            order.Text = place >= 0 ? (place + 1).ToString() : "";
+            order.Size = FactionOrderLabelSize;
+            order.Position = ChoiceHighlightRect(choice).GetCenter() - order.Size / 2;
 
-            int place = state.TurnOrder.IndexOf(faction); // -1 if not placed
-            choice.GetNode<Label>("OrderLabel").Text = turnOrder && place >= 0 ? (place + 1).ToString() : "";
-
-            Vector2 target = turnOrder && inGame
-                ? new Vector2((chosen.IndexOf(faction) - (chosen.Count - 1) / 2f) * TurnOrderSpacing, 0)
-                : GridPlace(faction);
-            choice.Position = target; // straight there: the portraits never slide about
+            // The name under the portrait, centred on it, its top FactionNameGap (screen pixels) below the portraits' box
+            // (0: touching it).
+            Rect2 box = PortraitBox();
+            Label name = choice.GetNode<Label>("NameLabel");
+            name.Size = NameSize(faction);
+            name.Position = new Vector2(box.GetCenter().X - name.Size.X / 2, box.End.Y + FactionNameGap / choice.Scale.Y);
         }
 
         // The starting-terrain wheel over the portrait of the faction choosing (the terrains it may take lit).
-        PlayerState chooser = state.Phase is Phase.ChoosingFactions or Phase.ChoosingVolcanoTerrain ? TerrainChooser(state) : null;
+        PlayerState chooser = TerrainChooser(state);
         _setupWheel.Visible = chooser is not null;
         // Fan factions: the Changelings' B and C once every other terrain is chosen (B lit white once clicked).
         if (chooser is null && ChangelingsChoosing(state))
@@ -233,44 +326,8 @@ public partial class Main
             _setupWheel.SetDisabled(Terrains.Wheel.Except(open));
             _setupWheel.ShowChoices(Terrains.Wheel[0], open);
         }
-        RenderFavourOverlay(state);
+        RenderPassTileOverlay(state);
     }
-
-    // The VP icon with the starting VP on it, above the portrait (null: hidden). Made the first time it is needed.
-    private void ShowStartingVictoryPoints(Node2D choice, int? points)
-    {
-        var icon = choice.GetNodeOrNull<Sprite2D>("StartingVP");
-        if (icon is null)
-        {
-            if (points is null)
-                return;
-            icon = new Sprite2D { Name = "StartingVP", Texture = Art.ResourceIcon(ResourceKind.VictoryPoint, size: StartingVictoryPointsIconSize) };
-            var number = new Label
-            {
-                Name = "Number", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Size = Vector2.One * StartingVictoryPointsIconSize, MouseFilter = Control.MouseFilterEnum.Ignore,
-            };
-            number.Position = Art.ResourceNumberCentre(ResourceKind.VictoryPoint, size: StartingVictoryPointsIconSize) - number.Size / 2;
-            number.AddThemeFontSizeOverride("font_size", StartingVictoryPointsFontSize);
-            number.AddThemeConstantOverride("outline_size", 6);
-            number.AddThemeColorOverride("font_color", Colors.Black); // black with a white edge
-            number.AddThemeColorOverride("font_outline_color", Colors.White);
-            icon.AddChild(number);
-            choice.AddChild(icon);
-        }
-        icon.Position = StartingVictoryPointsOffset;
-        icon.Visible = points is not null;
-        if (points is int shown)
-            icon.GetNode<Label>("Number").Text = shown.ToString();
-    }
-
-    // The faction whose starting VP icon is under the point (while the turn order is chosen), if any.
-    private Faction? StartingVictoryPointsUnder(Vector2 point) =>
-        AllFactions
-            .Where(faction => Choice(faction).Visible && Choice(faction).GetNodeOrNull<Sprite2D>("StartingVP") is { Visible: true } icon
-                && IsUnder(icon, point))
-            .Select(faction => (Faction?)faction)
-            .FirstOrDefault();
 
     // A chosen starting terrain on the portrait: its circle, with the ice ring (ice factions) or the variable ring
     // (Riverwalkers, Shapeshifters) over it; volcano factions' just the circle. Nothing before it is chosen.
@@ -289,12 +346,17 @@ public partial class Main
 
     // A chosen faction: a white edge highlight (no glints) round its portrait, as tiles and areas have elsewhere. The
     // same size for every faction: big enough for every portrait's drawing.
-    private void ShowChosenFaction(Node2D choice, bool chosen)
+    private void ShowChosenFaction(Node2D choice, bool chosen) =>
+        EdgeHighlight.SetOnArea(choice, chosen, ChoiceHighlightRect(choice), FactionHighlightCornerRadius, 0, HighlightArt.Colour.White,
+            FactionHighlightScale);
+
+    // The highlight's square, in the choice's own pixels: the drawn part of every portrait (StandardPortraitRect), grown
+    // by FactionHighlightMargin.
+    private Rect2 ChoiceHighlightRect(Node2D choice)
     {
         Sprite2D portrait = choice.GetNode<Sprite2D>("Portrait");
         Rect2 painted = StandardPortraitRect();
-        var rect = new Rect2(portrait.Position + painted.Position * portrait.Scale, painted.Size * portrait.Scale).Grow(FactionHighlightMargin);
-        EdgeHighlight.SetOnArea(choice, chosen, rect, FactionHighlightCornerRadius, 0, HighlightArt.Colour.White, FactionHighlightScale);
+        return new Rect2(portrait.Position + painted.Position * portrait.Scale, painted.Size * portrait.Scale).Grow(FactionHighlightMargin);
     }
 
     // The part of a portrait that is drawn (its transparent margin left out), in the sprite's own pixels; worked out

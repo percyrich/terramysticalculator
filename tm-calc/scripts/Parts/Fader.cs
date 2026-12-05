@@ -35,6 +35,11 @@ public sealed class Fader
         _targets[item] = alpha;
     }
 
+    // Where the item's alpha is going: a running fade's end, else where it is.
+    public float TargetOf(CanvasItem item) =>
+        _targets.TryGetValue(item, out float to) && _running.TryGetValue(item, out Tween going) && going.IsValid() && going.IsRunning()
+            ? to : item.Modulate.A;
+
     // Stops any fade of the item (e.g. before it is freed).
     public void Forget(CanvasItem item)
     {

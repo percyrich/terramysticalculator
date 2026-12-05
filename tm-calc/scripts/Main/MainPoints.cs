@@ -54,8 +54,8 @@ public partial class Main
     private List<Gain> TakeGainsInFlight(MoveResult result, GameState before, Move move)
     {
         var gains = new List<Gain>();
-        if (!result.Accepted)
-            return gains;
+        if (!result.Accepted || !BoardsShown(before))
+            return gains; // nothing flies during setup: the boards appear with everything already on them
         gains.AddRange(Cues(result, before, move));
         // Spades held: each light to its own icon under the player button, the first after those already there.
         var spadesHeld = result.Events.OfType<SpadesGained>().Where(gained => gained.Held)

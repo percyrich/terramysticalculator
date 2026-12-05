@@ -74,6 +74,16 @@ public partial class MapPicker : Node2D
         }
     }
 
+    // A map's choice (its miniature, backing and name), if it is one of them.
+    public Node2D ChoiceFor(MapId map) => _choices.FirstOrDefault(choice => choice.Map == map).Choice;
+
+    // Every choice shown (one is hidden while its copy flies to the board: Main.FlyChosenMap).
+    public void ShowAll()
+    {
+        foreach (var (_, choice, _, _) in _choices)
+            choice.Visible = true;
+    }
+
     // The map whose miniature (or name) is under the point, if any.
     public MapId? MapAt(Vector2 globalPoint)
     {
