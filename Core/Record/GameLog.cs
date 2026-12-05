@@ -266,22 +266,21 @@ public static class GameLog
         {
             // Setting up
             ChooseGame m => $"Terra Mystica: {Options(m.Options ?? GameOptions.All)}",
-            AddPlayer m => $"{Name(m.Faction)} join the game",
-            RemovePlayer m => $"{Name(m.Faction)} leave the game",
-            ChooseStartingTerrain m => $"{Name(m.Player)} start on {m.Terrain}",
-            ConfirmFactions => $"Factions: {string.Join(", ", after.Players.Select(p => Name(p.Faction)))}",
-            ChooseTurnOrder m => $"{Name(m.Faction)} take place {First<TurnOrderChosen>()?.Position} in the turn order",
-            UnchooseTurnOrder m => $"{Name(m.Faction)} taken out of the turn order",
-            AdjustStartingVictoryPoints m => $"{Name(m.Player)} start with {Rules.StartingVictoryPoints(after[m.Player])} VP",
-            ConfirmTurnOrder => $"Turn order: {string.Join(", ", after.TurnOrder.Select(f => Name(f)))}",
             ChooseMap m => $"Map: {Maps.Name(m.Map)}",
             ChooseCustomMap => $"Map: custom ({(after.Layout.RowLengths[0] == 12 ? "12" : "13")}-top)",
             ChooseRoundTile m => $"Round {First<RoundTileChosen>()?.Round}: {Short(RoundTiles.Describe(m.Tile))}",
-            UnchooseRoundTile m => $"Round tile taken back ({Short(RoundTiles.Describe(m.Tile))})",
             ConfirmRoundTiles => "Round tiles confirmed",
+            AddPassTile m when s.Phase == Phase.ChoosingFactions && s.Players.FirstOrDefault(p => p.ExtraBankTileOwed) is PlayerState archivists
+                => $"{Name(archivists.Faction)} add a pass tile to the bank ({Short(PassTiles.Describe(m.Tile))})",
             AddPassTile m => $"Pass tile added ({Short(PassTiles.Describe(m.Tile))})",
-            RemovePassTile m => $"Pass tile taken out ({Short(PassTiles.Describe(m.Tile))})",
+            ConfirmPassTiles => $"Pass tiles confirmed: {after.PassTileBank.Count} pass tiles, {after.FactionCount} faction{(after.FactionCount == 1 ? "" : "s")}",
+            AddPlayer m => $"{Name(m.Faction)} join the game, in place {after.Players.Count}",
+            ChooseStartingTerrain m => $"{Name(m.Player)} start on {m.Terrain}",
+            ConfirmFactions => $"Turn order: {string.Join(", ", after.TurnOrder.Select(f => Name(f)))}",
+            AdjustStartingVictoryPoints m => $"{Name(m.Player)}: Starting VP {s[m.Player].VictoryPoints} → {after[m.Player].VictoryPoints}",
             StartGame => "Game started",
+            ChooseTurnOrder m => $"{Name(m.Faction)} take place {First<TurnOrderChosen>()?.Position} in the turn order",
+            UnchooseTurnOrder m => $"{Name(m.Faction)} taken out of the turn order",
             PlaceStartingDwelling m => $"{Name(m.Dwelling.Owner)} place a starting dwelling at {Hex(m.Hex)}",
             PickPassTile m => $"{Name(m.Player)} pick a pass tile ({Short(PassTiles.Describe(m.Tile))}){Coins(First<PassTileTaken>()?.Coins)}",
 
@@ -611,7 +610,6 @@ public static class GameLog
     private static Faction? Actor(Move move) => move switch
     {
         AddPlayer m => m.Faction,
-        RemovePlayer m => m.Faction,
         ChooseTurnOrder m => m.Faction,
         UnchooseTurnOrder m => m.Faction,
         PlaceStartingDwelling m => m.Dwelling.Owner,

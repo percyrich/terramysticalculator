@@ -3,25 +3,10 @@ namespace Core;
 // A move is pure data describing an intention. It does nothing by itself.
 public abstract record Move;
 
-// ----- Setup, in order: game, factions, turn order, map, round tiles, pass tiles, Start -----
+// ----- Setup, in order: game, map, round tiles, pass tiles, factions (in turn order), special terrains, starting VP,
+// Start. Nothing is unchosen: Undo takes a choice back. -----
 // Options: what the game includes (null: everything, GameOptions.All).
 public sealed record ChooseGame(GameKind Game, GameOptions? Options = null) : Move;
-public sealed record AddPlayer(Faction Faction) : Move;
-public sealed record RemovePlayer(Faction Faction) : Move;
-// Ice and variable factions, straight after being chosen (then the Ice Maidens take a favour, TakeFavour); volcano
-// factions once every faction is chosen (ChoosingVolcanoTerrain). A basic terrain no faction in the game has taken.
-public sealed record ChooseStartingTerrain(Faction Player, Terrain Terrain) : Move;
-// "Proceed": the chosen factions are final; turn order is chosen next.
-public sealed record ConfirmFactions() : Move;
-// That faction takes the next place in the turn order. When one faction is left, it is placed automatically.
-public sealed record ChooseTurnOrder(Faction Faction) : Move;
-// That faction loses its place, and so does every faction placed after it.
-public sealed record UnchooseTurnOrder(Faction Faction) : Move;
-// "Proceed": the turn order is final; the map is chosen next.
-public sealed record ConfirmTurnOrder() : Move;
-// While the turn order is chosen: a faction's starting VP up or down (auctions, variants); never below 0. Until Start
-// the faction's VictoryPoints holds the difference from Config.StartingVictoryPoints (Rules.StartingVictoryPoints).
-public sealed record AdjustStartingVictoryPoints(Faction Player, int Delta) : Move;
 public sealed record ChooseMap(MapId Map) : Move;
 // A map made in the custom map editor (MapId.Custom): one letter per hex, rows separated by '/' (Maps.Rows). Nine rows,
 // alternating 13 and 12 hexes (Maps.CustomLayout); river and the seven wheel terrains only, at least
@@ -29,14 +14,25 @@ public sealed record ChooseMap(MapId Map) : Move;
 public sealed record ChooseCustomMap(string Rows) : Move;
 // That tile becomes the next round's tile (round 1 first).
 public sealed record ChooseRoundTile(int Tile) : Move;
-// That tile loses its round, and so does every tile chosen after it.
-public sealed record UnchooseRoundTile(int Tile) : Move;
-// "Proceed": all six round tiles are chosen; pass tiles are chosen next.
+// The tick: all six round tiles are chosen (Calculator: any number); pass tiles are chosen next.
 public sealed record ConfirmRoundTiles() : Move;
-// Pass tiles in or out of this game.
+// A pass tile into the bank, in the next slot. Also the Archivists' one more, straight after they are chosen.
 public sealed record AddPassTile(int Tile) : Move;
-public sealed record RemovePassTile(int Tile) : Move;
-// "Start": enough pass tiles are in the game; starting resources are paid and starting dwellings are placed.
+// The tick: the pass tiles are final, and so is the number of factions (3 fewer; Calculator: 1, and none chosen means
+// every pass tile).
+public sealed record ConfirmPassTiles() : Move;
+// The next faction in the turn order. Ice and variable factions then choose their starting terrain, the Ice Maidens a
+// favour (TakeFavour), the Archivists one more pass tile (AddPassTile).
+public sealed record AddPlayer(Faction Faction) : Move;
+// Ice and variable factions, straight after being chosen; the volcano faction once every faction is chosen
+// (ChoosingSpecialTerrain). A basic terrain no faction in the game has taken.
+public sealed record ChooseStartingTerrain(Faction Player, Terrain Terrain) : Move;
+// The tick: the factions are final, in the turn order they were chosen in. Then the special terrains, if any; then
+// starting resources, and the starting VP (Calculator: the starting dwellings; Setup: SettingUp).
+public sealed record ConfirmFactions() : Move;
+// A faction's starting VP up or down (auctions, variants), before Start; it may go below 0.
+public sealed record AdjustStartingVictoryPoints(Faction Player, int Delta) : Move;
+// "Start": the starting VP are final; the starting dwellings are placed.
 public sealed record StartGame() : Move;
 // A starting dwelling, placed free on the faction's starting terrain. The next placement follows at once.
 public sealed record PlaceStartingDwelling(Piece Dwelling, int Hex) : Move;
@@ -187,8 +183,8 @@ public sealed record PlaceFreeDwelling(Piece Dwelling, int Hex) : Move;
 // Wisps: their stronghold's free Lake dwelling given up (the tick). Snow Shamans: those left on their masses of Ice.
 public sealed record SkipFreeDwelling(Faction Player) : Move;
 // Batches 2 and 3:
-// Changelings, once every faction (and any volcano faction's starting terrain) is chosen, before Start: their B and C
-// terrains (basic, not A, nobody else's home or starting terrain).
+// Changelings, once every faction (and any volcano faction's starting terrain) is chosen (ChoosingSpecialTerrain): their
+// B and C terrains (basic, not A, nobody else's home or starting terrain).
 public sealed record ChooseChangelingTerrains(Faction Player, Terrain B, Terrain C) : Move;
 // Kingdom of Ember: a lava tile owed (a spade, an upgrade, the stronghold) placed under this structure of theirs (a
 // dwelling, unless it is the stronghold's).
@@ -337,3 +333,8 @@ public sealed record EditRock(Faction Player, Terrain Terrain) : Move;
 // Done: every check of Rules.SetupIssues must pass. Then the turn-order step (or, if everyone has passed, the round
 // ends).
 public sealed record FinishSetup() : Move;
+// The turn-order step (OrderingTurns, after Done or after Free): that faction acts next among those still in the round;
+// the last click starts play.
+public sealed record ChooseTurnOrder(Faction Faction) : Move;
+// That faction loses its place in the step, and so does every faction clicked after it.
+public sealed record UnchooseTurnOrder(Faction Faction) : Move;

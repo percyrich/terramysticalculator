@@ -51,24 +51,23 @@ public enum FinalScoringTile { StrongholdSanctuary, Distance, Clusters, Edges }
 // The maps that can be chosen (see Maps.ById). Append new ones at the end.
 public enum MapId { Original, OriginalV2, FireAndIce, Fjords, Lakes, Archipelago, Custom } // Custom: ChooseCustomMap
 
-// TODO: these setup phases are not in TM's traditional order (there the map, round tiles and pass tiles
-// are laid out before factions are chosen). The current order favours the calculator use case
-// (less friction); revisit.
-// In the order they happen. Everything up to and including ChoosingPassTiles is setup (before Start).
-// After Start: starting dwellings, then each player picks a pass tile (reverse turn order), then the rounds.
-// Between rounds, players given spades by the round tile spend them (RoundEndSpades).
-// Setting up a game in progress (GameOptions.SetUpInProgress): Start leads to SettingUp instead of the starting
-// dwellings, then (FinishSetup) to OrderingTurns, then Playing in the round set up. OrderingTurns also follows
-// leaving Free play once a round has been advanced in it.
+// In the order they happen, as in TM's own setup: the game, the map, the round tiles, the pass tiles (their number fixes
+// the number of factions), the factions in turn order, the special terrains; then the starting VP, ended by Start
+// (StartGame). After Start: starting dwellings, then each player picks a pass tile (reverse turn order), then the
+// rounds. Between rounds, players given spades by the round tile spend them (RoundEndSpades).
+// Calculator: no starting VP step (the factions lead straight to the starting dwellings).
+// Setting up a game in progress (GameOptions.SetUpInProgress): the factions lead to SettingUp instead, then
+// (FinishSetup) to OrderingTurns, then Playing in the round set up. OrderingTurns also follows leaving Free play once a
+// round has been advanced in it.
 public enum Phase
 {
     ChoosingGame,
-    ChoosingFactions,
-    ChoosingVolcanoTerrain, // only with a volcano faction (its starting terrain) or the Changelings (B and C) in the game
-    ChoosingTurnOrder,
     ChoosingMap,
     ChoosingRoundTiles,
     ChoosingPassTiles,
+    ChoosingFactions,
+    ChoosingSpecialTerrain, // only with a volcano faction (its starting terrain; not in Setup) or the Changelings (B and C)
+    SettingStartingVictoryPoints, // starting resources given; each faction's VP set (auctions, variants); not Calculator, not Setup
     PlacingDwellings,
     PickingPassTiles,
     SettingUp,      // a game in progress is being recorded: edit moves only (see Rules.EditPosition.cs), until FinishSetup

@@ -6,8 +6,8 @@ public sealed record GameState(
     GameKind? Game,                           // null until chosen
     MapId? ChosenMap,                         // null until chosen (Layout etc. hold the base map until then)
     ValueList<int> ChosenRoundTiles,          // round tile ids, round 1 first (6 once setup is done)
-    ValueList<int> ChosenPassTiles,           // pass tile ids in this game, in the order clicked
-    ValueList<int?> PassTileBank,             // fixed slots, filled at Start; null = empty slot
+    ValueList<int?> PassTileBank,             // one slot per pass tile in the game, filled as they are chosen (in that
+                                              // order; the Archivists' one last); null = empty slot
     ValueList<int> PassTileCoins,             // [pass tile id] = coins lying on that tile
     int Round,                                // 0 before round 1 begins; then 1..Config.Rounds
     ValueList<PlayerState> Players,           // factions in the game, in the order they were added
@@ -53,8 +53,10 @@ public sealed record GameState(
                                               // stronghold): free actions allowed meanwhile (Rules.MidAction)
     Income? TreasuryChosen = null,            // Treasurers: what of TreasuryOffer is going into the Safe so far
                                               // (ChooseForSafe; null: nothing); settled with StoreInTreasury
-    bool SafeOpeningHeld = false)             // Treasurers: the round's end waits for their round-end cult reward's Safe
+    bool SafeOpeningHeld = false,             // Treasurers: the round's end waits for their round-end cult reward's Safe
                                               // choice; the next round (and the Safe's opening) follows StoreInTreasury
+    int FactionCount = 0)                     // how many factions play, fixed with the pass tiles (ConfirmPassTiles): 3
+                                              // fewer than them (Calculator: 1); 0 before
 {
     // Kingdom of Ember: the lava tiles under this hex beyond its own.
     public int LavaAt(int hex) => Lava is { } lava && hex < lava.Count ? lava[hex] : 0;
@@ -89,7 +91,6 @@ public sealed record GameState(
         Phase.ChoosingGame,
         null,
         null,
-        ValueList<int>.Empty,
         ValueList<int>.Empty,
         ValueList<int?>.Empty,
         ValueList<int>.Repeat(0, PassTiles.Count),
@@ -140,11 +141,6 @@ public sealed record GameState(
     }
 
     public bool HasPassed(Faction faction) => PassOrder.Contains(faction);
-
-    public bool IsTurnOrderComplete => Players.Count > 0 && TurnOrder.Count == Players.Count;
-
-    // Calculator (one faction): as many as a two-player game, at least.
-    public int PassTilesNeeded => (Options.Calculator ? Math.Max(2, Players.Count) : Players.Count) + Config.ExtraPassTiles + (IsInGame(Faction.Archivists) ? Config.ArchivistsExtraPassTiles : 0);
 
     // How far this faction's builds and transforms reach across rivers right now: its own shipping,
     // plus its pass tile's bonus during the main phase.

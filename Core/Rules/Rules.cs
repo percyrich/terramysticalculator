@@ -7,7 +7,7 @@ namespace Core;
 //   Rules.cs               every move enters here (Apply) and is handed to its own method (ApplyMove)
 //   Rules.Checks.cs        the checks most moves begin with: whose turn, one action a turn, nothing left unfinished
 //   Rules.Queries.cs       what the view asks: where a piece can go, what something costs, what is in range
-//   Rules.GameSetup.cs     before round 1: game, factions, turn order, map, tiles, starting dwellings
+//   Rules.GameSetup.cs     before round 1: game, map, tiles, factions, starting VP, starting dwellings
 //   Rules.Building.cs      dwellings, upgrades, strongholds, shipping and spade upgrades
 //   Rules.Terrain.cs       transforming, spades, Volcano
 //   Rules.Cults.cs         priests, the four tracks, favours
@@ -59,8 +59,7 @@ public static partial class Rules
         if (state.Planning is not null && next.Planning is FreePlan plan && (IsAction(state, move) || move is BonusDoubleAction)
             && state.ActivePlayer is Faction actor && !plan.Acted.Contains(actor))
             next = next with { Planning = plan with { Acted = plan.Acted.Add(actor) } };
-        // Before the starting dwellings VictoryPoints holds the starting VP's offset from 20 (an auction may go below):
-        // no debt then.
+        // Before the starting dwellings (the starting VP included: an auction may take them below 0) no debt counts.
         if ((state.Mode == PlayMode.Strict && next.Mode == PlayMode.Strict || IsCalculatorStrict(state))
             && next.Phase != Phase.SettingUp && next.Phase >= Phase.PlacingDwellings && next.Phase != Phase.Finished && next.AnyoneInDebt)
             return new MoveResult(state, Array.Empty<GameEvent>(), new[] { new Issue(Severity.Error, $"Strict: {DebtText(next, strict: true)}") });
@@ -137,22 +136,19 @@ public static partial class Rules
     private static MoveResult ApplyMove(GameState state, Move move) => move switch
     {
         ChooseGame m            => ApplyChooseGame(state, m),
-        AddPlayer m             => ApplyAddPlayer(state, m),
-        RemovePlayer m          => ApplyRemovePlayer(state, m),
-        ChooseStartingTerrain m => ApplyChooseStartingTerrain(state, m),
-        ConfirmFactions         => ApplyConfirmFactions(state),
-        ChooseTurnOrder m       => ApplyChooseTurnOrder(state, m),
-        UnchooseTurnOrder m     => ApplyUnchooseTurnOrder(state, m),
-        ConfirmTurnOrder        => ApplyConfirmTurnOrder(state),
-        AdjustStartingVictoryPoints m => ApplyAdjustStartingVictoryPoints(state, m),
         ChooseMap m             => ApplyChooseMap(state, m),
         ChooseCustomMap m       => ApplyChooseCustomMap(state, m),
         ChooseRoundTile m       => ApplyChooseRoundTile(state, m),
-        UnchooseRoundTile m     => ApplyUnchooseRoundTile(state, m),
         ConfirmRoundTiles       => ApplyConfirmRoundTiles(state),
         AddPassTile m           => ApplyAddPassTile(state, m),
-        RemovePassTile m        => ApplyRemovePassTile(state, m),
+        ConfirmPassTiles        => ApplyConfirmPassTiles(state),
+        AddPlayer m             => ApplyAddPlayer(state, m),
+        ChooseStartingTerrain m => ApplyChooseStartingTerrain(state, m),
+        ConfirmFactions         => ApplyConfirmFactions(state),
+        AdjustStartingVictoryPoints m => ApplyAdjustStartingVictoryPoints(state, m),
         StartGame               => ApplyStartGame(state),
+        ChooseTurnOrder m       => ApplyChooseTurnOrder(state, m),
+        UnchooseTurnOrder m     => ApplyUnchooseTurnOrder(state, m),
         PlaceStartingDwelling m => ApplyPlaceStartingDwelling(state, m),
         PickPassTile m          => ApplyPickPassTile(state, m),
         BuildDwelling m         => ApplyBuildDwelling(state, m),

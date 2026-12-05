@@ -822,10 +822,12 @@ public static partial class Rules
     };
 
     // Firewalkers: a move that leaves their VP behind their pyro token (lowering the VP or moving the pyro): the
-    // message, or null. Refused in Strict and Lenient, a warning in Free (Apply).
+    // message, or null. Refused in Strict and Lenient, a warning in Free (Apply). Not while the starting VP are set (the
+    // token follows them: a bid may take the VP below 0).
     private static string? PyroOvertaken(GameState before, GameState after)
     {
-        if (!before.IsInGame(Faction.Firewalkers) || !after.IsInGame(Faction.Firewalkers) || after.Phase == Phase.SettingUp)
+        if (!before.IsInGame(Faction.Firewalkers) || !after.IsInGame(Faction.Firewalkers)
+            || after.Phase is Phase.SettingUp or Phase.SettingStartingVictoryPoints)
             return null;
         PlayerState was = before[Faction.Firewalkers], now = after[Faction.Firewalkers];
         if (now.VictoryPoints >= now.Pyro || (now.VictoryPoints >= was.VictoryPoints && now.Pyro <= was.Pyro))
@@ -1191,14 +1193,11 @@ public static partial class Rules
         var player = state[move.Player];
         if (player.TerrainB is not null)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} have already chosen {player.TerrainB} and {player.TerrainC}.");
-        // Once the factions are confirmed, with any volcano faction's starting terrain, in the order the factions were
-        // chosen (setting up a game in progress: any time before the dwellings).
-        if (state.Options.SetUpInProgress
-                ? state.Phase <= Phase.ChoosingVolcanoTerrain || state.Phase >= Phase.PlacingDwellings
-                : state.Phase != Phase.ChoosingVolcanoTerrain)
+        // Once the factions are confirmed, after the volcano faction's starting terrain (a game set up in progress too).
+        if (state.Phase != Phase.ChoosingSpecialTerrain)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} choose their B and C terrains once every faction is chosen.");
-        if (!state.Options.SetUpInProgress && LateTerrainChooser(state) is Faction first && first != move.Player)
-            return MoveResult.Rejected(state, $"The {Name(first)} choose first (in the order the factions were chosen).");
+        if (LateTerrainChooser(state) is Faction first && first != move.Player)
+            return MoveResult.Rejected(state, $"The {Name(first)} choose their starting terrain first.");
         if (move.B == move.C)
             return MoveResult.Rejected(state, "Choose two different terrains.");
         foreach (var terrain in new[] { move.B, move.C })
@@ -1211,9 +1210,8 @@ public static partial class Rules
                 return MoveResult.Rejected(state, $"{terrain} is another faction's home or starting terrain.");
         }
         var events = new List<GameEvent> { new ChangelingTerrainsChosen(move.Player, move.B, move.C) };
-        var next = state.WithPlayer(player with { TerrainB = move.B, TerrainC = move.C });
-        if (state.Phase == Phase.ChoosingVolcanoTerrain)
-            next = AfterLateTerrains(next, events);
-        return MoveResult.Ok(next, events, MoveResult.NoIssues);
+        var warnings = new List<Issue>();
+        var next = AfterSpecialTerrains(state.WithPlayer(player with { TerrainB = move.B, TerrainC = move.C }), events, warnings);
+        return MoveResult.Ok(next, events, warnings);
     }
 }

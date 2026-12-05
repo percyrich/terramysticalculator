@@ -45,6 +45,7 @@ public sealed class History
 {
     public const string SessionStart = "Session start";
     public const string GameStart = "Game start";
+    public const string StartingVictoryPoints = "Starting VP";
 
     private sealed class Position
     {
@@ -577,9 +578,11 @@ public sealed class History
         }
     }
 
-    // "Game start" when Start is pressed; "R3_start" the first time a line reaches round 3's actions (after income).
+    // "Starting VP" when the starting VP step begins; "Game start" when the starting dwellings (or the setting up of a
+    // game in progress) begin; "R3_start" the first time a line reaches round 3's actions (after income).
     private static string? AutomaticName(GameState before, GameState after) =>
-        after.Phase is Phase.PlacingDwellings or Phase.SettingUp && before.Phase < Phase.PlacingDwellings ? GameStart
+        after.Phase == Phase.SettingStartingVictoryPoints && before.Phase < Phase.SettingStartingVictoryPoints ? StartingVictoryPoints
+        : after.Phase is Phase.PlacingDwellings or Phase.SettingUp && before.Phase < Phase.PlacingDwellings ? GameStart
         : after.Phase == Phase.Playing && (before.Phase != Phase.Playing || before.Round != after.Round) ? $"R{after.Round}_start"
         : null;
 

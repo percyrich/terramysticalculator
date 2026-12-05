@@ -7,6 +7,7 @@ public static class Config
 {
     public const int Rounds = 6;
     public const int CustomMapMinimumHexes = 3; // a custom map: at least this many hexes of each of the seven terrains
+    public const int MinPlayers = 2; // outside Calculator
     public const int MaxPlayers = 5;
 
     // The usual values printed on the faction boards. Factions.All says where a faction differs.
@@ -26,7 +27,7 @@ public static class Config
     public const int PowerPerCoin = 1;
     public const int PowerPerWorker = 3;
     public const int PowerPerPriest = 5;
-    public const int StartingVictoryPoints = 20; // received when Start is pressed, like the starting coins
+    public const int StartingVictoryPoints = 20; // received with the starting coins, once the factions are complete
 
     public const int DwellingsPerPlayer = 8;
     public const int TradingPostsPerPlayer = 4;
@@ -66,7 +67,8 @@ public static class Config
     // Shapeshifters, who gain more.
     public const int PowerTokenCap = 12;
 
-    // Setup: at least this many more pass tiles than players must be in the game.
+    // Setup: this many more pass tiles than players are in the game, so the pass tiles chosen fix the number of
+    // factions (the Archivists then add one more).
     public const int ExtraPassTiles = 3;
     // Coins added to every pass tile left in the bank after the setup pick and at the end of rounds 1-5.
     public const int PassTileCoinsPerRound = 1;
@@ -132,7 +134,6 @@ public static class Config
     public const int DjinniLamps = 3;                      // magic lamps at the start: each swaps two of their trackers
     public const int DjinniStartingSteps = 2;              // on one track of their choice, after the starting buildings
     public const int DjinniVictoryPointsPerPriest = 1;     // when passing, with the stronghold: per own priest on the tracks
-    public const int ArchivistsExtraPassTiles = 1;         // one more pass tile in a game with them
     public const int ArchivistsPowerPerPassTileCoin = 2;   // when passing: per coin on the tile taken
     public const int TimeTravellersTokensToBowlThree = 4;  // their stronghold's action: at most this many
     public const int ProspectorsSpadeCoins = 4;            // a golden spade

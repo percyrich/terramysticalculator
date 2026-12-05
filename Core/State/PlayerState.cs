@@ -60,6 +60,7 @@ public sealed record PlayerState(
     ValueList<Piece>? SafePriests = null,
     int? ExtraPassTile = null,         // Archivists with their stronghold: the second pass tile they hold
     bool ExtraPassTileOwed = false,    // ... still to pick after passing (after PassTileOwed)
+    bool ExtraBankTileOwed = false,    // Archivists, just chosen: one more pass tile to add to the bank (AddPassTile)
     ValueList<int>? HeldPassTiles = null, // ... while picking: the tiles they gave back, into the bank after both picks
     int StartingStepsOwed = 0,         // Djinni: steps on one track of their choice, before the pass tiles are picked
     bool LakeDwellingOwed = false,     // Wisps' stronghold: a free dwelling on any empty Lake hex
