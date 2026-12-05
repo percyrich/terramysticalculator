@@ -60,7 +60,7 @@ other directly.
 | `Rules.cs` | Start here. Every move enters at `Apply`; `ApplyMove` is the table sending each move to its method |
 | `Rules.Checks.cs` | The checks most moves begin with: whose turn, one action a turn, nothing left unfinished |
 | `Rules.Queries.cs` | What the screen asks: where a piece can go, what something costs, what is in range |
-| `Rules.GameSetup.cs` | Before round 1: game, factions, turn order, map, tiles, starting dwellings |
+| `Rules.GameSetup.cs` | Before round 1: game, map, round and pass tiles, factions in turn order, special terrains, starting VP, starting dwellings |
 | `Rules.Building.cs` | Dwellings, upgrades, strongholds, shipping and spade upgrades |
 | `Rules.Terrain.cs` | Transforming, spades, Volcano |
 | `Rules.Cults.cs` | Priests, the four tracks, favours |

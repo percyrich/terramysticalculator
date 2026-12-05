@@ -59,7 +59,7 @@ One faction alone against a **neutral opponent**: drop neutral dwellings, bridge
 for the other players, then work out exactly how far a turn, a round or a whole game can go.
 
 - Any number of round tiles (missing rounds are blank).
-- All the pass tiles, or any selection of four or more.
+- All the pass tiles, or any selection of five or more.
 - A **+1 bar** above the board: click to give the faction a coin, a worker, a priest or a power.
 - Always in Free mode, with an optional Strict variant that only allows extra power.
 
@@ -227,16 +227,23 @@ and a tick once the step can be confirmed.
    - Calculator (and its Strict variant).
 
    The rules slider sets the mode to start in.
-2. **Factions:** click portraits to add them. Ice and variable factions choose a starting terrain on a colour wheel
-   straight away; volcano factions choose theirs once every faction is in.
-3. **Turn order:** click the factions in the order they will play. Starting VP can be adjusted here for auctions:
-   left-click +1, right-click −1, with Shift ×10.
-4. **Map:** click a miniature, or **Custom map** to paint one.
-5. **Round tiles:** click six, in round order.
-6. **Pass tiles:** click the tiles in the game (the number of players plus three).
+2. **Map:** click a miniature (it moves to its place on the board), or **Custom map** to paint one.
+3. **Round tiles:** click six, in round order; each flies to its round beside the map, round 1 at the bottom.
+   Calculator: any number, or none (the rounds left blank).
+4. **Pass tiles:** click the tiles in the game; each flies into the bank. Their number sets the number of factions:
+   three more tiles than factions, so 5 to 8 tiles for 2 to 5 factions. Calculator: five or more, or none for all
+   of them.
+5. **Factions:** click the factions in turn order; each is numbered with its place. Ice and variable factions choose a
+   starting terrain on a colour wheel straight away; the Ice Maidens then take a favour from the favour bank; the
+   Archivists add one more pass tile to the bank. Once the factions are confirmed, the volcano faction chooses its
+   starting terrain, then the Changelings their B and C terrains. The player boards then appear, with the starting
+   resources and 20 VP.
+6. **Starting VP** (not in Calculator or when setting up a game in progress): click a board's VP to change it for
+   auctions and variants: left-click +1, right-click −1, with Shift ×10. The tick starts the game.
 7. **Start:** place the starting dwellings, then each player picks a pass tile, in reverse turn order.
 
-This is not the way a game is usually set up - this app is for analysis, not for actually playing the game.
+Nothing chosen during setup is un-chosen by clicking it again: Undo takes a choice back. "Starting VP" and "Game start"
+are bookmarked as they are reached.
 
 ### Playing
 
@@ -360,7 +367,10 @@ The exit code is 0 when the whole game converted, and 3 when the conversion stop
 The converter does not trust BGA's numbers; it re-plays the game.
 
 1. **Setup** is read from BGA's game data: options, factions, auction bids, the map (matched hex by hex against the
-   known maps, or recreated as a custom map), round tiles and pass tiles.
+   known maps, or recreated as a custom map), round tiles and pass tiles, and played in the app's setup order. A
+   faction auction bid in turn is replayed bid by bid: every faction at the auction's opening value, then each bid
+   in the order made. A sealed-bid auction (every bid at once) sets each faction's starting VP directly, as do older
+   tables that set the starting VP with each faction.
 2. **Each BGA notification** is turned into the equivalent move and played through this project's own rules engine.
 3. **Automatic effects** (income, cult rewards, VP, town bonuses, final scoring) are not copied from BGA. They are
    worked out by the rules engine.
@@ -450,7 +460,7 @@ Both formats are indented, human-readable JSON.
 ```json
 {
   "Format": "tmcalc",
-  "Version": 1,
+  "Version": 2,
   "History": {
     "Positions": [
       { "Id": 0, "Parent": null, "Moves": [], "Bookmark": "Session start", "Next": 1 },
@@ -468,6 +478,11 @@ the moves that led to it, its bookmark name if any, and which child redo follows
 
 Moves are stored by their record name (`"$type": "BuildDwelling"`). Renaming a move type in the code would make older
 saves unreadable.
+
+Version 1 saves were made with the old setup order (factions and turn order before the map and tiles). They are
+converted as they load (`Core/Record/SaveMigration.cs`): each line's setup is set out again in today's order from the
+choices it ended with, and everything after Start is kept as it was. Positions and bookmarks in the middle of the old
+setup are dropped. Saving writes version 2.
 
 ### Map files (`.tmmap`)
 

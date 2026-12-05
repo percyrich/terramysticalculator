@@ -28,7 +28,8 @@ All files are in the namespace `TMCalc`. Folders only organise them.
 | `MainHexes.cs` | Clicking a hex: the colour wheel, transform costs, the build offer after spades |
 | `MainTiles.cs` | Favour, round and pass tiles: setup screens, drawing, clicking |
 | `MainBonusActions.cs`, `MainUpgrades.cs`, `MainPower.cs`, `MainTownsAndPower.cs`, `MainCults.cs` | One part of play each |
-| `MainGameSelect.cs`, `MainFactions.cs`, `MainMaps.cs`, `MainCustomMap.cs` | The setup screens, and the custom map editor |
+| `MainSetupScreens.cs` | Which setup screen shows, fading between them, the map and tiles flying into place, the boards fading in |
+| `MainGameSelect.cs`, `MainFactions.cs`, `MainMaps.cs`, `MainCustomMap.cs` | The setup screens (the faction grid and the Archivists' pass tile overlay in `MainFactions.cs`), and the custom map editor |
 | `MainTopPanel.cs`, `MainStepButton.cs`, `MainHistory.cs`, `MainSaveLoad.cs` | The top bar, the game button, undo and bookmarks, saving |
 | `MainNotes.cs` | The notes window: every line of play, with bookmarks and jumps |
 | `MainBgaImport.cs` | Loading a game from Board Game Arena, and the bookmarklet's message box |

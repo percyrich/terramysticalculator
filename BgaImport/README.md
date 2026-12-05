@@ -68,12 +68,13 @@ whose turn it is.
 
 ## How it converts
 
-1. **Setup** from the game data and the first packets:
+1. **Setup** from the game data and the first packets, played in Core's setup order:
    - the options;
-   - the factions and turn order;
-   - auction bids, as starting VP;
    - the map, compared hex by hex with Core's maps; a board matching none of them becomes a custom map;
-   - the round tiles and pass tiles;
+   - the round tiles and pass tiles (the Archivists' extra card added to the bank when they join);
+   - the factions, in turn order;
+   - auction bids, as starting VP: every faction set to the auction's opening value, then each bid in the order made;
+     a sealed-bid auction (all bids in one packet) sets each faction's starting VP once;
    - the faction-specific setup: the Ice Maidens' favour, starting terrains, the Changelings' three terrains, the
      Atlanteans' starting town, the Djinni's starting steps, the Archivists' extra bonus card.
 2. **Then each notification in order** becomes the equivalent Core move or moves:
