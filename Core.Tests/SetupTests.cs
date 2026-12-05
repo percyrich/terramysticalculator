@@ -3,7 +3,7 @@ using static Core.Tests.TestHelpers;
 
 namespace Core.Tests;
 
-// Setup, in order: game, factions, turn order, map, round tiles, pass tiles, Start;
+// Setup, in order: game, map, round tiles, pass tiles, factions (the turn order), starting VP (ModeTests), Start;
 // then starting dwellings and the pass tile picks.
 public class SetupTests
 {
@@ -29,20 +29,118 @@ public class SetupTests
     }
 
     [Fact]
-    public void The_game_is_chosen_before_factions()
+    public void The_game_is_chosen_first_then_the_map()
     {
-        Assert.False(Rules.Apply(GameState.Initial, new AddPlayer(G)).Accepted);
+        Assert.False(Rules.Apply(GameState.Initial, new ChooseMap(MapId.Original)).Accepted);
 
         var s = Play(ChooseTM);
-        Assert.Equal(Phase.ChoosingFactions, s.Phase);
+        Assert.Equal(Phase.ChoosingMap, s.Phase);
         Assert.Equal(GameKind.TerraMystica, s.Game);
         Assert.False(Rules.Apply(s, ChooseTM).Accepted); // only once
+        Assert.Equal("Factions are chosen once the pass tiles are confirmed.", Assert.Single(Rules.Apply(s, new AddPlayer(G)).Issues).Message);
     }
+
+    // ---------- Map ----------
+
+    [Fact]
+    public void Choosing_the_map_leads_to_the_round_tiles()
+    {
+        var s = Play(ChooseTM, new ChooseMap(MapId.Original));
+        Assert.Equal(Phase.ChoosingRoundTiles, s.Phase);
+        Assert.Equal(MapId.Original, s.ChosenMap);
+        Assert.Equal(Maps.Base.HexTerrain, s.HexTerrain);
+        Assert.False(Rules.Apply(s, new ChooseMap(MapId.FireAndIce)).Accepted); // chosen: Undo to change it
+    }
+
+    [Fact]
+    public void Choosing_another_map_replaces_the_layout_and_terrain()
+    {
+        var s = Play(ChooseTM, new ChooseMap(MapId.FireAndIce));
+        Assert.Equal(MapId.FireAndIce, s.ChosenMap);
+        Assert.Equal(Maps.FireAndIce.Layout, s.Layout);
+        Assert.Equal(Maps.FireAndIce.HexTerrain, s.HexTerrain);
+        Assert.Equal(112, s.Map.Count);
+    }
+
+    // ---------- Round tiles ----------
+
+    private static GameState ChoosingRoundTiles() => Play(ChooseTM, new ChooseMap(MapId.Original));
+
+    [Fact]
+    public void Round_tiles_are_numbered_in_the_order_chosen()
+    {
+        var result = Rules.Apply(PlayFrom(ChoosingRoundTiles(), new ChooseRoundTile(3)), new ChooseRoundTile(0));
+
+        Assert.Equal(ValueList.Of(3, 0), result.State.ChosenRoundTiles);
+        Assert.Contains<GameEvent>(new RoundTileChosen(0, 2), result.Events);
+        Assert.False(Rules.Apply(result.State, new ChooseRoundTile(3)).Accepted); // already chosen
+    }
+
+    [Fact]
+    public void Exactly_six_round_tiles_are_needed_to_proceed()
+    {
+        var five = PlayFrom(ChoosingRoundTiles(), Enumerable.Range(0, 5).Select(t => (Move)new ChooseRoundTile(t)).ToArray());
+        Assert.False(Rules.Apply(five, new ConfirmRoundTiles()).Accepted);
+
+        var six = PlayFrom(five, new ChooseRoundTile(8));
+        Assert.Equal("All 6 round tiles have been chosen.", Assert.Single(Rules.Apply(six, new ChooseRoundTile(7)).Issues).Message);
+
+        var proceeded = PlayFrom(six, new ConfirmRoundTiles());
+        Assert.Equal(Phase.ChoosingPassTiles, proceeded.Phase);
+        Assert.Equal(ValueList.Of(0, 1, 2, 3, 4, 8), proceeded.ChosenRoundTiles);
+    }
+
+    // ---------- Pass tiles ----------
+
+    private static GameState ChoosingPassTiles() =>
+        PlayFrom(ChoosingRoundTiles(), Concat(TestRoundTiles.Select(t => (Move)new ChooseRoundTile(t)).ToArray(),
+            new Move[] { new ConfirmRoundTiles() }));
+
+    [Fact]
+    public void Pass_tiles_go_into_the_bank_in_the_order_chosen()
+    {
+        var s = PlayFrom(ChoosingPassTiles(), new AddPassTile(7), new AddPassTile(2));
+        Assert.Equal(ValueList.Of<int?>(7, 2), s.PassTileBank);
+        Assert.Equal("That pass tile is already in the game.", Assert.Single(Rules.Apply(s, new AddPassTile(2)).Issues).Message);
+    }
+
+    [Fact]
+    public void Five_to_eight_pass_tiles_fix_the_number_of_factions()
+    {
+        var four = PlayFrom(ChoosingPassTiles(), new[] { 0, 1, 2, 3 }.Select(t => (Move)new AddPassTile(t)).ToArray());
+        Assert.Equal("Choose at least 5 pass tiles (3 more than the number of factions, at least 2).",
+            Assert.Single(Rules.Apply(four, new ConfirmPassTiles()).Issues).Message);
+
+        var five = PlayFrom(four, new AddPassTile(4), new ConfirmPassTiles());
+        Assert.Equal(Phase.ChoosingFactions, five.Phase);
+        Assert.Equal(2, five.FactionCount);
+
+        var eight = PlayFrom(four, new AddPassTile(4), new AddPassTile(5), new AddPassTile(6), new AddPassTile(7));
+        Assert.Equal("At most 8 pass tiles: at most 5 factions play, with 3 more pass tiles than factions.",
+            Assert.Single(Rules.Apply(eight, new AddPassTile(8)).Issues).Message);
+        Assert.Equal(5, PlayFrom(eight, new ConfirmPassTiles()).FactionCount);
+    }
+
+    [Fact]
+    public void Calculator_takes_any_round_tiles_and_all_pass_tiles_or_at_least_a_two_player_game_s()
+    {
+        var s = Play(ChooseCalculator, new ChooseMap(MapId.Original), new ChooseRoundTile(0), new ConfirmRoundTiles());
+        Assert.Equal(ValueList.Of(0), s.ChosenRoundTiles); // rounds 2-6 blank
+
+        var all = PlayFrom(s, new ConfirmPassTiles());
+        Assert.Equal(PassTiles.Count, all.PassTileBank.Count);
+
+        var three = PlayFrom(s, new AddPassTile(0), new AddPassTile(1), new AddPassTile(2));
+        Assert.Equal("Choose at least 5 pass tiles, or none for all of them.", Assert.Single(Rules.Apply(three, new ConfirmPassTiles()).Issues).Message);
+        Assert.True(Rules.Apply(PlayFrom(three, new AddPassTile(3), new AddPassTile(4)), new ConfirmPassTiles()).Accepted);
+    }
+
+    // ---------- Factions ----------
 
     [Fact]
     public void Adding_a_faction_creates_its_player_with_a_full_dwelling_bank()
     {
-        var p = Play(ChooseTM, new AddPlayer(M))[M];
+        var p = PlayFrom(Choosing(2), new AddPlayer(M))[M];
 
         Assert.Equal(PlayerColour.Blue, p.Colour);
         Assert.Equal(0, p.Coins);
@@ -61,239 +159,102 @@ public class SetupTests
     [Fact]
     public void A_faction_cannot_be_added_twice()
     {
-        var before = Play(ChooseTM, new AddPlayer(G));
+        var before = PlayFrom(Choosing(2), new AddPlayer(G));
         var result = Rules.Apply(before, new AddPlayer(G));
         Assert.False(result.Accepted);
         Assert.Same(before, result.State);
     }
 
     [Fact]
-    public void A_faction_can_be_removed_while_factions_are_chosen()
+    public void The_pass_tiles_set_how_many_factions_are_chosen()
     {
-        var s = Play(ChooseTM, new AddPlayer(G), new AddPlayer(W), new RemovePlayer(G));
-        Assert.False(s.IsInGame(G));
-        Assert.True(s.IsInGame(W));
-    }
+        var two = PlayFrom(Choosing(2), new AddPlayer(G));
+        Assert.Equal("The pass tiles make this a 2-faction game: choose 1 more.", Assert.Single(Rules.Apply(two, new ConfirmFactions()).Issues).Message);
+        two = PlayFrom(two, new AddPlayer(W));
+        Assert.Equal("The pass tiles make this a 2-faction game, and all 2 are chosen.",
+            Assert.Single(Rules.Apply(two, new AddPlayer(M)).Issues).Message);
+        Assert.True(Rules.Apply(two, new ConfirmFactions()).Accepted);
 
-    [Fact]
-    public void Proceeding_with_no_factions_is_refused()
-    {
-        Assert.False(Rules.Apply(Play(ChooseTM), new ConfirmFactions()).Accepted);
-    }
-
-    [Fact]
-    public void Start_is_refused_before_the_setup_is_finished()
-    {
-        Assert.Equal("Finish the setup first.",
-            Assert.Single(Rules.Apply(Play(ChooseTM, new AddPlayer(G)), new StartGame()).Issues).Message);
-    }
-
-    [Fact]
-    public void Factions_cannot_change_after_confirming()
-    {
-        var s = Play(Confirmed(G));
-        Assert.False(Rules.Apply(s, new AddPlayer(W)).Accepted);
-        Assert.False(Rules.Apply(s, new RemovePlayer(G)).Accepted);
-    }
-
-    // ---------- Turn order ----------
-
-    [Fact]
-    public void One_faction_alone_plays_in_Calculator_without_a_turn_order()
-    {
-        Assert.Equal("Choose at least two factions (one faction alone plays in Calculator mode).",
-            Assert.Single(Rules.Apply(Play(ChooseTM, new AddPlayer(G)), new ConfirmFactions()).Issues).Message);
+        Assert.Equal("Choose at least one faction first.", Assert.Single(Rules.Apply(Choosing(2), new ConfirmFactions()).Issues).Message);
         Assert.Equal("Calculator plays one faction.",
-            Assert.Single(Rules.Apply(Play(ChooseCalculator, new AddPlayer(G)), new AddPlayer(W)).Issues).Message);
+            Assert.Single(Rules.Apply(PlayFrom(Choosing(GameOptions.All with { Calculator = true }), new AddPlayer(G)), new AddPlayer(W)).Issues).Message);
+    }
 
+    [Fact]
+    public void The_factions_are_the_turn_order_in_the_order_chosen()
+    {
+        var s = PlayFrom(Choosing(3), new AddPlayer(M), new AddPlayer(G), new AddPlayer(W));
+        Assert.Empty(s.TurnOrder);
+        s = PlayFrom(s, new ConfirmFactions());
+        Assert.Equal(ValueList.Of(M, G, W), s.TurnOrder);
+        Assert.Equal(Phase.SettingStartingVictoryPoints, s.Phase);
+        Assert.Null(s.ActivePlayer);
+        Assert.False(Rules.Apply(s, new AddPlayer(Faction.Darklings)).Accepted); // factions final
+        Assert.Equal("Turn order is not being chosen now.", Assert.Single(Rules.Apply(s, new ChooseTurnOrder(M)).Issues).Message);
+    }
+
+    [Fact]
+    public void Starting_resources_come_with_the_confirmed_factions()
+    {
+        var choosing = PlayFrom(Choosing(2), new AddPlayer(W), new AddPlayer(G));
+        Assert.Equal(0, choosing[G].Coins);
+        var s = PlayFrom(choosing, new ConfirmFactions());
+        Assert.Equal(Config.StartingCoins, s[W].Coins);
+        Assert.Equal(3, s[G].Workers);
+        Assert.Equal(Config.StartingVictoryPoints, s[W].VictoryPoints);
+        Assert.Equal(0, s.Round);
+    }
+
+    [Fact]
+    public void One_faction_alone_plays_in_Calculator_with_its_starting_dwellings_next()
+    {
         var s = Play(Confirmed(G));
-        Assert.Equal(Phase.ChoosingMap, s.Phase);
+        Assert.Equal(Phase.PlacingDwellings, s.Phase); // no starting VP step
         Assert.Equal(ValueList.Of(G), s.TurnOrder);
         Assert.Equal(PlayMode.Free, s.Mode);
+        Assert.Equal(Config.StartingVictoryPoints, s[G].VictoryPoints);
         Assert.False(Rules.Apply(s, new SetMode(PlayMode.Lenient)).Accepted);
     }
 
     [Fact]
-    public void Multiplayer_confirm_waits_for_turn_order()
+    public void The_Archivists_add_one_more_pass_tile_before_anything_else()
     {
-        var s = Play(ChooseTM, new AddPlayer(G), new AddPlayer(W), new ConfirmFactions());
-        Assert.Equal(Phase.ChoosingTurnOrder, s.Phase);
-        Assert.Empty(s.TurnOrder);
-        Assert.False(s.IsTurnOrderComplete);
-        Assert.Null(s.ActivePlayer);
-        Assert.Equal(0, s[G].Coins);
+        var fan = GameOptions.All with { Landscapes = false, FanFactions = true };
+        var s = PlayFrom(Choosing(fan, 2), new AddPlayer(Faction.Archivists));
+        Assert.True(s[Faction.Archivists].ExtraBankTileOwed);
+        Assert.Equal("The Archivists add a pass tile to the bank first.", Assert.Single(Rules.Apply(s, new AddPlayer(W)).Issues).Message);
+        Assert.Equal("The Archivists add a pass tile to the bank first.", Assert.Single(Rules.Apply(s, new ConfirmFactions()).Issues).Message);
+        Assert.Equal("That pass tile is already in the game.", Assert.Single(Rules.Apply(s, new AddPassTile(9)).Issues).Message);
+
+        var history = new History(GameState.Initial);
+        foreach (var move in Concat(ToFactions(fan, 2), new Move[] { new AddPlayer(Faction.Archivists), new AddPassTile(8) }))
+            Assert.True(history.Apply(move).Accepted);
+        s = history.Current;
+        Assert.False(s[Faction.Archivists].ExtraBankTileOwed);
+        Assert.Equal(ValueList.Of<int?>(0, 1, 3, 5, 9, 8), s.PassTileBank); // at the end of the bank
+        Assert.Equal(2, s.FactionCount); // still a two-faction game
+        Assert.StartsWith("Archivists add a pass tile to the bank (", GameLog.Describe(history.Log()[^1]));
+        Assert.False(Rules.Apply(s, new AddPassTile(7)).Accepted); // only one
+        Assert.Equal(Phase.SettingStartingVictoryPoints, PlayFrom(s, new AddPlayer(W), new ConfirmFactions()).Phase);
     }
 
     [Fact]
-    public void Choosing_all_but_one_places_the_last_automatically()
+    public void The_Archivists_owe_nothing_when_every_pass_tile_is_in()
     {
-        var s = Play(Concat(ThreePlayersConfirmed, new Move[] { new ChooseTurnOrder(M) }));
-        Assert.Equal(ValueList.Of(M), s.TurnOrder); // two still unplaced: nothing automatic yet
-
-        s = PlayFrom(s, new ChooseTurnOrder(G));
-        Assert.Equal(ValueList.Of(M, G, W), s.TurnOrder);
-        Assert.True(s.IsTurnOrderComplete);
-        Assert.Equal(Phase.ChoosingTurnOrder, s.Phase); // still waiting for Proceed
+        var calculator = GameOptions.All with { Calculator = true, Landscapes = false, FanFactions = true };
+        var s = PlayFrom(Choosing(calculator), new AddPlayer(Faction.Archivists)); // none chosen: every pass tile
+        Assert.False(s[Faction.Archivists].ExtraBankTileOwed);
+        Assert.Equal(Phase.PlacingDwellings, PlayFrom(s, new ConfirmFactions()).Phase);
     }
 
-    [Fact]
-    public void Proceeding_is_refused_until_the_turn_order_is_complete()
-    {
-        var s = Play(Concat(ThreePlayersConfirmed, new Move[] { new ChooseTurnOrder(M) }));
-        Assert.Equal("Finish choosing the turn order first.", Assert.Single(Rules.Apply(s, new ConfirmTurnOrder()).Issues).Message);
-    }
+    // ---------- Start ----------
 
     [Fact]
-    public void Turn_order_choices_must_be_new_factions_that_are_in_the_game()
+    public void Start_is_refused_before_the_starting_VP_step()
     {
-        var choosing = Play(Concat(ThreePlayersConfirmed, new Move[] { new ChooseTurnOrder(W) }));
-        Assert.False(Rules.Apply(choosing, new ChooseTurnOrder(W)).Accepted); // already placed
-
-        var twoPlayers = Play(ChooseTM, new AddPlayer(G), new AddPlayer(W), new ConfirmFactions());
-        Assert.False(Rules.Apply(twoPlayers, new ChooseTurnOrder(M)).Accepted); // not playing
-    }
-
-    [Fact]
-    public void Unchoosing_removes_that_place_and_every_later_one()
-    {
-        var full = Play(Concat(ThreePlayersConfirmed, new Move[] { new ChooseTurnOrder(W), new ChooseTurnOrder(G) }));
-        Assert.Equal(ValueList.Of(W, G, M), full.TurnOrder);
-
-        var result = Rules.Apply(full, new UnchooseTurnOrder(G));
-        Assert.True(result.Accepted);
-        Assert.Equal(ValueList.Of(W), result.State.TurnOrder);
-
-        Assert.Empty(PlayFrom(full, new UnchooseTurnOrder(W)).TurnOrder);
-    }
-
-    [Fact]
-    public void The_automatic_last_place_cannot_be_unchosen()
-    {
-        var full = Play(Concat(ThreePlayersConfirmed, new Move[] { new ChooseTurnOrder(W), new ChooseTurnOrder(G) }));
-        Assert.False(Rules.Apply(full, new UnchooseTurnOrder(M)).Accepted);
-    }
-
-
-    [Fact]
-    public void An_unplaced_faction_cannot_be_unchosen()
-    {
-        var s = Play(ThreePlayersConfirmed);
-        Assert.False(Rules.Apply(s, new UnchooseTurnOrder(W)).Accepted);
-    }
-
-    // ---------- Map ----------
-
-    [Fact]
-    public void Confirming_the_turn_order_leads_to_the_map_then_the_round_tiles()
-    {
-        var s = Play(Concat(Confirmed(W, G), new Move[] { new ConfirmTurnOrder() }));
-        Assert.Equal(Phase.ChoosingMap, s.Phase);
-
-        s = PlayFrom(s, new ChooseMap(MapId.Original));
-        Assert.Equal(Phase.ChoosingRoundTiles, s.Phase);
-        Assert.Equal(MapId.Original, s.ChosenMap);
-        Assert.Equal(Maps.Base.HexTerrain, s.HexTerrain);
-    }
-
-    [Fact]
-    public void Choosing_another_map_replaces_the_layout_and_terrain()
-    {
-        var s = Play(Concat(Confirmed(W, G), new Move[] { new ConfirmTurnOrder(), new ChooseMap(MapId.FireAndIce) }));
-        Assert.Equal(MapId.FireAndIce, s.ChosenMap);
-        Assert.Equal(Maps.FireAndIce.Layout, s.Layout);
-        Assert.Equal(Maps.FireAndIce.HexTerrain, s.HexTerrain);
-        Assert.Equal(112, s.Map.Count);
-    }
-
-    // ---------- Round tiles ----------
-
-    private static GameState ChoosingRoundTiles() =>
-        Play(Concat(Confirmed(W, G), new Move[] { new ConfirmTurnOrder(), new ChooseMap(MapId.Original) }));
-
-    [Fact]
-    public void Round_tiles_are_numbered_in_the_order_chosen()
-    {
-        var result = Rules.Apply(PlayFrom(ChoosingRoundTiles(), new ChooseRoundTile(3)), new ChooseRoundTile(0));
-
-        Assert.Equal(ValueList.Of(3, 0), result.State.ChosenRoundTiles);
-        Assert.Contains<GameEvent>(new RoundTileChosen(0, 2), result.Events);
-        Assert.False(Rules.Apply(result.State, new ChooseRoundTile(3)).Accepted); // already chosen
-    }
-
-    [Fact]
-    public void Unchoosing_a_round_tile_removes_it_and_every_later_one()
-    {
-        var s = PlayFrom(ChoosingRoundTiles(), new ChooseRoundTile(3), new ChooseRoundTile(0), new ChooseRoundTile(5));
-        var result = Rules.Apply(s, new UnchooseRoundTile(0));
-
-        Assert.Equal(ValueList.Of(3), result.State.ChosenRoundTiles);
-    }
-
-    [Fact]
-    public void Exactly_six_round_tiles_are_needed_to_proceed()
-    {
-        var five = PlayFrom(ChoosingRoundTiles(), Enumerable.Range(0, 5).Select(t => (Move)new ChooseRoundTile(t)).ToArray());
-        Assert.False(Rules.Apply(five, new ConfirmRoundTiles()).Accepted);
-
-        var six = PlayFrom(five, new ChooseRoundTile(8));
-        Assert.False(Rules.Apply(six, new ChooseRoundTile(7)).Accepted); // no seventh
-
-        var proceeded = PlayFrom(six, new ConfirmRoundTiles());
-        Assert.Equal(Phase.ChoosingPassTiles, proceeded.Phase);
-        Assert.Equal(ValueList.Of(0, 1, 2, 3, 4, 8), proceeded.ChosenRoundTiles);
-    }
-
-    // ---------- Pass tiles ----------
-
-    private static GameState ChoosingPassTiles() =>
-        PlayFrom(ChoosingRoundTiles(), Concat(TestRoundTiles.Select(t => (Move)new ChooseRoundTile(t)).ToArray(),
-            new Move[] { new ConfirmRoundTiles() }));
-
-    [Fact]
-    public void Pass_tiles_are_added_and_removed()
-    {
-        var s = PlayFrom(ChoosingPassTiles(), new AddPassTile(2), new AddPassTile(7));
-        Assert.Equal(ValueList.Of(2, 7), s.ChosenPassTiles);
-        Assert.False(Rules.Apply(s, new AddPassTile(2)).Accepted);
-
-        s = PlayFrom(s, new RemovePassTile(2));
-        Assert.Equal(ValueList.Of(7), s.ChosenPassTiles);
-    }
-
-    [Fact]
-    public void Start_needs_exactly_three_more_pass_tiles_than_factions()
-    {
-        var four = PlayFrom(ChoosingPassTiles(), new[] { 0, 1, 2, 3 }.Select(t => (Move)new AddPassTile(t)).ToArray());
-        Assert.Equal("Choose 5 pass tiles (3 more than the number of factions).",
-            Assert.Single(Rules.Apply(four, new StartGame()).Issues).Message);
-
-        var five = PlayFrom(four, new AddPassTile(4));
-        Assert.True(Rules.Apply(five, new StartGame()).Accepted);
-        Assert.Equal("A game with 2 factions has 5 pass tiles (3 more than the number of factions).",
-            Assert.Single(Rules.Apply(five, new AddPassTile(9)).Issues).Message);
-    }
-
-    [Fact]
-    public void Calculator_takes_any_round_tiles_and_all_pass_tiles_or_at_least_a_two_player_game_s()
-    {
-        var s = Play(Concat(Confirmed(G), new Move[] { new ChooseMap(MapId.Original), new ChooseRoundTile(0), new ConfirmRoundTiles() }));
-        Assert.Equal(ValueList.Of(0), s.ChosenRoundTiles); // rounds 2-6 blank
-
-        var all = PlayFrom(s, new StartGame());
-        Assert.Equal(PassTiles.Count, all.PassTileBank.Count);
-
-        var three = PlayFrom(s, new AddPassTile(0), new AddPassTile(1), new AddPassTile(2));
-        // At least a two-player game's 5 (GameState.PassTilesNeeded).
-        Assert.Equal("Choose at least 5 pass tiles, or none for all of them.", Assert.Single(Rules.Apply(three, new StartGame()).Issues).Message);
-        Assert.True(Rules.Apply(PlayFrom(three, new AddPassTile(3), new AddPassTile(4)), new StartGame()).Accepted);
-    }
-
-    [Fact]
-    public void Start_fills_the_bank_in_tile_order()
-    {
-        var s = PlayFrom(ChoosingPassTiles(), new[] { 7, 2, 4, 0, 9 }.Select(t => (Move)new AddPassTile(t)).ToArray());
-        s = PlayFrom(s, new StartGame());
-        Assert.Equal(ValueList.Of<int?>(0, 2, 4, 7, 9), s.PassTileBank);
+        Assert.Equal("Finish the setup first.",
+            Assert.Single(Rules.Apply(PlayFrom(Choosing(2), new AddPlayer(G)), new StartGame()).Issues).Message);
+        Assert.Equal("The game has already started.", Assert.Single(Rules.Apply(Play(Placing(W, G)), new StartGame()).Issues).Message);
     }
 
     // ---------- Starting dwellings ----------
@@ -424,7 +385,7 @@ public class SetupTests
     [Fact]
     public void Game_moves_are_refused_before_round_one()
     {
-        var choosing = Play(ChooseTM, new AddPlayer(G), new AddPlayer(W), new ConfirmFactions());
+        var choosing = Play(Confirmed(G, W));
         Assert.False(Rules.Apply(choosing, Build(G, 0, 0)).Accepted);
         Assert.False(Rules.Apply(choosing, StartAt(G, 0, GiantsStartA)).Accepted);
         Assert.False(Rules.Apply(choosing, new ConvertPowerToCoin(G)).Accepted);

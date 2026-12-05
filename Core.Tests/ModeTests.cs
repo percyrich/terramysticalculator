@@ -9,15 +9,12 @@ public class ModeTests
     private static string Refusal(GameState s, Move move) => Assert.Single(Rules.Apply(s, move).Issues).Message;
 
     // A game in progress being set up with these factions (one alone: Calculator, with every pass tile): every screen
-    // done, Start pressed, the first one selected.
+    // done, the factions confirmed, the first one selected.
     private static Move[] SetupStart(params Faction[] factions) => Concat(
-        new Move[] { new ChooseGame(GameKind.TerraMystica, GameOptions.All with { SetUpInProgress = true, Calculator = factions.Length == 1 }) },
+        TilesChosen(new ChooseGame(GameKind.TerraMystica, GameOptions.All with { SetUpInProgress = true, Calculator = factions.Length == 1 }),
+            factions.Length > 1 ? PassTileChoice(factions) : null),
         factions.Select(f => (Move)new AddPlayer(f)).ToArray(),
-        new Move[] { new ConfirmFactions(), new ChooseMap(MapId.Original) },
-        TestRoundTiles.Select(t => (Move)new ChooseRoundTile(t)).ToArray(),
-        new Move[] { new ConfirmRoundTiles() },
-        factions.Length > 1 ? PassTileChoice(factions).Select(t => (Move)new AddPassTile(t)).ToArray() : System.Array.Empty<Move>(),
-        new Move[] { new StartGame() });
+        new Move[] { new ConfirmFactions() });
 
     // The faction's leftmost building of that kind put on the hex.
     private static GameState Put(GameState s, Faction f, PieceKind kind, int hex) =>
@@ -61,16 +58,64 @@ public class ModeTests
     }
 
     [Fact]
-    public void Starting_VP_are_set_while_the_turn_order_is_chosen()
+    public void Starting_VP_are_set_between_the_factions_and_Start()
     {
-        var s = PlayFrom(Play(Confirmed(W, G)), new AdjustStartingVictoryPoints(G, 10), new AdjustStartingVictoryPoints(W, -25));
-        Assert.Equal(30, Rules.StartingVictoryPoints(s[G]));
-        Assert.Equal(-5, Rules.StartingVictoryPoints(s[W])); // a high bid can take it below 0
+        var confirmed = Play(Confirmed(W, G));
+        Assert.Equal(Phase.SettingStartingVictoryPoints, confirmed.Phase);
+        Assert.Equal(Config.StartingVictoryPoints, confirmed[G].VictoryPoints); // with the other starting resources
+        Assert.Equal(Factions.StartingCoins(G), confirmed[G].Coins);
+        Assert.Equal("Starting VP are set once the factions are chosen, before the starting dwellings.",
+            Refusal(Play(ToFactions(2)), new AdjustStartingVictoryPoints(G, 1)));
 
-        var started = PlayFrom(s, SetUpAndStart(W, G));
+        var s = PlayFrom(confirmed, new AdjustStartingVictoryPoints(G, 10), new AdjustStartingVictoryPoints(W, -25));
+        Assert.Equal(30, s[G].VictoryPoints);
+        Assert.Equal(-5, s[W].VictoryPoints); // a high bid can take it below 0
+        Assert.Equal("Nothing to change.", Refusal(s, new AdjustStartingVictoryPoints(G, 0)));
+
+        var started = PlayFrom(s, new StartGame());
+        Assert.Equal(Phase.PlacingDwellings, started.Phase);
         Assert.Equal(30, started[G].VictoryPoints);
         Assert.Equal(-5, started[W].VictoryPoints);
         Assert.False(Rules.Apply(started, new AdjustStartingVictoryPoints(G, 1)).Accepted);
+    }
+
+    [Fact]
+    public void Starting_VP_changes_to_one_faction_in_a_row_are_one_record()
+    {
+        var history = new History(GameState.Initial);
+        foreach (var move in Confirmed(W, G))
+            Assert.True(history.Apply(move).Accepted);
+        Assert.Equal(History.StartingVictoryPoints, history.Log()[^1].Bookmark?.Name);
+        foreach (var move in new Move[]
+                 {
+                     new AdjustStartingVictoryPoints(G, 10), new AdjustStartingVictoryPoints(G, -1),
+                     new AdjustStartingVictoryPoints(W, 5), new AdjustStartingVictoryPoints(G, -3),
+                 })
+            Assert.True(history.Apply(move).Accepted);
+
+        var log = history.Log();
+        Assert.Equal("Giants: Starting VP 20 → 29", GameLog.Describe(log[^3]));
+        Assert.Equal("Witches: Starting VP 20 → 25", GameLog.Describe(log[^2]));
+        Assert.Equal("Giants: Starting VP 29 → 26", GameLog.Describe(log[^1]));
+        Assert.True(history.Undo()); // undoes the last record whole: one change here
+        Assert.True(history.Undo()); // the Witches'
+        Assert.True(history.Undo()); // both of the first two at once
+        Assert.Equal(Config.StartingVictoryPoints, history.Current[G].VictoryPoints);
+        Assert.Equal(Phase.SettingStartingVictoryPoints, history.Current.Phase);
+    }
+
+    [Fact]
+    public void The_Firewalkers_pyro_token_follows_their_starting_VP()
+    {
+        var fan = GameOptions.All with { Landscapes = false, FanFactions = true };
+        var s = PlayFrom(Choosing(fan, 2), new AddPlayer(Faction.Firewalkers), new AddPlayer(W), new ConfirmFactions());
+        Assert.Equal(Phase.ChoosingSpecialTerrain, s.Phase); // the Firewalkers are a volcano faction
+        s = PlayFrom(s, new ChooseStartingTerrain(Faction.Firewalkers, Terrain.Desert));
+        Assert.Equal(Config.StartingVictoryPoints - Config.FirewalkersPyroBehind, s[Faction.Firewalkers].Pyro);
+        s = PlayFrom(s, new AdjustStartingVictoryPoints(Faction.Firewalkers, -10));
+        Assert.Equal(10 - Config.FirewalkersPyroBehind, s[Faction.Firewalkers].Pyro);
+        s = PlayFrom(s, new AdjustStartingVictoryPoints(Faction.Firewalkers, -15)); // below 0: the token stays at 0
+        Assert.Equal(0, s[Faction.Firewalkers].Pyro);
     }
 
     [Fact]
@@ -82,13 +127,13 @@ public class ModeTests
         moves[0] = strict;
         var result = Rules.Apply(Play(moves), new AdjustStartingVictoryPoints(G, -8));
         Assert.True(result.Accepted);
-        Assert.Equal(12, Rules.StartingVictoryPoints(result.State[G]));
-        Assert.Equal(12, PlayFrom(result.State, SetUpAndStart(W, G))[G].VictoryPoints);
+        Assert.Equal(12, result.State[G].VictoryPoints);
+        Assert.Equal(12, PlayFrom(result.State, new StartGame())[G].VictoryPoints);
 
         // A bid past 20: below 0 VP, and Strict still plays on (only coins, workers and priests owed are refused).
         var below = Rules.Apply(Play(moves), new AdjustStartingVictoryPoints(G, -23));
         Assert.True(below.Accepted);
-        var playing = PlayFrom(below.State, SetUpAndStart(W, G));
+        var playing = PlayFrom(below.State, new StartGame());
         Assert.Equal(PlayMode.Strict, playing.Mode);
         Assert.Equal(-3, playing[G].VictoryPoints);
         Assert.True(Rules.Apply(playing, new SetMode(PlayMode.Lenient)).Accepted);
@@ -106,24 +151,30 @@ public class ModeTests
         Assert.True(history.Apply(ChooseCalculator).Accepted);
         Assert.True(history.Current.Options.Calculator);
         Assert.Equal(PlayMode.Free, history.Current.Mode);
+        foreach (var move in ToFactions(GameOptions.All with { Calculator = true }).Skip(1)) // the map, the tiles
+            Assert.True(history.Apply(move).Accepted);
         Assert.True(history.Apply(new AddPlayer(G)).Accepted);
         Assert.False(history.Apply(new AddPlayer(W)).Accepted);
         Assert.True(history.Apply(new ConfirmFactions()).Accepted);
-        Assert.Equal(Phase.ChoosingMap, history.Current.Phase);
+        Assert.Equal(Phase.PlacingDwellings, history.Current.Phase); // Calculator: no starting VP step
     }
 
     // Calculator's pass tiles: none (all of them), or at least as many as a two-player game has.
     [Fact]
     public void In_Calculator_the_pass_tiles_are_all_or_at_least_a_two_player_game_s()
     {
-        var s = Play(ChooseCalculator, new AddPlayer(G), new ConfirmFactions(), new ChooseMap(MapId.Original), new ConfirmRoundTiles());
+        var s = Play(ChooseCalculator, new ChooseMap(MapId.Original), new ConfirmRoundTiles());
         Assert.Equal(Phase.ChoosingPassTiles, s.Phase);
-        Assert.Equal(2 + Config.ExtraPassTiles, s.PassTilesNeeded);
         var four = PlayFrom(s, new AddPassTile(0), new AddPassTile(1), new AddPassTile(2), new AddPassTile(3));
         Assert.Equal($"Choose at least {2 + Config.ExtraPassTiles} pass tiles, or none for all of them.",
-            Assert.Single(Rules.Apply(four, new StartGame()).Issues).Message);
-        Assert.True(Rules.Apply(PlayFrom(four, new AddPassTile(4)), new StartGame()).Accepted);
-        Assert.True(Rules.Apply(s, new StartGame()).Accepted); // none: all of them
+            Assert.Single(Rules.Apply(four, new ConfirmPassTiles()).Issues).Message);
+        Assert.True(Rules.Apply(PlayFrom(four, new AddPassTile(4)), new ConfirmPassTiles()).Accepted);
+        var nine = PlayFrom(four, new AddPassTile(4), new AddPassTile(5), new AddPassTile(6), new AddPassTile(7),
+            new AddPassTile(8), new ConfirmPassTiles()); // no most
+        Assert.Equal(9, nine.PassTileBank.Count);
+        Assert.Equal(1, nine.FactionCount); // Calculator: one faction, however many pass tiles
+        var all = PlayFrom(s, new ConfirmPassTiles()); // none: all of them, in tile order
+        Assert.Equal(Enumerable.Range(0, PassTiles.Count).Select(t => (int?)t).ToArray(), all.PassTileBank.ToArray());
     }
 
     [Fact]
@@ -232,14 +283,9 @@ public class ModeTests
     {
         const Faction Tr = Faction.Treasurers;
         var s = Play(Concat(
-            new Move[]
-            {
-                new ChooseGame(GameKind.TerraMystica, GameOptions.All with
-                    { SetUpInProgress = true, Calculator = true, Landscapes = false, FanFactions = true }),
-                new AddPlayer(Tr), new ConfirmFactions(), new ChooseMap(MapId.Original),
-            },
-            TestRoundTiles.Select(t => (Move)new ChooseRoundTile(t)).ToArray(),
-            new Move[] { new ConfirmRoundTiles(), new StartGame() }));
+            TilesChosen(new ChooseGame(GameKind.TerraMystica, GameOptions.All with
+                { SetUpInProgress = true, Calculator = true, Landscapes = false, FanFactions = true })),
+            new Move[] { new AddPlayer(Tr), new ConfirmFactions() }));
         Assert.Equal(Phase.SettingUp, s.Phase);
         int supply = s[Tr].PriestSupply.Count;
         s = PlayFrom(s, new EditSafe(Tr, 3, 0, 0), new EditSafe(Tr, 0, 2, 0), new EditSafe(Tr, 0, 0, 2));

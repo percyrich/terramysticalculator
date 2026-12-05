@@ -40,7 +40,7 @@ public class GameOptionsTests
             Assert.Equal(KeyTiles.All[id].MiniExpansion ? 0 : KeyTiles.All[id].Copies, s.KeyBank[id].Count);
         Assert.Equal(3, KeyTiles.All.Count(token => token.MiniExpansion));
 
-        var tiles = PlayFrom(s, new AddPlayer(W), new ConfirmFactions(), new ChooseMap(MapId.Original));
+        var tiles = PlayFrom(s, new ChooseMap(MapId.Original));
         Assert.Equal("That round tile is from the mini-expansion, which is not in this game.",
             Assert.Single(Rules.Apply(tiles, new ChooseRoundTile(RoundTiles.Count - 1)).Issues).Message);
         tiles = PlayFrom(tiles, new ChooseRoundTile(0), new ChooseRoundTile(1), new ChooseRoundTile(2), new ChooseRoundTile(3),
@@ -48,12 +48,13 @@ public class GameOptionsTests
         Assert.Equal("That pass tile is from the mini-expansion, which is not in this game.",
             Assert.Single(Rules.Apply(tiles, new AddPassTile(PassTiles.Count - 1)).Issues).Message);
         Assert.True(Rules.Apply(tiles, new AddPassTile(0)).Accepted);
+        Assert.Equal(PassTiles.Count - 1, PlayFrom(tiles, new ConfirmPassTiles()).PassTileBank.Count); // none chosen: every one but its own
     }
 
     [Fact]
     public void Without_Fire_and_Ice_its_factions_cannot_be_chosen()
     {
-        var s = Play(new ChooseGame(GameKind.TerraMystica, new GameOptions(FireAndIce: false)));
+        var s = Choosing(new GameOptions(FireAndIce: false), 2);
         Assert.Equal("The Ice Maidens are from Fire & Ice, which is not in this game.",
             Assert.Single(Rules.Apply(s, new AddPlayer(Faction.IceMaidens)).Issues).Message);
         Assert.True(Rules.Apply(s, new AddPlayer(W)).Accepted);

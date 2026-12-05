@@ -16,20 +16,20 @@ public class FanFactionFireAndIceTests
 
     private static readonly GameOptions FanOptions = GameOptions.All with { Calculator = true, Landscapes = false, FanFactions = true };
 
-    // The faction alone: chosen (with its starting terrain, if it has one to choose), the extra setup moves, the map and
-    // round tiles, then its starting dwellings (the Atlanteans' stronghold) on these hexes, the moves before the pass
-    // tile, and the pick: round 1 has begun.
-    private static Move[] Start(Faction f, Terrain? terrain, int[] hexes, Move[]? beforeMap = null, Move[]? beforePick = null)
+    // The faction alone (Calculator): the map, round tiles and every pass tile, then the faction chosen (with its
+    // starting terrain, if it has one to choose), confirmed, the special terrain moves (a volcano faction's terrain, then
+    // special), then its starting dwellings (the Atlanteans' stronghold) on these hexes, the moves before the pass tile,
+    // and the pick: round 1 has begun.
+    private static Move[] Start(Faction f, Terrain? terrain, int[] hexes, Move[]? special = null, Move[]? beforePick = null)
     {
-        var moves = new List<Move> { new ChooseGame(GameKind.TerraMystica, FanOptions), new AddPlayer(f) };
+        var moves = new List<Move>(TilesChosen(new ChooseGame(GameKind.TerraMystica, FanOptions))) { new AddPlayer(f) };
         var kind = Factions.Kind(f);
         if (kind is FactionKind.Ice or FactionKind.Variable)
             moves.Add(new ChooseStartingTerrain(f, terrain!.Value));
         moves.Add(new ConfirmFactions());
         if (kind == FactionKind.Volcano)
             moves.Add(new ChooseStartingTerrain(f, terrain!.Value));
-        moves.AddRange(beforeMap ?? System.Array.Empty<Move>());
-        moves.AddRange(SetUpAndStart(new[] { f }, TestRoundTiles));
+        moves.AddRange(special ?? System.Array.Empty<Move>());
         var kindPlaced = f == Faction.Atlanteans ? PieceKind.Stronghold : PieceKind.Dwelling;
         for (var i = 0; i < hexes.Length; i++)
             moves.Add(new PlaceStartingDwelling(new Piece(f, kindPlaced, i), hexes[i]));
@@ -411,11 +411,14 @@ public class FanFactionFireAndIceTests
     public void Changelings_choose_B_and_C_and_build_each_dwelling_on_its_own_terrain()
     {
         var setUp = new Move[] { new ChooseChangelingTerrains(Ch, Terrain.Swamp, Terrain.Desert) };
-        var moves = Start(Ch, Terrain.Plains, new[] { 16, 17 }, beforeMap: setUp);
+        var moves = Start(Ch, Terrain.Plains, new[] { 16, 17 }, special: setUp);
         var confirmed = Play(moves.TakeWhile(move => move is not ChooseChangelingTerrains).ToArray());
-        Assert.Equal(Phase.ChoosingVolcanoTerrain, confirmed.Phase); // chosen alongside the volcano factions' terrain
+        Assert.Equal(Phase.ChoosingSpecialTerrain, confirmed.Phase); // after any volcano faction's terrain
         Assert.Equal(Ch, Rules.LateTerrainChooser(confirmed));
-        Assert.Equal(Phase.ChoosingMap, PlayFrom(confirmed, setUp[0]).Phase); // Calculator: the map next
+        Assert.Equal(0, confirmed[Ch].Coins); // starting resources once B and C are chosen
+        var chosen = PlayFrom(confirmed, setUp[0]);
+        Assert.Equal(Phase.PlacingDwellings, chosen.Phase); // Calculator: the starting dwellings next
+        Assert.Equal(Factions.StartingCoins(Ch), chosen[Ch].Coins);
 
         var placing = Play(moves.TakeWhile(move => move is not PlaceStartingDwelling).Append(StartAt(Ch, 0, 16)).ToArray());
         Assert.Equal("The Changelings' starting dwellings must be placed on Swamp.", Refusal(placing, StartAt(Ch, 1, 107)));
@@ -426,5 +429,28 @@ public class FanFactionFireAndIceTests
         Assert.Equal("The Changelings' next trading post is Plains: it can only replace a dwelling of that colour.",
             Refusal(s, UpgradeTo(Ch, PieceKind.TradingPost, 0, 17)));
         PlayFrom(s, UpgradeTo(Ch, PieceKind.TradingPost, 0, 16));
+    }
+
+    [Fact]
+    public void The_volcano_faction_chooses_before_the_Changelings_and_a_game_set_up_in_progress_asks_only_them()
+    {
+        var both = FanOptions with { Calculator = false };
+        var s = PlayFrom(Choosing(both, 2), new AddPlayer(Ch), new ChooseStartingTerrain(Ch, Terrain.Plains), new AddPlayer(Fw),
+            new ConfirmFactions());
+        Assert.Equal(Phase.ChoosingSpecialTerrain, s.Phase);
+        Assert.Equal(Fw, Rules.LateTerrainChooser(s));
+        Assert.Equal("The Firewalkers choose their starting terrain first.",
+            Refusal(s, new ChooseChangelingTerrains(Ch, Terrain.Swamp, Terrain.Lake)));
+        s = PlayFrom(s, new ChooseStartingTerrain(Fw, Terrain.Desert));
+        Assert.Equal(Ch, Rules.LateTerrainChooser(s));
+        Assert.Equal("Desert is another faction's home or starting terrain.",
+            Refusal(s, new ChooseChangelingTerrains(Ch, Terrain.Desert, Terrain.Lake)));
+        s = PlayFrom(s, new ChooseChangelingTerrains(Ch, Terrain.Swamp, Terrain.Lake));
+        Assert.Equal(Phase.SettingStartingVictoryPoints, s.Phase);
+
+        var setup = PlayFrom(Choosing(both with { SetUpInProgress = true }, 2), new AddPlayer(Ch),
+            new ChooseStartingTerrain(Ch, Terrain.Plains), new AddPlayer(Fw), new ConfirmFactions());
+        Assert.Equal(Ch, Rules.LateTerrainChooser(setup)); // the volcano faction chooses nothing in a game set up in progress
+        Assert.Equal(Phase.SettingUp, PlayFrom(setup, new ChooseChangelingTerrains(Ch, Terrain.Swamp, Terrain.Lake)).Phase);
     }
 }

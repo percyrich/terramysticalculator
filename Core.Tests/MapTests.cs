@@ -143,8 +143,7 @@ public class MapTests
         return Maps.Rows(layout, terrain);
     }
 
-    private static GameState AtTheMap() => TestHelpers.Play(TestHelpers.Concat(
-        TestHelpers.Confirmed(Faction.Witches, Faction.Giants), new Move[] { new ConfirmTurnOrder() }));
+    private static GameState AtTheMap() => TestHelpers.Play(TestHelpers.ChooseTM);
 
     [Fact]
     public void Custom_layouts_alternate_thirteen_and_twelve()
@@ -215,8 +214,7 @@ public class MapTests
     {
         // The Fire & Ice map's B13–D13 (hexes 24 and 49): between them river C12 and, off the board, nothing. BGA allows
         // a bridge there.
-        var s = TestHelpers.Play(TestHelpers.Concat(TestHelpers.Confirmed(Faction.Witches, Faction.Giants),
-            new Move[] { new ConfirmTurnOrder(), new ChooseMap(MapId.FireAndIce) }));
+        var s = TestHelpers.Play(TestHelpers.ChooseTM, new ChooseMap(MapId.FireAndIce));
         Assert.Contains((24, 49), Rules.BridgeEdges(s));
     }
 }

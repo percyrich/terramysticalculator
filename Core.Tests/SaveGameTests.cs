@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Core;
 using static Core.Tests.TestHelpers;
 
@@ -46,7 +49,7 @@ public class SaveGameTests
     [Fact]
     public void A_custom_map_is_saved_with_the_game()
     {
-        var history = Played(Concat(Confirmed(W, G), new Move[] { new ConfirmTurnOrder(), new ChooseCustomMap(MapTests.CustomRows(twelveTop: true)) }));
+        var history = Played(ChooseTM, new ChooseCustomMap(MapTests.CustomRows(twelveTop: true)));
         var loaded = RoundTrip(history);
         Assert.Equal(MapId.Custom, loaded.Current.ChosenMap);
         Assert.Equal(history.Current.HexTerrain, loaded.Current.HexTerrain);
@@ -55,8 +58,9 @@ public class SaveGameTests
     [Fact]
     public void Merged_setup_edits_replay_every_move()
     {
-        var history = Played(new ChooseGame(GameKind.TerraMystica, GameOptions.All with { SetUpInProgress = true, Calculator = true }),
-            new AddPlayer(G), new ConfirmFactions(), new ChooseMap(MapId.Original), new ConfirmRoundTiles(), new StartGame());
+        var history = Played(Concat(
+            TilesChosen(new ChooseGame(GameKind.TerraMystica, GameOptions.All with { SetUpInProgress = true, Calculator = true })),
+            new Move[] { new AddPlayer(G), new ConfirmFactions() }));
         for (var i = 0; i < 7; i++)
             history.Apply(new EditResource(G, Resource.Coins, 1));
         Assert.Equal(22, history.Current[G].Coins);
@@ -133,5 +137,130 @@ public class SaveGameTests
         Bookmark first = history.Log()[history.LogIndex].Bookmark!;
         history.Apply(new BurnPower(W));
         Assert.Equal(first, history.Log().Single(entry => entry.Position == left).Bookmark);
+    }
+
+    // ---------- Saves of format version 1 (the old setup order) ----------
+
+    private static JsonObject Old(string type, params (string Field, JsonNode? Value)[] fields)
+    {
+        var move = new JsonObject { ["$type"] = type };
+        foreach (var (field, value) in fields)
+            move[field] = value;
+        return move;
+    }
+
+    private static JsonObject OldStartAt(Faction f, int number, int hex) => Old("PlaceStartingDwelling",
+        ("Dwelling", new JsonObject { ["Owner"] = f.ToString(), ["Kind"] = "Dwelling", ["Number"] = number }), ("Hex", hex));
+
+    // A version 1 save: one position a group of moves, each the child of the main line's position before it, or of
+    // Parent (a side line, left at once); the main line's last current.
+    private static string Version1(params (JsonObject[] Moves, string? Bookmark, int? Parent)[] positions)
+    {
+        var saved = new JsonArray { new JsonObject { ["Id"] = 0, ["Parent"] = null, ["Moves"] = new JsonArray(), ["Bookmark"] = History.SessionStart } };
+        var mainLine = new List<JsonObject> { saved[0]!.AsObject() };
+        for (var i = 0; i < positions.Length; i++)
+        {
+            var (moves, bookmark, parent) = positions[i];
+            var position = new JsonObject
+            {
+                ["Id"] = i + 1,
+                ["Parent"] = parent ?? (int)mainLine[^1]["Id"]!,
+                ["Moves"] = new JsonArray(moves.Select(move => (JsonNode)move.DeepClone()).ToArray()),
+                ["Bookmark"] = bookmark,
+            };
+            saved.Add(position);
+            if (parent is not null)
+                continue;
+            mainLine[^1]["Next"] = i + 1;
+            mainLine.Add(position);
+        }
+        foreach (var position in saved)
+            position!.AsObject().TryAdd("Next", null);
+        return new JsonObject
+        {
+            ["Format"] = SaveGame.Format,
+            ["Version"] = 1,
+            ["History"] = new JsonObject
+            {
+                ["Positions"] = saved,
+                ["Current"] = (int)mainLine[^1]["Id"]!,
+                ["GameEnd"] = null,
+                ["Used"] = new JsonObject { ["Setup"] = 1, [History.GameStart] = 1, ["R1_start"] = 1 },
+            },
+        }.ToJsonString();
+    }
+
+    private static (JsonObject[], string?, int?) At(params JsonObject[] moves) => (moves, null, null);
+
+    private static string[] BookmarkNames(History history) =>
+        history.Map().Vertices.Select(v => v.Bookmark?.Name).OfType<string>().ToArray();
+
+    [Fact]
+    public void A_version_1_save_has_its_setup_set_out_again_in_today_s_order()
+    {
+        var json = Version1(
+            At(Old("ChooseGame", ("Game", "TerraMystica"), ("Options", null))),
+            At(Old("AddPlayer", ("Faction", "Mermaids"))),
+            At(Old("RemovePlayer", ("Faction", "Mermaids"))),
+            At(Old("AddPlayer", ("Faction", "Witches"))),
+            (new[] { Old("AddPlayer", ("Faction", "Darklings")) }, "Setup_1", 4), // a side line: dropped
+            At(Old("AddPlayer", ("Faction", "Giants"))),
+            At(Old("ConfirmFactions")),
+            At(Old("ChooseTurnOrder", ("Faction", "Witches"))), // the Giants last at once
+            At(Old("ConfirmTurnOrder")),
+            At(Old("AdjustStartingVictoryPoints", ("Player", "Giants"), ("Delta", 5)), Old("AdjustStartingVictoryPoints", ("Player", "Giants"), ("Delta", -2))),
+            At(Old("ChooseMap", ("Map", "Original"))),
+            At(Old("ChooseRoundTile", ("Tile", 0))), At(Old("ChooseRoundTile", ("Tile", 1))), At(Old("ChooseRoundTile", ("Tile", 3))),
+            At(Old("UnchooseRoundTile", ("Tile", 3))),
+            At(Old("ChooseRoundTile", ("Tile", 2))), At(Old("ChooseRoundTile", ("Tile", 4))), At(Old("ChooseRoundTile", ("Tile", 6))),
+            At(Old("ChooseRoundTile", ("Tile", 8))),
+            At(Old("ConfirmRoundTiles")),
+            At(Old("AddPassTile", ("Tile", 3))), At(Old("AddPassTile", ("Tile", 9))), At(Old("AddPassTile", ("Tile", 7))),
+            At(Old("RemovePassTile", ("Tile", 7))),
+            At(Old("AddPassTile", ("Tile", 0))), At(Old("AddPassTile", ("Tile", 1))), At(Old("AddPassTile", ("Tile", 5))),
+            (new[] { Old("StartGame") }, History.GameStart, null),
+            At(OldStartAt(W, 0, WitchesStartA)), At(OldStartAt(G, 0, GiantsStartA)), At(OldStartAt(G, 1, GiantsStartB)),
+            At(OldStartAt(W, 1, WitchesStartB)),
+            At(Old("PickPassTile", ("Player", "Giants"), ("Tile", 9))),
+            (new[] { Old("PickPassTile", ("Player", "Witches"), ("Tile", 3)) }, "R1_start", null));
+
+        var loaded = SaveGame.FromJson(json);
+        Assert.Null(loaded.Error);
+        Assert.Null(loaded.Problem);
+        var history = loaded.History!;
+
+        var expected = Play(Concat(Confirmed(W, G),
+            new[] { new AdjustStartingVictoryPoints(G, 5), new AdjustStartingVictoryPoints(G, -2), new StartGame(),
+                StartAt(W, 0, WitchesStartA), StartAt(G, 0, GiantsStartA), StartAt(G, 1, GiantsStartB), StartAt(W, 1, WitchesStartB) },
+            Picks(W, G)));
+        Assert.Equal(expected, history.Current);
+        Assert.Equal(23, history.Current[G].VictoryPoints);
+        Assert.Equal(new[] { History.SessionStart, History.StartingVictoryPoints, History.GameStart, "R1_start" }, BookmarkNames(history));
+        Assert.Contains("Giants: Starting VP 20 → 23", history.Log().Select(entry => GameLog.Describe(entry))); // one record
+        Assert.Contains("\"Version\": 2", SaveGame.ToJson(history));
+        Assert.Equal(history.Current, RoundTrip(history).Current); // saved again as version 2
+    }
+
+    [Fact]
+    public void A_version_1_Calculator_save_starts_its_dwellings_straight_after_the_faction()
+    {
+        var options = JsonNode.Parse(JsonSerializer.Serialize(GameOptions.All with { Calculator = true },
+            new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } }));
+        var json = Version1(
+            At(Old("ChooseGame", ("Game", "TerraMystica"), ("Options", options))),
+            At(Old("AddPlayer", ("Faction", "Giants"))),
+            At(Old("ConfirmFactions")),
+            At(Old("ChooseMap", ("Map", "Original"))),
+            At(TestRoundTiles.Select(tile => Old("ChooseRoundTile", ("Tile", tile))).ToArray()),
+            At(Old("ConfirmRoundTiles")),
+            (new[] { Old("StartGame") }, History.GameStart, null),
+            At(OldStartAt(G, 0, GiantsStartA)), At(OldStartAt(G, 1, GiantsStartB)),
+            (new[] { Old("PickPassTile", ("Player", "Giants"), ("Tile", 9)) }, "R1_start", null));
+
+        var loaded = SaveGame.FromJson(json);
+        Assert.Null(loaded.Error);
+        Assert.Null(loaded.Problem);
+        Assert.Equal(Play(SoloStart), loaded.History!.Current);
+        Assert.Equal(new[] { History.SessionStart, History.GameStart, "R1_start" }, BookmarkNames(loaded.History));
     }
 }

@@ -10,14 +10,12 @@ namespace Core.Tests;
 public class RoundTileTests
 {
     private static Move[] SoloWith(params int[] roundTiles) => Concat(
-        Confirmed(G),
-        SetUpAndStart(new[] { G }, roundTiles),
+        PlacingWith(new[] { G }, roundTiles),
         new[] { StartAt(G, 0, GiantsStartA), StartAt(G, 1, GiantsStartB) },
         new Move[] { new PickPassTile(G, 9) });
 
     private static Move[] WitchesWith(params int[] roundTiles) => Concat(
-        Confirmed(W),
-        SetUpAndStart(new[] { W }, roundTiles),
+        PlacingWith(new[] { W }, roundTiles),
         new[] { StartAt(W, 0, WitchesStartA), StartAt(W, 1, WitchesStartB) },
         new Move[] { new PickPassTile(W, 3) });
 

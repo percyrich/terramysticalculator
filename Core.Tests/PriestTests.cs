@@ -159,8 +159,8 @@ public class PriestTests
     [Fact]
     public void Factions_are_listed_in_the_order_they_joined()
     {
-        var s = Play(ChooseTM, new AddPlayer(G), new AddPlayer(M), new AddPlayer(W), new RemovePlayer(M));
-        Assert.All(s.TrackArrivals, order => Assert.Equal(ValueList.Of(G, W), order));
+        var s = PlayFrom(Choosing(3), new AddPlayer(G), new AddPlayer(M), new AddPlayer(W));
+        Assert.All(s.TrackArrivals, order => Assert.Equal(ValueList.Of(G, M, W), order));
     }
 
     [Fact]

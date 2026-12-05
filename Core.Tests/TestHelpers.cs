@@ -102,7 +102,7 @@ internal static class TestHelpers
             .ToArray();
     }
 
-    // The order starting dwellings are placed in, as Rules.ApplyStartGame makes it: in turn order, then reverse
+    // The order starting dwellings are placed in, as Rules.BeginPlacements makes it: in turn order, then reverse
     // turn order; then the Nomads' third; then the Chaos Magicians' only one.
     public static Faction[] PlacementOrder(Faction[] turnOrder)
     {
@@ -137,28 +137,6 @@ internal static class TestHelpers
     // One faction alone (see StartWith).
     public static Move[] Solo(Faction f, params int[] hexes) => StartWith(new[] { f }, hexes);
 
-    // The game chosen, these factions added (in this order) and confirmed, and the turn order this order.
-    // One faction alone plays in Calculator mode (no turn order to choose; always Free).
-    public static Move[] Confirmed(params Faction[] turnOrder) => turnOrder.Length == 1
-        ? new Move[] { ChooseCalculator, new AddPlayer(turnOrder[0]), new ConfirmFactions() }
-        : Concat(
-        new[] { ChooseTM },
-        turnOrder.Select(f => (Move)new AddPlayer(f)).ToArray(),
-        new Move[] { new ConfirmFactions() },
-        turnOrder.Take(turnOrder.Length - 1).Select(f => (Move)new ChooseTurnOrder(f)).ToArray()); // the last is automatic
-
-    // From a complete turn order (none in Calculator): the map, these round tiles, the pass tiles (PassTileChoice;
-    // Calculator: none chosen, so all of them), then Start.
-    public static Move[] SetUpAndStart(Faction[] factions, int[] roundTiles, int[]? passTiles = null) => Concat(
-        factions.Length > 1 ? new Move[] { new ConfirmTurnOrder() } : System.Array.Empty<Move>(),
-        new Move[] { new ChooseMap(MapId.Original) },
-        roundTiles.Select(t => (Move)new ChooseRoundTile(t)).ToArray(),
-        new Move[] { new ConfirmRoundTiles() },
-        factions.Length > 1 ? (passTiles ?? PassTileChoice(factions)).Select(t => (Move)new AddPassTile(t)).ToArray() : System.Array.Empty<Move>(),
-        new Move[] { new StartGame() });
-
-    public static Move[] SetUpAndStart(params Faction[] factions) => SetUpAndStart(factions, TestRoundTiles);
-
     // The pass tiles of a game with these factions: those they pick (PassTilesFor), then others up to three more than
     // the factions.
     private static readonly int[] FillerPassTiles = { 0, 1, 5, 2, 4, 7, 6, 8, 3, 9 }; // 0, 1 and 5 are picked in tests
@@ -171,8 +149,52 @@ internal static class TestHelpers
         return tiles.ToArray();
     }
 
+    // The pass tiles of a game of this many factions, whichever they are (for tests that choose the factions
+    // themselves): 9, 3 and 0 (the Giants', the Witches' and the Mermaids' in the standard starts), then fillers.
+    private static readonly int[] CountPassTiles = { 9, 3, 0, 1, 5, 2, 4, 7, 6, 8 };
+    public static int[] PassTilesForCount(int factions) => CountPassTiles.Take(factions + Config.ExtraPassTiles).ToArray();
+
+    // The game chosen, the base map, these round tiles (TestRoundTiles if none given), then these pass tiles, added in
+    // tile order so the bank is in tile order, and confirmed: the factions are chosen next. Calculator with no pass tiles
+    // given: none chosen, so all of them.
+    public static Move[] TilesChosen(Move chooseGame, int[]? passTiles = null, int[]? roundTiles = null) => Concat(
+        new[] { chooseGame, new ChooseMap(MapId.Original) },
+        (roundTiles ?? TestRoundTiles).Select(t => (Move)new ChooseRoundTile(t)).ToArray(),
+        new Move[] { new ConfirmRoundTiles() },
+        (passTiles ?? System.Array.Empty<int>()).OrderBy(t => t).Select(t => (Move)new AddPassTile(t)).ToArray(),
+        new Move[] { new ConfirmPassTiles() });
+
+    // Up to choosing the factions of a game of this many (PassTilesForCount), with these options (Calculator: one
+    // faction, every pass tile).
+    public static Move[] ToFactions(int count) => TilesChosen(ChooseTM, PassTilesForCount(count));
+    public static Move[] ToFactions(GameOptions options, int count = 1) =>
+        TilesChosen(new ChooseGame(GameKind.TerraMystica, options), options.Calculator ? null : PassTilesForCount(count));
+
+    // The state there.
+    public static GameState Choosing(int count) => Play(ToFactions(count));
+    public static GameState Choosing(GameOptions options, int count = 1) => Play(ToFactions(options, count));
+
+    // The game chosen, the tiles (these round tiles, these pass tiles or PassTileChoice), these factions added in this
+    // turn order and confirmed: the starting VP are set next. One faction alone plays in Calculator mode (every pass
+    // tile in, unless some are given): its starting dwellings are placed next.
+    public static Move[] Confirmed(params Faction[] turnOrder) => ConfirmedWith(turnOrder, TestRoundTiles);
+
+    public static Move[] ConfirmedWith(Faction[] turnOrder, int[] roundTiles, int[]? passTiles = null) => Concat(
+        turnOrder.Length == 1
+            ? TilesChosen(ChooseCalculator, passTiles, roundTiles)
+            : TilesChosen(ChooseTM, passTiles ?? PassTileChoice(turnOrder), roundTiles),
+        turnOrder.Select(f => (Move)new AddPlayer(f)).ToArray(),
+        new Move[] { new ConfirmFactions() });
+
+    // Start, the starting VP left as they are (Calculator: no such step, so nothing).
+    public static Move[] Begin(params Faction[] turnOrder) =>
+        turnOrder.Length > 1 ? new Move[] { new StartGame() } : System.Array.Empty<Move>();
+
     // Started: starting dwellings are placed next.
-    public static Move[] Placing(params Faction[] turnOrder) => Concat(Confirmed(turnOrder), SetUpAndStart(turnOrder));
+    public static Move[] Placing(params Faction[] turnOrder) => PlacingWith(turnOrder, TestRoundTiles);
+
+    public static Move[] PlacingWith(Faction[] turnOrder, int[] roundTiles, int[]? passTiles = null) =>
+        Concat(ConfirmedWith(turnOrder, roundTiles, passTiles), Begin(turnOrder));
 
     // Every faction picks its TestPassTile, in reverse turn order. Round 1 begins after the last pick.
     public static Move[] Picks(params Faction[] turnOrder) =>
@@ -198,17 +220,12 @@ internal static class TestHelpers
         },
         Picks(W, G));
 
-    // All three factions (added Giants, Witches, Mermaids), confirmed, nobody placed in the turn order yet.
-    public static readonly Move[] ThreePlayersConfirmed =
-    {
-        ChooseTM, new AddPlayer(G), new AddPlayer(W), new AddPlayer(M), new ConfirmFactions(),
-    };
+    // All three factions (Giants, Witches, Mermaids, in that turn order), confirmed: the starting VP are set next.
+    public static readonly Move[] ThreePlayersConfirmed = Confirmed(G, W, M);
 
     // Turn order Witches, Giants, Mermaids. Round 1 has begun with the Witches to act.
     public static readonly Move[] ThreePlayerStart = Concat(
-        ThreePlayersConfirmed,
-        new Move[] { new ChooseTurnOrder(W), new ChooseTurnOrder(G) },
-        SetUpAndStart(W, G, M),
+        Placing(W, G, M),
         new[]
         {
             StartAt(W, 0, WitchesStartA), StartAt(G, 0, GiantsStartA), StartAt(M, 0, MermaidsStartA),

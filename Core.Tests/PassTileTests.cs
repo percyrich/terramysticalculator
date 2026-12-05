@@ -82,7 +82,7 @@ public class PassTileTests
     public void The_tile_given_up_scores_when_passing()
     {
         // The Witches pick tile 7 (1 VP per dwelling) and have 2 dwellings. Pass tiles 0, 3, 5, 7, 9 in this game.
-        var placed = Concat(Confirmed(W, G), SetUpAndStart(new[] { W, G }, TestRoundTiles, new[] { 0, 3, 5, 7, 9 }), new[]
+        var placed = Concat(PlacingWith(new[] { W, G }, TestRoundTiles, new[] { 0, 3, 5, 7, 9 }), new[]
         {
             StartAt(W, 0, WitchesStartA), StartAt(G, 0, GiantsStartA), StartAt(G, 1, GiantsStartB), StartAt(W, 1, WitchesStartB),
         });

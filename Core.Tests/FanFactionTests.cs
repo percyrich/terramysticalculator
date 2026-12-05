@@ -60,19 +60,20 @@ public class FanFactionTests
     public void Fan_factions_join_only_with_their_option_and_once_playable()
     {
         Assert.Equal("The Djinni are a fan faction, and the fan factions are not in this game.",
-            Refusal(Play(ChooseCalculator), new AddPlayer(Dj)));
-        var fan = Play(new ChooseGame(GameKind.TerraMystica, FanOptions));
+            Refusal(Choosing(GameOptions.All with { Calculator = true }), new AddPlayer(Dj)));
+        var fan = Choosing(FanOptions);
         Assert.True(Rules.Apply(fan, new AddPlayer(Faction.Selkies)).Accepted);
         Assert.Equal("The Selkies are from Fire & Ice, which is not in this game.",
-            Refusal(Play(new ChooseGame(GameKind.TerraMystica, FanOptions with { FireAndIce = false })), new AddPlayer(Faction.Selkies)));
+            Refusal(Choosing(FanOptions with { FireAndIce = false }), new AddPlayer(Faction.Selkies)));
         Assert.True(Rules.Apply(fan, new AddPlayer(Dj)).Accepted);
     }
 
     [Fact]
     public void The_Archivists_add_a_pass_tile_to_the_game()
     {
-        var s = Play(new ChooseGame(GameKind.TerraMystica, FanOptions with { Calculator = false }), new AddPlayer(Av), new AddPlayer(G));
-        Assert.Equal(2 + Config.ExtraPassTiles + Config.ArchivistsExtraPassTiles, s.PassTilesNeeded);
+        var s = PlayFrom(Choosing(FanOptions with { Calculator = false }, 2), new AddPlayer(Av), new AddPassTile(8), new AddPlayer(G));
+        Assert.Equal(2 + Config.ExtraPassTiles + 1, s.PassTileBank.Count);
+        Assert.Equal(2, s.FactionCount);
     }
 
     // ---------- Djinni ----------

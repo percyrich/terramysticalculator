@@ -142,7 +142,7 @@ public class FactionAbilityTests
     // Solo on 4, 88 and 106 (Desert), round 1 with tile 4 (2 VP per spade). Next to 4: 3 Lake, 5 Wasteland, 16 Plains, 17 Swamp.
 
     private static GameState NomadsWithStronghold() => WithStronghold(Play(Concat(
-        Confirmed(N), SetUpAndStart(new[] { N }, new[] { 4, 0, 1, 2, 3, 6 }),
+        PlacingWith(new[] { N }, new[] { 4, 0, 1, 2, 3, 6 }),
         new[] { StartAt(N, 0, 4), StartAt(N, 1, 88), StartAt(N, 2, 106) },
         new Move[] { new PickPassTile(N, 9) })), N);
 

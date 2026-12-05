@@ -34,26 +34,27 @@ public class FactionSetupTests
     public void Factions_have_names_for_messages()
     {
         Assert.Equal("Chaos Magicians", Factions.Name(CM));
-        var s = Play(ChooseTM, new AddPlayer(CM));
+        var s = PlayFrom(Choosing(2), new AddPlayer(CM));
         Assert.Equal("The Chaos Magicians are already in the game.", Assert.Single(Rules.Apply(s, new AddPlayer(CM)).Issues).Message);
     }
 
     [Fact]
     public void At_most_five_factions_can_play()
     {
-        var five = Play(ChooseTM, new AddPlayer(G), new AddPlayer(W), new AddPlayer(M), new AddPlayer(N), new AddPlayer(Faction.Halflings));
+        var five = PlayFrom(Choosing(5), new AddPlayer(G), new AddPlayer(W), new AddPlayer(M), new AddPlayer(N), new AddPlayer(Faction.Halflings));
         Assert.Equal(5, five.Players.Count);
-        Assert.Equal("At most 5 factions can play.",
+        Assert.Equal("The pass tiles make this a 5-faction game, and all 5 are chosen.",
             Assert.Single(Rules.Apply(five, new AddPlayer(Faction.Alchemists)).Issues).Message);
+        Assert.Equal(Config.MaxPlayers + Config.ExtraPassTiles, Rules.MostPassTiles); // no more pass tiles than that
     }
 
     [Fact]
     public void Only_one_faction_of_each_colour_can_play()
     {
-        var s = Play(ChooseTM, new AddPlayer(G));
+        var s = PlayFrom(Choosing(2), new AddPlayer(G));
         Assert.Equal("The Giants already have Wasteland as their home terrain: only one faction of each colour can play.",
             Assert.Single(Rules.Apply(s, new AddPlayer(CM)).Issues).Message);
-        Assert.True(Rules.Apply(PlayFrom(s, new RemovePlayer(G)), new AddPlayer(CM)).Accepted);
+        Assert.True(Rules.Apply(Choosing(2), new AddPlayer(CM)).Accepted);
     }
 
     [Theory]

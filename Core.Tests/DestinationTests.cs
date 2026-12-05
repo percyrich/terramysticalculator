@@ -61,7 +61,7 @@ public class DestinationTests
     [Fact]
     public void Before_the_game_starts_nothing_can_move()
     {
-        var s = Play(ChooseTM, new AddPlayer(G));
+        var s = PlayFrom(Choosing(2), new AddPlayer(G));
         Assert.Equal("The game has not started yet.", Rules.LegalDestinations(s, Dwelling(G, 0)).Reason);
     }
 

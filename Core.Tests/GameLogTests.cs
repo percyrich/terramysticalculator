@@ -24,13 +24,18 @@ public class GameLogTests
     public void Each_record_says_what_was_done()
     {
         var history = new History(GameState.Initial);
-        history.Apply(ChooseTM);
-        history.Apply(new AddPlayer(G));
+        foreach (var move in Concat(ToFactions(2), new Move[] { new AddPlayer(W), new AddPlayer(G) }))
+            Assert.True(history.Apply(move).Accepted);
         var log = history.Log();
 
         Assert.Equal(History.SessionStart, GameLog.Describe(log[0]));
         Assert.Equal("Terra Mystica: Lenient mode, variable turn order, mini-expansions, Fire & Ice, special landscapes", GameLog.Describe(log[1]));
-        Assert.Equal("Giants join the game", GameLog.Describe(log[2]));
+        Assert.Equal("Pass tiles confirmed: 5 pass tiles, 2 factions", GameLog.Describe(log[^3]));
+        Assert.Equal("Witches join the game, in place 1", GameLog.Describe(log[^2]));
+        Assert.Equal("Giants join the game, in place 2", GameLog.Describe(log[^1]));
+
+        Assert.True(history.Apply(new ConfirmFactions()).Accepted);
+        Assert.Equal("Turn order: Witches, Giants", GameLog.Describe(history.Log()[^1]));
     }
 
     [Fact]

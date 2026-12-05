@@ -17,12 +17,15 @@ public class FireAndIceTests
         RW = Faction.Riverwalkers, SS = Faction.Shapeshifters;
     private const int MaidensFavour = 5; // Water +3 (one copy)
 
-    // Factions added in turn order, each ice or variable faction choosing its starting terrain at once (the Ice Maidens
-    // then taking MaidensFavour), confirmed, then a volcano faction's terrain, then the turn order. terrains: the
-    // starting terrains of the factions that choose one, in turn order.
+    // The game and its tiles (PassTileChoice; one faction: Calculator), then the factions added in turn order, each ice or
+    // variable faction choosing its starting terrain at once (the Ice Maidens then taking MaidensFavour), confirmed,
+    // then a volcano faction's terrain: the starting VP are set next (Calculator: the starting dwellings). terrains:
+    // the starting terrains of the factions that choose one, in turn order.
     private static Move[] Chosen(Faction[] turnOrder, params Terrain[] terrains)
     {
-        var moves = new List<Move> { turnOrder.Length == 1 ? ChooseCalculator : ChooseTM };
+        var moves = new List<Move>(turnOrder.Length == 1
+            ? TilesChosen(ChooseCalculator)
+            : TilesChosen(ChooseTM, PassTileChoice(turnOrder)));
         var queue = new Queue<Terrain>(terrains);
         var volcano = new List<Move>();
         foreach (var f in turnOrder)
@@ -42,7 +45,6 @@ public class FireAndIceTests
         }
         moves.Add(new ConfirmFactions());
         moves.AddRange(volcano);
-        moves.AddRange(turnOrder.Take(turnOrder.Length - 1).Select(f => (Move)new ChooseTurnOrder(f)));
         return moves.ToArray();
     }
 
@@ -60,7 +62,7 @@ public class FireAndIceTests
         }
         var tiles = PassTilesFor(turnOrder);
         var picks = Enumerable.Range(0, turnOrder.Length).Reverse().Select(i => (Move)new PickPassTile(turnOrder[i], tiles[i])).ToArray();
-        return Concat(Chosen(turnOrder, terrains), SetUpAndStart(turnOrder), placements.ToArray(), picks);
+        return Concat(Chosen(turnOrder, terrains), Begin(turnOrder), placements.ToArray(), picks);
     }
 
     private static Move[] IceStart(Faction ice) => Started(new[] { ice, G }, new[] { Terrain.Swamp }, 7, 5, 112, 101);
@@ -78,7 +80,7 @@ public class FireAndIceTests
     [Fact]
     public void Ice_factions_choose_a_starting_terrain_before_anything_else_and_take_its_colour()
     {
-        var s = Play(ChooseTM, new AddPlayer(IM));
+        var s = PlayFrom(Choosing(2), new AddPlayer(IM));
         Assert.Equal("The Ice Maidens choose their starting terrain first.", Refusal(s, new AddPlayer(G)));
         Assert.Equal("The Ice Maidens choose their starting terrain first.", Refusal(s, new ConfirmFactions()));
         Assert.False(Rules.Apply(s, new ChooseStartingTerrain(IM, Terrain.Ice)).Accepted); // a basic terrain
@@ -95,14 +97,14 @@ public class FireAndIceTests
         Assert.Equal("The Ice Maidens are already in the game: only one ice faction can play.", Refusal(s, new AddPlayer(Ye)));
         Assert.True(Rules.Apply(s, new AddPlayer(G)).Accepted);
 
-        var taken = Play(ChooseTM, new AddPlayer(W), new AddPlayer(Ye));
+        var taken = PlayFrom(Choosing(2), new AddPlayer(W), new AddPlayer(Ye));
         Assert.Equal("Forest is the home terrain of the Witches: choose another.", Refusal(taken, new ChooseStartingTerrain(Ye, Terrain.Forest)));
     }
 
     [Fact]
     public void The_Ice_Maidens_take_a_favour_with_its_steps_and_power_at_once()
     {
-        var s = Play(ChooseTM, new AddPlayer(IM), new ChooseStartingTerrain(IM, Terrain.Swamp));
+        var s = PlayFrom(Choosing(2), new AddPlayer(IM), new ChooseStartingTerrain(IM, Terrain.Swamp));
         Assert.Equal(1, s[IM].FavoursOwed);
 
         var taken = PlayFrom(s, new TakeFavour(IM, MaidensFavour));
@@ -110,30 +112,45 @@ public class FireAndIceTests
         Assert.Equal(new Power(5, 7, 0), taken[IM].Power);         // past step 3: 1 power
         Assert.Empty(taken.FavourBank[MaidensFavour]);
 
-        Assert.Single(PlayFrom(taken, new RemovePlayer(IM)).FavourBank[MaidensFavour]); // back in the bank
+        // Starting resources later add to that power, not replace it.
+        var started = PlayFrom(taken, new AddPlayer(G), new ConfirmFactions());
+        Assert.Equal(new Power(5, 7, 0), started[IM].Power);
+        Assert.Equal(4, started[IM].TrackSteps[(int)Track.Water]);
     }
 
     [Fact]
     public void A_volcano_faction_chooses_its_terrain_once_every_faction_is_chosen()
     {
-        var s = Play(ChooseTM, new AddPlayer(DL), new AddPlayer(W));
+        var s = PlayFrom(Choosing(3), new AddPlayer(DL), new AddPlayer(W));
         Assert.Equal("The Dragonlords choose their starting terrain once every faction has been chosen.",
             Refusal(s, new ChooseStartingTerrain(DL, Terrain.Lake)));
         Assert.Equal("The Dragonlords are already in the game: only one volcano faction can play.", Refusal(s, new AddPlayer(Ac)));
 
-        s = PlayFrom(s, new ConfirmFactions());
-        Assert.Equal(Phase.ChoosingVolcanoTerrain, s.Phase);
+        s = PlayFrom(s, new AddPlayer(G), new ConfirmFactions());
+        Assert.Equal(Phase.ChoosingSpecialTerrain, s.Phase);
+        Assert.Equal(DL, Rules.LateTerrainChooser(s));
+        Assert.Equal(0, s[W].Coins); // starting resources once every terrain is chosen
         Assert.Equal("Forest is the home terrain of the Witches: choose another.", Refusal(s, new ChooseStartingTerrain(DL, Terrain.Forest)));
 
         s = PlayFrom(s, new ChooseStartingTerrain(DL, Terrain.Lake));
-        Assert.Equal(Phase.ChoosingTurnOrder, s.Phase);
+        Assert.Equal(Phase.SettingStartingVictoryPoints, s.Phase);
+        Assert.Equal(Config.StartingCoins, s[W].Coins);
         Assert.Equal(PlayerColour.Orange, s[DL].Colour);
+    }
+
+    [Fact]
+    public void A_volcano_faction_in_a_game_set_up_in_progress_chooses_no_terrain()
+    {
+        var setup = GameOptions.All with { SetUpInProgress = true };
+        var s = PlayFrom(Choosing(setup, 2), new AddPlayer(DL), new AddPlayer(W), new ConfirmFactions());
+        Assert.Equal(Phase.SettingUp, s.Phase); // straight on: the map is set directly
+        Assert.Null(s[DL].StartingTerrain);
     }
 
     [Fact]
     public void Starting_dwellings_go_on_the_starting_terrain_and_turn_into_Ice_or_Volcano()
     {
-        var placing = Play(Concat(Chosen(new[] { IM, G }, Terrain.Swamp), SetUpAndStart(IM, G)));
+        var placing = Play(Concat(Chosen(new[] { IM, G }, Terrain.Swamp), Begin(IM, G)));
         Assert.Equal("The Ice Maidens' starting dwellings must be placed on Swamp.", Refusal(placing, StartAt(IM, 0, 6)));
 
         var ice = Play(IceStart(IM));
@@ -301,14 +318,14 @@ public class FireAndIceTests
     [Fact]
     public void The_Riverwalkers_start_with_one_priest_the_rest_locking_terrains_and_build_by_rivers()
     {
-        var chosen = Play(ChooseTM, new AddPlayer(RW), new ChooseStartingTerrain(RW, Terrain.Plains));
+        var chosen = PlayFrom(Choosing(2), new AddPlayer(RW), new ChooseStartingTerrain(RW, Terrain.Plains));
         Assert.Single(chosen[RW].PriestSupply);
         Assert.Equal(6, chosen[RW].WheelPriests.Count);
         Assert.DoesNotContain(chosen[RW].WheelPriests, locked => locked.Terrain == Terrain.Plains);
         Assert.Equal(PlayerColour.Brown, chosen[RW].Colour);
         Assert.Equal("The Riverwalkers are already in the game: only one variable faction can play.", Refusal(chosen, new AddPlayer(SS)));
 
-        var placing = Play(Concat(Chosen(new[] { RW, G }, Terrain.Plains), SetUpAndStart(RW, G)));
+        var placing = Play(Concat(Chosen(new[] { RW, G }, Terrain.Plains), Begin(RW, G)));
         Assert.Equal("The Riverwalkers build only next to a river.", Refusal(placing, StartAt(RW, 0, 0))); // Plains, no river beside it
 
         var s = Play(RiverwalkersStart);

@@ -142,7 +142,7 @@ public class TownTests
     [Fact]
     public void A_town_round_tile_scores_five_more()
     {
-        var setup = Concat(Confirmed(G), SetUpAndStart(new[] { G }, new[] { 5, 0, 1, 2, 3, 4 }),
+        var setup = Concat(PlacingWith(new[] { G }, new[] { 5, 0, 1, 2, 3, 4 }),
             new[] { StartAt(G, 0, GiantsStartA), StartAt(G, 1, GiantsStartB) }, new Move[] { new PickPassTile(G, 9) });
         var s = With(Play(setup), (5, PieceKind.TradingPost), (4, PieceKind.TradingPost), (6, PieceKind.Dwelling), (17, PieceKind.TradingPost));
 
