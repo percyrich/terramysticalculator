@@ -1,8 +1,12 @@
 [gd_scene format=3 uid="uid://dckc4x8yerdlm"]
 
+[ext_resource type="Script" path="res://scripts/Parts/PortraitSprite.cs" id="1_portrait"]
+
 [node name="FactionChoice" type="Node2D" unique_id=775693425]
 
 [node name="Portrait" type="Sprite2D" parent="." unique_id=2093544068]
+script = ExtResource("1_portrait")
+Faction = 2
 
 [node name="OrderLabel" type="Label" parent="." unique_id=835937354]
 offset_left = -20.0

@@ -12,8 +12,8 @@ All files are in the namespace `TMCalc`. Folders only organise them.
 | `PlayerPanel/` | One player's panel: building board, power bowls, the player button, the score badge |
 | `Tiles/` | Favour, key, pass and round tiles, power actions, and the action token on them |
 | `TopPanel/` | The bar across the top: message line, log, keys, the rules slider, the bookmark map, the notes window, end-of-game scores |
-| `Parts/` | Building blocks used everywhere: icon-and-number bundles, highlights, the gathering light, layout helpers |
-| `Art/` | Pictures drawn in code: icons, pieces, hexes, faction boards, special landscapes |
+| `Parts/` | Building blocks used everywhere: icon-and-number bundles, highlights, the gathering light, layout helpers, and sprites that show drawn pictures in the editor (`IconSprite`, `PortraitSprite`) |
+| `Art/` | Pictures drawn in code: icons, pieces, hexes, faction boards, special landscapes, and the faction portraits (`PortraitArt`: SVG drawings kept as text in `PortraitArt.Pictures.cs`) |
 
 ## Main/
 

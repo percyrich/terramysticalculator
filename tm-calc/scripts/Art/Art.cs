@@ -5,12 +5,10 @@ namespace TMCalc;
 
 // Textures chosen by code at runtime. Most are drawn in code: pieces (buildings and priests), bridges and the
 // map's hexes (PieceArt, HexArt), pieces and bridges in the player's colour on the board and panels and in white
-// where they appear as icons; icons and blank tiles (IconArt). The only image files are the faction portraits,
-// res://sprites/prototype/portrait_<faction>.png. Pictures placed in the editor use IconSprite and BlankTileSprite.
+// where they appear as icons; icons and blank tiles (IconArt); the faction portraits (PortraitArt, from SVG).
+// Pictures placed in the editor use IconSprite and BlankTileSprite.
 public static class Art
 {
-    private const string Folder = "res://sprites/prototype/";
-
     public static Texture2D PieceTexture(PieceKind kind, PlayerColour colour) =>
         PieceArt.TextureFor(kind, PieceColour(colour), OutlineFor(colour));
 
@@ -37,9 +35,9 @@ public static class Art
     // A building or priest as an icon: a white piece.
     private static Texture2D BuildingIcon(PieceKind kind) => PieceArt.TextureFor(kind, IconWhite, PieceOutline);
 
-    // Trackers are drawn (CultArt). Still image files: the portraits.
+    // Trackers are drawn (CultArt); portraits are SVG drawings (PortraitArt).
     public static Texture2D TrackerTexture(PlayerColour colour) => CultArt.Tracker(PieceColour(colour));
-    public static Texture2D PortraitTexture(Faction faction) => Load($"portrait_{faction}");
+    public static Texture2D PortraitTexture(Faction faction) => PortraitArt.Texture(faction);
 
     // Drawn in code (IconArt), at the sizes the old pictures had, so layouts made for them still fit.
     public static Texture2D WorkerTexture() => IconArt.Texture(Icon.Worker, 64);
@@ -195,10 +193,6 @@ public static class Art
     public static Amounts SafeContents(PlayerState player) =>
         Amounts.Of((ResourceKind.Priest, player.SafePriestList.Count), (ResourceKind.Worker, player.SafeWorkers),
             (ResourceKind.Coin, player.SafeCoins));
-
-    // GD.Load caches: loading the same file twice returns the same texture, so calling these often is cheap.
-    private static Texture2D Load(string name) =>
-        GD.Load<Texture2D>($"{Folder}{name.ToLowerInvariant()}.png");
 }
 
 // A faction's book as a player panel shows it (Art.Book): Backing, the book (Icon.BookAction), Chash Dallah's wide book

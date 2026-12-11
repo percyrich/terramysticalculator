@@ -552,8 +552,14 @@ Queries work the same way: "where can this piece go?" is answered by trying each
 
 ### Art
 
-The board is drawn entirely in code: hexes, buildings, cult tracks, faction boards, tiles, icons and the special
-landscapes. Only the faction portraits are image files, taken from BGA, presumably scanned from the physical game.
+The board elements, pieces and all icons are drawn entirely in code. There are no image files.
+
+The faction portraits are SVG drawings kept in code as text (`tm-calc/scripts/Art/PortraitArt.Pictures.cs`) and turned
+into textures when first needed (`PortraitArt.cs`).
+
+In the Godot editor, a `PortraitSprite` node (in `scripts/Parts/`) previews a faction's portrait, chosen in the
+Inspector. The portrait nodes in `player_panel.tscn` and `faction_choice.tscn` are PortraitSprites; the game sets
+their pictures at run time.
 
 ---
 
@@ -578,8 +584,7 @@ landscapes. Only the faction portraits are image files, taken from BGA, presumab
 │   │   ├── Tiles/            Favour, key, pass and round tiles, power actions
 │   │   ├── TopPanel/         The top bar, log, bookmark map, message boxes, end-game scores
 │   │   ├── Parts/            Shared building blocks: icon-and-number bundles, highlights, the light animation
-│   │   └── Art/              Everything drawn in code
-│   └── sprites/              The faction portraits
+│   │   └── Art/              Everything drawn in code, the faction portraits included
 ├── BgaConvert/               The BGA converter library, and 253 sample games in samples/
 ├── BgaImport/                The command-line converter and the bookmarklet (see BgaImport/README.md)
 ├── run-tests.bat             Runs the tests and builds the app

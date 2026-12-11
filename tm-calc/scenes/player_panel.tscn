@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://dbiseeb2xv8nv" path="res://scripts/PlayerPanel/PlayerPanel.cs" id="1_kuknk"]
 [ext_resource type="Script" uid="uid://b0c8k625w1q1b" path="res://scripts/PlayerPanel/BackingSprite.cs" id="2_v2u8l"]
-[ext_resource type="Texture2D" uid="uid://c5cxc0wdjmopa" path="res://sprites/prototype/portrait_giants.png" id="3_ct12v"]
+[ext_resource type="Script" path="res://scripts/Parts/PortraitSprite.cs" id="3_ct12v"]
 [ext_resource type="Script" uid="uid://dw17e1lvacedg" path="res://scripts/PlayerPanel/CompactLayout.cs" id="3_gn5j6"]
 [ext_resource type="Script" uid="uid://c4v3gwjkykyi1" path="res://scripts/PlayerPanel/PowerBowlsView.cs" id="9_v2u8l"]
 [ext_resource type="Script" uid="uid://cox6dvgaf83k8" path="res://scripts/Parts/ResourceBundle.cs" id="10_64bmn"]
@@ -49,7 +49,7 @@ Compact = true
 PreviewTerrain = 7
 
 [node name="Portrait" type="Marker2D" parent="CompactLayout" unique_id=1138415407]
-position = Vector2(132, 90)
+position = Vector2(160, 94)
 
 [node name="Resources" type="Marker2D" parent="CompactLayout" unique_id=1749268040]
 position = Vector2(460, 90)
@@ -109,8 +109,9 @@ position = Vector2(510, 221)
 position = Vector2(127, 156)
 
 [node name="Portrait" type="Sprite2D" parent="." unique_id=212676]
-position = Vector2(132, 90)
-texture = ExtResource("3_ct12v")
+position = Vector2(160, 94)
+script = ExtResource("3_ct12v")
+Faction = 2
 
 [node name="HaveKeys" type="Node2D" parent="." unique_id=1916097332]
 position = Vector2(141, 492)
