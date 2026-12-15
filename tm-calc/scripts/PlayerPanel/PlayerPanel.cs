@@ -89,8 +89,13 @@ public partial class PlayerPanel : Node2D
     // book (BookBelowOffset below its centre, as the upgrade costs under shipping and spades).
     [ExportGroup("Book")]
     [Export] public int SafeIconSize { get; set; } = 72;
-    // Room each side of the book (or Safe), so the octagons after it don't overlap it.
+    // Room each side of the book, so the octagons after it don't overlap it.
     [Export] public float BookPadding { get; set; } = 14f;
+    // The Safe instead: how far its centre is from the row's start, and how much further along the octagons after it are
+    // than after a book without padding. Set so the gaps between power bowl III, the Safe, the first octagon, and (after
+    // the second) the compact board's favour section are all about 8 pixels.
+    [Export] public float SafeShift { get; set; } = 16f;
+    [Export] public float SafeOctagonShift { get; set; } = 38.5f;
     // In the Safe; on Chash Dallah's wide book (their income); a count on the book (the Djinni's lamps, the Goblins'
     // treasures: as big as the book's octagon panel).
     [Export] public int BookContentIconSize { get; set; } = 30;
@@ -107,8 +112,8 @@ public partial class PlayerPanel : Node2D
 
     // left: what was received and isn't going in (null: nothing offered), hovering SafeOfferOffset above the Safe; the
     // All button (SafeAllOffset from the Safe's centre: below it) puts it all in. Main adds what is going in to the
-    // Safe's contents (ShowBonusActions' book). Setup: the Safe's editor (ShowSafeEditor), a priest, a worker and a
-    // coin in a row hanging SafeEditorGap below the Safe, drawn as the power conversions' menu.
+    // Safe's contents (ShowBonusActions' book). Setup: the Safe's editor (ShowSafeEditor), a coin, a worker and a
+    // priest in a row hanging SafeEditorGap below the Safe, drawn as the power conversions' menu.
     [ExportGroup("Safe offer")]
     [Export] public Vector2 SafeOfferOffset { get; set; } = new(0, -56);
     [Export] public int SafeOfferIconSize { get; set; } = 44;
@@ -550,7 +555,7 @@ public partial class PlayerPanel : Node2D
         if (_scoreBadge is not null && IsInstanceValid(_scoreBadge))
             _scoreBadge.ZIndex = compact ? ScoreBadgeCompactZIndex : ScoreBadgeZIndex;
         ShowUpgradeCosts(); // hidden in the compact layout
-        PlaceBonusActions(); // the book action only in the full layout
+        PlaceBonusActions(); // most book actions only in the full layout (BookView.InCompact)
         FadeSpadesOwed(compact, seconds); // the full layout only (PlayerPanelSpadesOwed.cs)
     }
 

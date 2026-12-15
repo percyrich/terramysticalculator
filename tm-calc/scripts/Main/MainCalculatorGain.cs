@@ -14,11 +14,11 @@ public partial class Main
 {
     private CalculatorGainBar _gainBar;
 
-    // Calculator, from the first board on: the faction whose board makes room for the bar (the active one, else the
+    // Calculator, from the first board on: the faction whose board makes room for the bar (the open one, else the
     // first). The bar itself only once play has begun (CalculatorGainFaction).
     private Faction? CalculatorBoardFaction(GameState state) =>
         state.Options.Calculator && state.Phase >= Phase.PlacingDwellings && state.Phase != Phase.Finished
-            ? state.ActivePlayer ?? (state.TurnOrder.Count > 0 ? (Faction?)state.TurnOrder[0] : null)
+            ? OpenFaction(state) ?? (state.TurnOrder.Count > 0 ? (Faction?)state.TurnOrder[0] : null)
             : null;
 
     private Faction? CalculatorGainFaction(GameState state) =>

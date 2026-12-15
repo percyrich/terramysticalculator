@@ -106,12 +106,13 @@ public static class Art
     public static BookView Book(PlayerState player) => player.Faction switch
     {
         Faction.Djinni => new BookView(Icon.BookAction, Content: Amounts.Of(ResourceKind.Lamp, player.Lamps), ContentKinds: "lamps"),
-        Faction.Goblins => new BookView(Icon.BookAction, Content: Amounts.Of(ResourceKind.Treasure, player.Treasures), ContentKinds: "treasures"),
+        Faction.Goblins => new BookView(Icon.BookAction, Content: Amounts.Of(ResourceKind.Treasure, player.Treasures), ContentKinds: "treasures",
+            InCompact: true),
         Faction.ChashDallah => new BookView(Icon.WideBook,
             Content: Amounts.From(Factions.IncomeTrackIncome(player.IncomeTrack)), ContentKinds: "workers, coins", Income: true,
             Below: player.IncomeTrack >= Config.ChashDallahIncomeTrackTop ? null : Amounts.From(Config.ChashDallahIncomeStepCost)),
         Faction.Treasurers => new BookView(Icon.Safe,
-            Content: SafeContents(player)),
+            Content: SafeContents(player), InCompact: true),
         _ => BookActionIcon(player.Faction) is Texture2D icon ? new BookView(Icon.BookAction, icon) : null,
     };
     // Blank tiles; their text (or icons) are put on in code. Scaled to the old pictures' widths.
@@ -198,5 +199,6 @@ public static class Art
 // A faction's book as a player panel shows it (Art.Book): Backing, the book (Icon.BookAction), Chash Dallah's wide book
 // (Icon.WideBook) or the Treasurers' Safe (Icon.Safe); on it a picture (the bridge) or amounts (Content: a count, an
 // income on one hand; ContentKinds: the kinds always written, so a 0 shows); Below: amounts under it (a cost).
+// InCompact: shown on the collapsed board too, in the same place (the Safe, the Goblins' treasures).
 public sealed record BookView(Icon Backing, Texture2D Picture = null, Amounts Content = null, string ContentKinds = null,
-    bool Income = false, Amounts Below = null);
+    bool Income = false, Amounts Below = null, bool InCompact = false);

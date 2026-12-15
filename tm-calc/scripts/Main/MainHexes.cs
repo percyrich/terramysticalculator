@@ -46,22 +46,17 @@ public partial class Main
             return;
         }
 
-        // In a round: a hex the player builds on (home terrain; Ice, Volcano; the Riverwalkers' unlocked terrains) is
-        // built on at once; other hexes offer every terrain they can be transformed into (choosing home terrain then
-        // offers a dwelling there: RenderBuildOffer).
+        // In a round: a hex offers every terrain it can be transformed into (choosing home terrain then offers a dwelling
+        // there: RenderBuildOffer). One the player builds on as it is offers the same, as they may dig it away; its own
+        // terrain on the wheel builds there (OnWheelTerrainChosen). With nothing to transform it into it is built on at
+        // once: Ice, Volcano, factions that can't dig (Riverwalkers, Geologists), or no way to pay for a spade now.
         PlayerState player = state[active];
-        if (player.CanBuildOn(state.HexTerrain[hex]))
+        ValueList<TransformChoice> choices = Rules.TransformChoices(state, active, hex);
+        if (choices.Count == 0 && player.CanBuildOn(state.HexTerrain[hex]))
         {
-            if (dwelling is not Piece next)
-            {
-                ShowNote($"The {NameOf(active)} have no dwellings left to build.");
-                return;
-            }
-            Submit(new BuildDwelling(next, hex)); // refused with a reason (out of range, ...)
+            BuildAsItIs(state, active, hex);
             return;
         }
-
-        ValueList<TransformChoice> choices = Rules.TransformChoices(state, active, hex);
         if (choices.Count == 0)
         {
             // e.g. "That hex is out of range of the Giants' buildings." (The Riverwalkers never transform: why they
@@ -74,6 +69,32 @@ public partial class Main
             return;
         }
         OpenColourWheel(state, active, hex, choices);
+    }
+
+    // The next dwelling on a hex that already is terrain its faction builds on; or why not (none left, out of range,
+    // free spades still to spend, ...), leaving the colour wheel as it is.
+    private void BuildAsItIs(GameState state, Faction faction, int hex)
+    {
+        if (NextDwelling(state, faction) is not Piece dwelling)
+        {
+            ShowNote($"The {NameOf(faction)} have no dwellings left to build.");
+            return;
+        }
+        var build = new BuildDwelling(dwelling, hex);
+        MoveResult trial = Rules.Apply(state, build);
+        if (!trial.Accepted)
+        {
+            ShowIssues(trial.Issues);
+            return;
+        }
+        // The Changelings' dwellings each go on their own one of their three terrains: not this hex turned into another.
+        if (faction == Faction.Changelings && Rules.DwellingTerrain(state, dwelling) is Terrain own && own != state.HexTerrain[hex])
+        {
+            ShowNote($"The {NameOf(faction)}' next dwelling goes on {own}: click that terrain to make the hex ready for it.");
+            return;
+        }
+        CloseWheel();
+        Submit(build);
     }
 
     // While free spades are being spent: a hex just made home terrain can be built on (main phase);
@@ -165,14 +186,19 @@ public partial class Main
         _pendingHex = null;
     }
 
-    // A terrain clicked on the wheel: the hex's own terrain does nothing; one it can't become says why.
+    // A terrain clicked on the wheel: the hex's own terrain builds a dwelling there if the player builds on it (else does
+    // nothing); one it can't become says why.
     private void OnWheelTerrainChosen(Terrain to)
     {
         if (!_wheel.Visible || _pendingHex is not int hex)
             return;
         GameState state = _history.Current;
         if (state.HexTerrain[hex] == to)
+        {
+            if (state.Phase is Phase.Playing or Phase.RoundEndSpades && state[_wheelPlayer].CanBuildOn(to)) // (not Setup's wheel)
+                BuildAsItIs(state, _wheelPlayer, hex);
             return;
+        }
         if (_wheelChoices.FirstOrDefault(choice => choice.To == to) is not TransformChoice chosen)
         {
             Move move = state.SpadesPending ? new SpendSpades(_wheelPlayer, hex, to) : new TransformTerrain(_wheelPlayer, hex, to);

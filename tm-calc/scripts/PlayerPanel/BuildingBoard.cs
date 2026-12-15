@@ -214,9 +214,10 @@ public partial class BuildingBoard : Node2D
             : 0f;
 
     // ---------- Rows as choices (the Goblins' treasure) ----------
-    // The rows lit (yellow, a glint each): the stronghold's and the sanctuary's as one choice (Stronghold), a box round
-    // both. RowAt: the row (Stronghold for either big building) under a point.
-    private static readonly PieceKind[] ChoiceRows = { PieceKind.Stronghold, PieceKind.TradingPost, PieceKind.Temple, PieceKind.Dwelling };
+    // The rows lit (white, no glints): the stronghold's and the sanctuary's as one choice (Stronghold), a box across the
+    // whole top row; the trading posts and the temples, sharing the middle row, each their own; the dwellings.
+    // RowAt: the row (Stronghold for either big building) under a point.
+    public static readonly PieceKind[] ChoiceRows = { PieceKind.Stronghold, PieceKind.TradingPost, PieceKind.Temple, PieceKind.Dwelling };
 
     public void HighlightRows(IReadOnlyCollection<PieceKind> kinds)
     {
@@ -232,7 +233,7 @@ public partial class BuildingBoard : Node2D
                 AddChild(holder, false, InternalMode.Back);
             }
             if (ChoiceRect(kind) is Rect2 rect)
-                EdgeHighlight.SetOnArea(holder, on, rect, 8f, 1, HighlightArt.Colour.Yellow);
+                EdgeHighlight.SetOnArea(holder, on, rect, 8f, 0, HighlightArt.Colour.White);
         }
     }
 

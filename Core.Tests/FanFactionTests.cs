@@ -175,6 +175,24 @@ public class FanFactionTests
         Assert.Equal("The Goblins have no temple on the map.", Refusal(s, new SpendTreasure(Gb, PieceKind.Temple)));
     }
 
+    [Theory]
+    [InlineData(PieceKind.Dwelling, PieceKind.Dwelling, "dwellings (2pw)")]
+    [InlineData(PieceKind.TradingPost, PieceKind.TradingPost, "trading posts (4c)")]
+    [InlineData(PieceKind.Temple, PieceKind.Temple, "temples (2w)")]
+    [InlineData(PieceKind.Stronghold, PieceKind.Stronghold, "stronghold/sanctuary (2 cult steps)")]
+    [InlineData(PieceKind.Stronghold, PieceKind.Sanctuary, "stronghold/sanctuary (4 cult steps)")]
+    public void The_log_says_what_the_Goblins_treasure_brought(PieceKind row, PieceKind built, string said)
+    {
+        var s = Put(Play(FanSolo(Gb, 17, 101)), Gb, (17, built), (101, built));
+        s = s.WithPlayer(s[Gb] with { Power = new Power(5, 7, 0) });
+        var move = new SpendTreasure(Gb, row);
+        var result = Rules.Apply(s, move);
+        Assert.True(result.Accepted);
+        Assert.Equal($"Goblins spend a treasure on their {said}",
+            GameLog.Describe(s, move, result.Events, result.State).Split(GameLog.Separator)[0]);
+        Assert.DoesNotContain("may take a cult step", GameLog.Describe(s, move, result.Events, result.State));
+    }
+
     [Fact]
     public void Goblins_find_a_treasure_with_every_temple()
     {

@@ -20,7 +20,7 @@ public partial class PlayerPanel
         BookView book = null)
     {
         ShowBookAction(book);
-        bool shownBook = _bookAction is not null && !IsCompact;
+        bool shownBook = BookShown;
         if (_bonusFaction != ShownFaction)
         {
             foreach (ActionToken old in _octagons.Values)
@@ -48,11 +48,14 @@ public partial class PlayerPanel
         PlaceBonusActions();
     }
 
-    // The book action (taken any number of times: the Engineers' bridge) only in the full layout; the octagons after it
-    // in order, sliding along when one comes or goes.
+    // The book action (taken any number of times: the Engineers' bridge) only in the full layout, except those shown in
+    // both (BookView.InCompact: the Safe, the Goblins' treasures).
+    private bool BookShown => _bookAction is not null && (!IsCompact || _book?.InCompact == true);
+
+    // The book (if shown) and the octagons after it in order, sliding along when one comes or goes.
     private void PlaceBonusActions()
     {
-        bool book = _bookAction is not null && !IsCompact;
+        bool book = BookShown;
         if (_bookAction is not null)
             _bookAction.Visible = book;
         for (var place = 0; place < _bonusOrder.Count; place++)
@@ -91,19 +94,19 @@ public partial class PlayerPanel
     }
 
     // The book action: a book behind the octagon's place (Art.BookActionBacking), with its icon on the panel; or
-    // Chash Dallah's wide book, or the Treasurers' Safe (BookView). Those are wider than a book: the octagons after it
-    // in its row move along by the difference, and it moves half of it.
+    // Chash Dallah's wide book, or the Treasurers' Safe (BookView). A wide book's octagons move along by the difference,
+    // and it moves half of it; the Safe has places of its own (SafeShift, SafeOctagonShift).
 
     private ActionToken _bookAction;
     private BookView _book;
-    private float _bookExtra; // how much wider than a book
+    private float _bookRoom; // how much further along the octagons after it are
     private ResourceBundle _bookContent, _bookBelow;
 
     private Vector2 BonusPlace(int place, bool book)
     {
         int n = (book ? 1 : 0) + place;
         bool firstRow = BonusActionsPerRow <= 0 || n < BonusActionsPerRow;
-        return BonusActionOffset(n) + (book && firstRow ? new Vector2(_bookExtra + 2 * BookPadding, 0) : Vector2.Zero);
+        return BonusActionOffset(n) + (book && firstRow ? new Vector2(_bookRoom, 0) : Vector2.Zero);
     }
 
     private void ShowBookAction(BookView book)
@@ -121,15 +124,17 @@ public partial class PlayerPanel
         _bookAction = null;
         _bookContent = _bookBelow = null;
         _book = book;
-        _bookExtra = 0;
+        _bookRoom = 0;
         if (book is null)
             return;
         _bookAction = ActionToken.Create();
         _bookAction.Name = "BookAction";
         _bonusActionRow.AddChild(_bookAction);
-        int size = book.Backing == Icon.Safe ? SafeIconSize : Art.BookSize;
-        _bookExtra = Mathf.Max(0, IconArt.Texture(book.Backing, size).GetWidth() - Art.BookActionBacking().GetWidth());
-        _bookAction.Position = BonusActionOffset(0) + new Vector2(_bookExtra / 2 + BookPadding, 0);
+        bool safe = book.Backing == Icon.Safe;
+        int size = safe ? SafeIconSize : Art.BookSize;
+        float extra = Mathf.Max(0, IconArt.Texture(book.Backing, size).GetWidth() - Art.BookActionBacking().GetWidth()); // wider than a book
+        _bookRoom = safe ? SafeOctagonShift : extra + 2 * BookPadding;
+        _bookAction.Position = BonusActionOffset(0) + new Vector2(safe ? SafeShift : extra / 2 + BookPadding, 0);
         if (_bookAction.Octagon is IconSprite drawn)
         {
             drawn.Icon = book.Backing;
@@ -155,6 +160,8 @@ public partial class PlayerPanel
                 count ? BookCountIconSize : book.Income ? BookIncomeIconSize : BookContentIconSize,
                 count ? BookCountFontSize : BookContentFontSize,
                 book.Income ? BookContentSpacing * BookIncomeIconSize / BookContentIconSize : BookContentSpacing, BookContentOffset);
+            if (book.Backing == Icon.Safe && _bookContent.Order != SafeOrder)
+                _bookContent.Order = SafeOrder;
             _bookContent.IncomeIcons = book.Income;
             _bookContent.OneHand = book.Income;
             if (_bookContent.Kinds != (book.ContentKinds ?? ""))
@@ -195,6 +202,7 @@ public partial class PlayerPanel
             : null;
 
     // ---------- Treasurers: what may go into the Safe ----------
+    private const string SafeOrder = "coins, workers, priests"; // in the Safe and above it: as the board's resources and income
     private ResourceBundle _safeOffer;
     private Button _safeAll;
 
@@ -206,7 +214,7 @@ public partial class PlayerPanel
             _safeOffer = new ResourceBundle
             {
                 Name = "SafeOffer", Centred = true, ShowOnes = true, IconSize = SafeOfferIconSize, ZIndex = 5,
-                Spacing = SafeOfferIconSize * 1.15f, Position = SafeOfferOffset, FontSize = BookContentFontSize,
+                Spacing = SafeOfferIconSize * 1.15f, Position = SafeOfferOffset, FontSize = BookContentFontSize, Order = SafeOrder,
             };
             _bookAction.AddChild(_safeOffer);
             _safeAll = new Button
@@ -232,14 +240,14 @@ public partial class PlayerPanel
         && _safeAll.GetGlobalRect().HasPoint(globalPoint);
 
     // ---------- Treasurers: the Safe's editor (Setup) ----------
-    public static readonly ResourceKind[] SafeKinds = { ResourceKind.Priest, ResourceKind.Worker, ResourceKind.Coin };
+    public static readonly ResourceKind[] SafeKinds = { ResourceKind.Coin, ResourceKind.Worker, ResourceKind.Priest };
     private Node2D _safeEditor;
     private readonly Sprite2D[] _safeEditorIcons = new Sprite2D[3];
 
     public bool SafeEditorShown => _safeEditor is not null && IsInstanceValid(_safeEditor) && _safeEditor.IsVisibleInTree();
 
-    // Over the Safe itself (the Treasurers' book).
-    public bool IsOverSafe(Vector2 globalPoint) => _book?.Backing == Icon.Safe && IsOverBookAction(globalPoint);
+    // Over the Safe itself (the Treasurers' book), on an open board.
+    public bool IsOverSafe(Vector2 globalPoint) => !IsCompact && _book?.Backing == Icon.Safe && IsOverBookAction(globalPoint);
 
     // The editor under the Safe (made the first time, again if the Safe was rebuilt); false hides it.
     public void ShowSafeEditor(bool on)

@@ -62,7 +62,8 @@ public partial class Main
     // Favour tiles: stacked in the bank (one stack per favour, top copy drawn on top), or in a row
     // on their owner's panel (while the factions are chosen, before the boards appear: beside the owner's portrait, the
     // Ice Maidens'). While a player owes a favour (the active player; during faction choice, the Ice Maidens), the top
-    // tile of every stack they could take from (not one they already have) has a yellow edge highlight with a glint.
+    // tile of every stack they could take from (not one they already have) has a yellow edge highlight with a glint, once
+    // any power offers are answered.
     private void RenderFavours(GameState state, bool animate)
     {
         var placements = new Dictionary<FavourTile, Placement>();
@@ -71,7 +72,8 @@ public partial class Main
         PlayerState owing = state.Phase == Phase.ChoosingFactions ? state.Players.FirstOrDefault(p => p.FavoursOwed > 0)
             : state.Phase is Phase.Playing or Phase.SettingUp // Setup: favours owed by the selected faction too
                 && state.ActivePlayer is Faction active && state[active].FavoursOwed > 0 ? state[active] : null;
-        bool owed = owing is not null;
+        // Not while power offers from the action wait: they are answered first (Rules.CheckOffersAnswered).
+        bool owed = owing is not null && (state.Phase != Phase.Playing || state.PowerOffers.Count == 0);
         // The favours the player owing one already has: those can't be taken again, so aren't lit.
         var held = new HashSet<int>(owing?.FavourTiles.Select(owned => owned.Id) ?? Enumerable.Empty<int>());
 
@@ -295,11 +297,23 @@ public partial class Main
     private static bool IncomeDrawn(GameState state, Faction faction) =>
         state.Phase == Phase.Playing && state.IsInGame(faction) && !state.HasPassed(faction);
 
+    // The octagons on a player's board. A pass tile's only while it can be used: not on a tile picked before round 1, nor
+    // once its holder has passed (the tile they take is for the next round), until the next round begins.
+    private static ValueList<BonusActionId> ShownBonusActions(GameState state, PlayerState player)
+    {
+        bool nextRound = state.Phase is Phase.PickingPassTiles or Phase.RoundEndSpades
+            || (state.Phase is Phase.Playing or Phase.OrderingTurns && (state.HasPassed(player.Faction) || state.SafeOpeningHeld));
+        return nextRound
+            ? new ValueList<BonusActionId>(player.BonusActions.Where(bonus => bonus.Source != BonusSource.PassTile))
+            : player.BonusActions;
+    }
+
     // What the panel's income shows: next round's, so not a held tile whose income has already been drawn.
     // Plus this round's cult reward as the tracks stand (coins, workers, priests, power: Rules.RoundEndIncome).
+    // The Treasurers' Safe is not income: it shows on their board (PlayerPanel's book).
     private static Income PredictedIncome(GameState state, PlayerState player)
     {
-        Income income = player.Income + Rules.RoundEndIncome(state, player.Faction) + SafeIncome(state, player);
+        Income income = player.Income + Rules.RoundEndIncome(state, player.Faction);
         if (!IncomeDrawn(state, player.Faction))
             return income;
         foreach (int tile in new[] { player.PassTile, player.ExtraPassTile }.OfType<int>())
@@ -309,18 +323,6 @@ public partial class Main
                 income.Power - paid.Power, income.VictoryPoints - paid.VictoryPoints);
         }
         return income;
-    }
-
-    // The Treasurers: their Safe (and what is being chosen for it) comes back doubled as the next round begins, priests
-    // as far as the supply goes (Rules.OpenSafe).
-    private static Income SafeIncome(GameState state, PlayerState player)
-    {
-        if (player.Faction != Faction.Treasurers)
-            return default;
-        Income chosen = SafeChosen(state);
-        int priests = player.SafePriestList.Count + chosen.Priests;
-        return new Income(2 * (player.SafeCoins + chosen.Coins), 2 * (player.SafeWorkers + chosen.Workers),
-            priests + Math.Min(priests, player.PriestSupply.Count), 0);
     }
 
     // A half of a round tile lit (RoundTileView.HalfRect), on a holder node of its own (one EdgeHighlight per node).

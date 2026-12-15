@@ -14,7 +14,7 @@ namespace TMCalc;
 //     Safe takes it out again (only what is going in now), All puts everything in (each a ChooseForSafe move: logged
 //     and undone like any other, merged with the tick's StoreInTreasury into one record); their tick settles it. With their
 //     stronghold, conversions may come first: what they give joins what hovers (Core: TreasurersConverting). Their panel
-//     opens while they choose; everything else waits (Core).
+//     alone is open while they choose (OpenFaction, MainPieces.cs); everything else waits (Core).
 //   The Djinni's starting steps: a click on a lit track.
 //   Stronghold octagons: Time Travellers (at once: as many tokens as bowl I has, up to 4), Prospectors and Enlightened
 //     (at once); Architects (a lit bridge of theirs clicked or dragged, then a lit spot: click-click slides it);
@@ -68,7 +68,8 @@ public partial class Main
             return true;
 
         // The Treasurers' Safe offer (their panel is open for it).
-        if (state.TreasuryOffer is Income offer && PanelFor(Faction.Treasurers) is PlayerPanel safe && safe.Visible)
+        if (state.TreasuryOffer is Income offer && PanelFor(Faction.Treasurers) is PlayerPanel { IsCompact: false } safe
+            && (_inspected is null || _inspected == safe || !_inspected.IsOver(mouse))) // (not through a board opened over it)
         {
             Income chosen = SafeChosen(state);
             Income left = Minus(offer, chosen);
@@ -146,19 +147,24 @@ public partial class Main
             }
         }
 
-        // The Goblins' treasure: a row of their building board.
+        // The Goblins' treasure: a row of their building board; a click anywhere else gives it up.
         if (_goblinsChoosing)
         {
             if (PanelFor(active)?.Board is BuildingBoard board && board.RowAt(mouse) is PieceKind row)
             {
-                _goblinsChoosing = false;
-                Submit(new SpendTreasure(active, row)); // refused with a reason (none of them on the map)
+                var spend = new SpendTreasure(active, row);
+                MoveResult trial = Rules.Apply(state, spend);
+                if (trial.Accepted)
+                    Submit(spend);
+                else
+                    ShowIssues(trial.Issues); // none of them on the map: still choosing
                 return Handled();
             }
             if (PanelFor(active)?.IsOverBookAction(mouse) != true)
             {
                 _goblinsChoosing = false;
-                Render(animate: true);
+                ShowPrompt("");
+                Render(animate: true); // and the click carries on
             }
         }
 
@@ -290,8 +296,7 @@ public partial class Main
     private static PlayerButton.Mode? FanPlayerButtonMode(GameState state, Faction faction)
     {
         if (state.TreasuryOffer is not null)
-            return faction == Faction.Treasurers ? PlayerButton.Mode.Confirm
-                : state.ActivePlayer == faction ? PlayerButton.Mode.Waiting : PlayerButton.Mode.Hidden;
+            return faction == Faction.Treasurers ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Hidden;
         if (state.Phase == Phase.Playing && state.ActivePlayer == faction
             && (state[faction].LakeDwellingOwed || state[faction].IceMassesOwed is { Count: > 0 }))
             return PlayerButton.Mode.Confirm;
@@ -519,11 +524,11 @@ public partial class Main
 
         RenderReturnChoice(state); // MainFanFactionsEmberGeologistsChangelings.cs
 
-        // The Goblins' rows.
+        // The Goblins' rows, all of them (one with none of its buildings on the map says so when clicked).
         foreach (PlayerPanel panel in _panels)
             if (panel.Board is BuildingBoard board)
                 board.HighlightRows(_goblinsChoosing && active is Faction goblins && panel.ShownFaction == goblins && IsInteractive(panel)
-                    ? TreasureRows(state, goblins) : new List<PieceKind>());
+                    ? BuildingBoard.ChoiceRows : System.Array.Empty<PieceKind>());
 
         // The Wisps' free dwelling: every Lake hex it could go on.
         var hexes = new HashSet<int>(FanHexesLit(state)); // the Wyrm's rivers, the Snow Shamans' masses

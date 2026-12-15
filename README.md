@@ -251,6 +251,7 @@ are bookmarked as they are reached.
 |---|---|
 | Build a dwelling | Drag the leftmost dwelling from the faction's board onto a hex. If the hex needs transforming first, the spades are paid as part of the build. |
 | Transform a hex | Click the hex: a colour wheel shows every terrain it can become and the cost. A hex turned to home terrain then offers a dwelling. |
+| Build by clicking | Click a hex that is already home terrain, then home terrain on the wheel. Any other terrain on the wheel digs the hex away instead. |
 | Upgrade a building | Click one of your buildings on the map. The buildings it can become appear over it; click one. |
 | Send a priest | Drag a priest from the faction's board onto a cult track's slot. |
 | Upgrade shipping or spades | Click the shipping or spade icon on the faction's board. |

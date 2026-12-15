@@ -10,7 +10,7 @@ namespace TMCalc;
 // priest debt. Core: Rules.Modes.cs, Rules.EditPosition.cs, Rules.PositionChecks.cs; see the Game modes doc.
 //   Layout: during Setup, the turn-order step and Free, the boards keep their places in turn order (no shuffling): the
 //     selected faction's board is open, the others compact, and the boards below the open one move up to fit
-//     (FixedSlot). Clicking another board selects that faction (SelectFaction).
+//     (StackSlot). Clicking another board selects that faction (SelectFaction).
 //   Setup clicks (the selected faction; Shift: ×10 for VP, coins, workers and keys):
 //     own board: VP, coins, workers: left +1, right −1 (keys only come from key tokens placed); a power bowl: click
 //       adds a token, a token dragged to another bowl moves there, dragged off the bowls leaves the game, right-click
@@ -55,16 +55,17 @@ public partial class Main
 
     // ---------- Layout and top line ----------
 
-    // Where a board sits in the fixed stack: under the boards before it in turn order, each open (the selected one) or
-    // compact, with the scene's gap between compact boards.
-    private Vector2 FixedSlot(GameState state, int place, PlayerPanel panel)
+    // Where a board sits in a stack whose open board may be anywhere in it (the fixed stack's selected one; the
+    // Treasurers' at their Safe): under the boards before it, each open or compact, with the scene's gap between compact
+    // boards. With the open board at the top these are the scene's own places (_panelSlots).
+    private Vector2 StackSlot(ValueList<Faction> stack, Faction? open, int place, PlayerPanel panel)
     {
         float full = FactionBoardArt.BackingLayout(false).Size.Y * panel.Scale.Y;
         float small = FactionBoardArt.BackingLayout(true).Size.Y * panel.Scale.Y;
         float gap = _panelSlots.Length > 2 ? _panelSlots[2].Y - _panelSlots[1].Y - small : 0f;
         float y = _panelSlots[0].Y;
-        for (var j = 0; j < place && j < state.TurnOrder.Count; j++)
-            y += (state.TurnOrder[j] == state.ActivePlayer ? full : small) + gap;
+        for (var j = 0; j < place && j < stack.Count; j++)
+            y += (stack[j] == open ? full : small) + gap;
         return new Vector2(_panelSlots[Mathf.Min(place, _panelSlots.Length - 1)].X, y);
     }
 

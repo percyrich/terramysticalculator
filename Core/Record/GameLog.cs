@@ -243,6 +243,16 @@ public static class GameLog
         return parts.Count == 0 ? "" : $" ({string.Join(" ", parts)})";
     }
 
+    // What a treasure of the Goblins' brought, e.g. "2c", "1w", "5pw" (the power that could move), "2 cult steps".
+    private static string TreasureGain(GameState before, SpendTreasure move, IReadOnlyList<GameEvent> events, GameState after) =>
+        move.Kind switch
+        {
+            PieceKind.Dwelling => $"{events.OfType<PowerGained>().Where(e => e.Faction == move.Player).Sum(e => e.Amount)}pw",
+            PieceKind.TradingPost => $"{after[move.Player].Coins - before[move.Player].Coins}c",
+            PieceKind.Temple => $"{after[move.Player].Workers - before[move.Player].Workers}w",
+            _ => Plural(events.OfType<CultStepOwed>().Count(e => e.Faction == move.Player), "cult step"),
+        };
+
     // A hex's name on the board (see above).
     public static string HexName(GameState state, int hex)
     {
@@ -308,7 +318,7 @@ public static class GameLog
             UpgradeSpades m => $"{Name(m.Player)} upgrade their spades{NoPriest(s, m.Player, LandscapeOffer.Spades)}",
             TakePowerAction m => $"{Name(m.Player)} take a power action ({PowerActions.Describe(m.Action)}){(m.PayWithCoins ? ", paying in coins" : "")}",
             SwapTracks m => $"{Name(m.Player)} swap their {m.A} and {m.B} steps (book action)",
-            SpendTreasure m => $"{Name(m.Player)} spend a treasure on their {Noun(m.Kind)}s (book action)",
+            SpendTreasure m => $"{Name(m.Player)} spend a treasure on their {(m.Kind is PieceKind.Stronghold or PieceKind.Sanctuary ? "stronghold/sanctuary" : Noun(m.Kind) + "s")} ({TreasureGain(s, m, events, after)})",
             AdvanceIncomeTrack m => $"{Name(m.Player)} advance their income track to {First<IncomeTrackAdvanced>()?.Step} (book action)",
             BonusMoveBridge m => $"{Name(m.Player)} move a bridge from {Hex(m.FromA)}–{Hex(m.FromB)} to {Hex(m.ToA)}–{Hex(m.ToB)} ({Source(m.Source)})",
             BonusTokensToBowlThree m => $"{Name(m.Player)} move {Plural(m.Count, "power token")} from bowl 1 to bowl 3 ({Source(m.Source)})",
@@ -485,6 +495,7 @@ public static class GameLog
                 KeySpent k => $"{Name(k.Faction)} use a key to reach the top of {k.Track}",
                 KeyReturned k => $"{Name(k.Faction)} get their key back from {k.Track}",
                 FavoursEarned f => $"{Name(f.Faction)} earn {(f.Count == 1 ? "a favour" : $"{f.Count} favours")}",
+                CultStepOwed when move is SpendTreasure => null, // the action counts them
                 CultStepOwed c => $"{Name(c.Faction)} may take a cult step",
                 PowerTokensAdded when move is AnswerTokenOffer => null,
                 PowerTokensAdded a => $"{Name(a.Faction)} add {Plural(a.Count, "power token")} to bowl {a.Bowl}",

@@ -96,6 +96,23 @@ public class TransformTests
         Assert.False(otherTerrain.SpadesPending); // not home terrain: nothing to build
     }
 
+    // Home terrain dug away (to score spades, or to get in someone's way): nothing can be built there after.
+    [Fact]
+    public void Home_terrain_can_be_transformed_into_another_and_offers_no_dwelling()
+    {
+        var start = Play(TwoPlayerStart);
+        start = start with { HexTerrain = start.HexTerrain.SetItem(10, Terrain.Forest) };
+        Assert.Contains(Rules.TransformChoices(start, W, 10), choice => choice.To == Terrain.Lake);
+        Assert.DoesNotContain(Rules.TransformChoices(start, W, 10), choice => choice.To == Terrain.Forest);
+
+        var dug = Rules.Apply(start, new TransformTerrain(W, 10, Terrain.Lake));
+        Assert.True(dug.Accepted);
+        Assert.Equal(Terrain.Lake, dug.State.HexTerrain[10]);
+        Assert.Equal(4, dug.State[W].Workers); // 7 - 1 spade
+        Assert.False(dug.State.SpadesPending);
+        Assert.False(Rules.Apply(dug.State, new BuildOnSpadedHex(new Piece(W, PieceKind.Dwelling, 2), 10)).Accepted);
+    }
+
     [Fact]
     public void A_hex_cannot_be_transformed_into_what_it_already_is()
     {

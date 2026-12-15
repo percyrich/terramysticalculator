@@ -22,6 +22,7 @@ public partial class Main
     // PanelShuffleSeconds, MoveSeconds), by rendering again: the old active player's panel collapses where it is (Collapse: every panel
     // compact, the stack as it was), then the panels move to their new places (Move: still all compact), then the new
     // active player's panel opens (None: as usual). Anything else rendered in between (a move, undo) cancels the rest.
+    // The same when the Treasurers are asked what goes into their Safe, and once they have settled it (OpenFaction).
     private enum PanelStep { None, Collapse, Move }
     private const float PanelShuffleSeconds = 2 * MoveSeconds; // the Move step: panels (and the pieces on them) sliding
     private float SlideSeconds => _panelStep == PanelStep.Move ? PanelShuffleSeconds : MoveSeconds;
@@ -32,7 +33,16 @@ public partial class Main
     private PanelStep _panelStep;
     private int _panelSteps;                      // counts sequences, so a cancelled one's later steps do nothing
     private ValueList<Faction> _shownStack = ValueList<Faction>.Empty;
-    private Faction? _shownActive;
+    private Faction? _shownOpen;                  // whose panel was open at the last render (OpenFaction)
+    private Faction? _slotsOpen;                  // the open panel the places now shown make room for (StackSlot)
+    private bool _shownOffer;                     // the Treasurers were choosing for their Safe at the last render
+
+    // Whose panel is open: the player whose turn it is; while the Treasurers choose what goes into their Safe (as a
+    // round begins, or its end gave them something), theirs alone, whoever's turn it is: everyone waits for them.
+    private static Faction? OpenFaction(GameState state) =>
+        state.TreasuryOffer is not null && state.Phase != Phase.SettingUp && state.IsInGame(Faction.Treasurers)
+            ? Faction.Treasurers
+            : state.ActivePlayer;
 
     private void StartPanelSteps()
     {
@@ -59,9 +69,7 @@ public partial class Main
 
     private void RenderPanels(GameState state, bool animate)
     {
-        if (animate && _panelStep == PanelStep.None && _shownActive is Faction was && state.ActivePlayer is Faction now
-            && now != was && state.Phase == Phase.Playing && !IsFixedStack(state))
-            StartPanelSteps();
+        Faction? open = OpenFaction(state);
         _panelTargets.Clear();
         if (_inspected is null && !ReferenceEquals(state, _raisedState))
             _raised = null;
@@ -74,11 +82,24 @@ public partial class Main
             ? new(state.TurnQueue.Concat(state.PassOrder.Where(f => !state.TurnQueue.Contains(f))))
             : new(Enumerable.Range(0, state.TurnOrder.Count)
                 .Select(i => state.TurnOrder[(state.TurnOrder.IndexOf(active) + i) % state.TurnOrder.Count]));
+        // Nobody's turn (the round's end waiting for the Treasurers' Safe): the next round's order.
+        if (stack.Count == 0 && state.TreasuryOffer is not null)
+            stack = state.TurnOrder;
+        // Another player's panel to open; or the Treasurers', open already (they passed last), but now for their Safe and
+        // in another place: then in steps too, so it doesn't slide open over the others.
+        if (animate && _panelStep == PanelStep.None && _shownOpen is Faction was && open is Faction now
+            && (now != was || (state.TreasuryOffer is not null && !_shownOffer && _shownStack != stack))
+            && (state.Phase == Phase.Playing || _shownOffer) && !IsFixedStack(state))
+            StartPanelSteps();
         if (_panelStep == PanelStep.Collapse && _shownStack.Count == stack.Count)
             stack = _shownStack; // collapsing where they are: they move in the next step
         else
+        {
             _shownStack = stack;
-        _shownActive = state.ActivePlayer;
+            _slotsOpen = open;
+        }
+        _shownOpen = open;
+        _shownOffer = state.TreasuryOffer is not null;
 
         List<ScorePreview> scores = EndGame.Preview(state); // the score badges (MainScorePreview.cs)
         for (var i = 0; i < _panels.Length; i++)
@@ -115,14 +136,12 @@ public partial class Main
                 Art.PieceColour(player.Colour), animate);
             panel.ShowBridgeSupply(state.BridgesLeft(player.Faction), player.Colour, player.BridgesOwed > 0);
             BonusActionId? selected = _bonus is { } bonus && bonus.Faction == player.Faction ? bonus.Bonus : null;
-            panel.ShowBonusActions(player.BonusActions, player.BonusActionsUsed, selected, FanBook(state, player));
-            panel.ShowSafeOffer(SafeLeft(state, player)); // the Treasurers (MainFanFactions.cs)
+            panel.ShowBonusActions(ShownBonusActions(state, player), player.BonusActionsUsed, selected, FanBook(state, player));
             panel.ShowPriestExchange(state.Phase == Phase.Playing && state.ActivePlayer == player.Faction && player.PriestExchangesLeft > 0);
             ShowUpgrades(panel, state, player);
             // The Riverwalkers choosing what a priest does: full size and on top, even out of turn.
-            // (Fan factions: the Treasurers choosing what goes into their Safe too.)
-            bool choosingPriest = player.PriestChoicesOwed > 0
-                || (player.Faction == Faction.Treasurers && state.TreasuryOffer is not null);
+            // (Not while the Treasurers' Safe waits: that is settled first, with their panel alone open.)
+            bool choosingPriest = player.PriestChoicesOwed > 0 && state.TreasuryOffer is null;
             if (choosingPriest)
             {
                 _raised = panel;
@@ -130,13 +149,15 @@ public partial class Main
             }
             ShowTerrainChoices(panel, state, player, animate); // the terrain wheel, the Shapeshifters' chips (MainFireAndIce.cs)
 
-            // Full size for the player whose turn it is and for one being inspected; compact for the rest (and for
-            // everyone while the panels collapse and move at the end of a turn).
-            bool isActive = state.ActivePlayer == player.Faction && _panelStep == PanelStep.None;
+            // Full size for the player whose turn it is (or the Treasurers at their Safe: OpenFaction) and for one being
+            // inspected; compact for the rest (and for everyone while the panels collapse and move at the end of a turn).
+            bool isActive = open == player.Faction && _panelStep == PanelStep.None;
             if (isActive && panel == _inspected)
                 _inspected = null; // their turn now: full size anyway
             bool compact = !isActive && panel != _inspected && !choosingPriest;
             panel.SetLayout(compact, animate ? MoveSeconds : 0f);
+            // After SetLayout: the offer shows only on an open panel, so one opened by this very render must count as open.
+            panel.ShowSafeOffer(SafeLeft(state, player)); // the Treasurers (MainFanFactions.cs)
             panel.ZIndex = panel == _raised ? RaisedPanelZ : compact ? 0 : OpenPanelZ;
 
             // Outside play the stack is empty; then panels simply sit in player order.
@@ -144,7 +165,10 @@ public partial class Main
             // The starting VP and the end of the game: every board compact, stacked with no gaps.
             Vector2 target = state.Phase is Phase.Finished or Phase.SettingStartingVictoryPoints
                 ? CompactStackSlot(place >= 0 ? place : i, panel)
-                : IsFixedStack(state) && place >= 0 ? FixedSlot(state, place, panel) : _panelSlots[place >= 0 ? place : i];
+                : place < 0 ? _panelSlots[i]
+                : IsFixedStack(state) || (_slotsOpen is Faction opened && stack.IndexOf(opened) > 0)
+                ? StackSlot(stack, _slotsOpen, place, panel) // the open board isn't at the top (MainModes.cs)
+                : _panelSlots[place];
             target.Y += CalculatorGainShift(state, player.Faction); // Calculator's +1 panel above it (MainCalculatorGain.cs)
             // A compact panel opened to full size grows downwards from its top; if that would run off the bottom of the
             // screen (the last of five), it opens upwards instead: its bottom stays where the compact panel's was.

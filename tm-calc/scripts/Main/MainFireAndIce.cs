@@ -47,6 +47,8 @@ public partial class Main
     private bool OnPressOwedChoice(Vector2 mouse)
     {
         GameState state = _history.Current;
+        if (state.TreasuryOffer is not null)
+            return false; // the Treasurers' Safe is settled first (Core): the press is theirs
         PlayerState priest = state.Players.FirstOrDefault(p => p.PriestChoicesOwed > 0);
         PlayerState token = state.Players.FirstOrDefault(p => p.TokenOfferOwed);
         if (priest is null && token is null)
@@ -215,7 +217,7 @@ public partial class Main
         Color colour = Art.PieceColour(player.Colour);
         bool shifting = _bonus is { } bonus && bonus.Faction == faction && bonus.Bonus.Action == BonusAction.Shapeshift;
         bool polestar = PolestarShiftOpen(state, faction); // the Spectral Polestar's free move, as the shift's wheel
-        bool choosingPriest = player.PriestChoicesOwed > 0;
+        bool choosingPriest = player.PriestChoicesOwed > 0 && state.TreasuryOffer is null; // (the Treasurers' Safe first)
         bool setup = state.Phase == Phase.SettingUp;
         if (setup && _lookWheel == panel && (state.ActivePlayer != faction || panel.IsCompact))
             _lookWheel = null; // another faction selected: the wheel closes

@@ -19,7 +19,8 @@ namespace TMCalc;
 // The same lights, with no count, show other things arriving: spades gained, one light per spade, to the spades waiting
 // under the player button (each icon appears as its light lands; a count like the others: PlayerPanel's spades owed);
 // bridges gained to the player's bridges; a power action's coins and workers to their counts (which wait for them) and
-// its priest to the priest going into the hand; and, as a cue, a light on each octagon used (a bonus action, the book
+// its priest to the priest going into the hand; the coins or workers a treasure of the Goblins' brings, from their book
+// to their counts (its power or cult steps: no light at all); and, as a cue, a light on each octagon used (a bonus action, the book
 // action, a power action giving nothing else shown) that rises and falls back onto it, unless its spades or bridge
 // already fly from it. Final scoring's
 // points (FinalPointsScored) fly like any others, the largest network's from each of its buildings in turn; the scores
@@ -161,11 +162,21 @@ public partial class Main
                 yield return gain;
             yield break;
         }
+        // The Goblins' treasure: coins and workers fly from their book to their counts; power and cult steps just come.
+        if (move is SpendTreasure spent)
+        {
+            PlayerState had = before[spent.Player], has = result.State[spent.Player];
+            Func<LightArea?> book = () => AreaFor(new PointsArea.BookAction(), spent.Player, _history.Current);
+            if (spent.Kind == PieceKind.TradingPost)
+                yield return new Gain(spent.Player, ResourceKind.Coin, has.Coins - had.Coins, book, book);
+            else if (spent.Kind == PieceKind.Temple)
+                yield return new Gain(spent.Player, ResourceKind.Worker, has.Workers - had.Workers, book, book);
+            yield break;
+        }
         Gain cue = move switch
         {
             BuildBridge built => Cue(built.Player, new PointsArea.BookAction()),
             SwapTracks swapped => Cue(swapped.Player, new PointsArea.BookAction()),
-            SpendTreasure spent => Cue(spent.Player, new PointsArea.BookAction()),
             AdvanceIncomeTrack advanced => Cue(advanced.Player, new PointsArea.BookAction()),
             _ => null,
         };

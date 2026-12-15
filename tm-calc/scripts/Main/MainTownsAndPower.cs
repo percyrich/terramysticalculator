@@ -288,7 +288,8 @@ public partial class Main
     {
         var placements = new Dictionary<KeyTile, (Placement Placement, float Scale)>();
         var onTop = new HashSet<KeyTile>(); // the top token of each bank stack
-        bool townToForm = state.Phase == Phase.Playing && state.ActivePlayer is Faction active
+        // Not while power offers from the action wait: they are answered first (Rules.CheckOffersAnswered).
+        bool townToForm = state.Phase == Phase.Playing && state.PowerOffers.Count == 0 && state.ActivePlayer is Faction active
             && (Rules.FormableTowns(state, active).Count > 0 || RiverTownsNow(state).Count > 0)
             || state.IsInGame(Faction.Atlanteans) && state[Faction.Atlanteans].StartingTownOwed; // their starting town (fan factions)
         for (var id = 0; id < state.KeyBank.Count; id++)
