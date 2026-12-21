@@ -284,6 +284,7 @@ public partial class Main : Control
     public override void _Process(double delta)
     {
         UpdatePointLights(); // victory points on their way (MainPoints.cs)
+        UpdateLandscapeTooltip(); // the special landscapes' tooltips and empty wells (MainLandscapeTooltips.cs)
         bool animating = _priestZones.IsAnimating;
         if (!animating && !_zonesWereAnimating)
             return;
