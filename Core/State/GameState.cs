@@ -46,6 +46,16 @@ public sealed record GameState(
                                               // Safe (StoreInTreasury); gone with the next other move
     int? SpadeAnchorHex = null,               // Wisps: their trading post's hex; the free spade goes next to it, exactly 1
                                               // spade, and nothing is built there after
+    int? WinterfallTempleHex = null,          // IKM's Ice Maidens: the temple just built; Winterfall's spade goes next to it or
+                                              // to Winterfall (Rules.LandscapesIkm.cs)
+    bool DriftIceBoost = false,               // Nafghar's Selkies placing their Drift Ice: shipping +1 for it
+    bool PortalActionAdded = false,           // IKM's Chaos Magicians: their Portal added an action to this turn's (an action is
+                                              // taken, so passing or ending the turn may give up the rest); gone once none is owed
+    Income? SafeTakeOut = null,               // Nafghar's Treasurers: the most their Emergency Department or Mint may take out of
+                                              // the Safe now (coins, workers; TakeFromSafe); everything else waits
+    bool TreasuryIncome = false,              // Treasurers: TreasuryOffer holds the round's income (Nafghar's Stock Exchange, Mint)
+    ValueList<Terrain?>? TerrainBeforeChange = null, // [hex] = the terrain it had before it last changed (null: none yet;
+                                              // IKM's Spectral Polestar)
     ValueList<int>? Lava = null,              // Kingdom of Ember: [hex] = volcano tiles beyond the hex's own (null: none)
     ValueList<int>? WyrmTokens = null,        // Children of the Wyrm: river hexes holding one of their power tokens
     bool ShippingBoost = false,               // Selkies' stronghold action under way: their shipping +1 for its spades
@@ -153,7 +163,8 @@ public sealed record GameState(
         var bonus = Phase != Phase.Playing ? 0
             : (player.PassTile is int tile ? PassTiles.All[tile].ShippingBonus : 0)
               + (player.ExtraPassTile is int extra ? PassTiles.All[extra].ShippingBonus : 0);
-        return player.Shipping + bonus + (ShippingBoost && faction == Faction.Selkies ? Config.SelkiesShippingBonus : 0);
+        return player.Shipping + bonus + (ShippingBoost && faction == Faction.Selkies ? Config.SelkiesShippingBonus : 0)
+            + (DriftIceBoost && faction == Faction.Selkies ? 1 : 0); // (Nafghar's Drift Ice)
     }
 
     // The factions on this step of this track, in the order they arrived there (first arrival first).

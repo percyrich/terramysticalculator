@@ -377,7 +377,10 @@ public partial class Main
                 continue;
             }
             // The spades (or a volcano faction's price), and the carpet flight or tunnel if that is how the hex is reached.
-            Amounts change = TransformAmounts(state, piece.Owner, destination.Hex, build);
+            // (The Architects: less what their bridges save, as dropping the dwelling pays.)
+            Amounts change = piece.Owner == Faction.Architects && Rules.BuildTransformCost(state, piece.Owner, destination.Hex, build) is Cost bridged
+                ? Amounts.From(bridged)
+                : TransformAmounts(state, piece.Owner, destination.Hex, build);
             _map.ShowCost(destination.Hex, change is null ? null : change + Amounts.From(reach));
         }
     }

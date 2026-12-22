@@ -16,10 +16,12 @@ namespace Core;
 //     Without it a game needs at least two factions and exactly the usual number of pass tiles.
 //   CalculatorStrict (with Calculator): debt and the Firewalkers' pyro rule are refused as in Strict mode, and the +1
 //     panel gives only power; Free play's other freedoms stay (several actions a turn, no power offers).
+//   LandscapeSet, FanFactionLandscapes (with Landscapes): which special landscapes, see LandscapeSets.
 public sealed record GameOptions(bool VariableTurnOrder = true, bool MiniExpansion = true, bool FireAndIce = true,
     FinalScoringTile? FinalScoring = null, PlayMode StartingMode = PlayMode.Lenient, bool SetUpInProgress = false,
-    bool Calculator = false, bool Landscapes = true, bool FanFactions = false, bool CalculatorStrict = false)
+    bool Calculator = false, bool Landscapes = true, bool FanFactions = false, bool CalculatorStrict = false,
+    LandscapeSet LandscapeSet = LandscapeSet.Official, bool FanFactionLandscapes = false)
 {
-    // Everything but the fan factions (they can't be played with the special landscapes: GameOptions.FanFactions).
+    // Everything but the fan factions: the official landscapes.
     public static readonly GameOptions All = new();
 }

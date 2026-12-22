@@ -238,7 +238,7 @@ public partial class Main
                         return (Amounts.Of(ResourceKind.Coin, coins), player.Coins >= coins);
                     });
             else if (shifting || polestar)
-                panel.TerrainWheel.ShowChoices(top, Rules.ShapeshiftTargets(state, faction),
+                panel.TerrainWheel.ShowChoices(top, polestar ? Rules.LandscapeShapeshiftTargets(state, faction) : Rules.ShapeshiftTargets(state, faction),
                     terrain => terrain == _shiftTarget ? HighlightArt.Colour.White : HighlightArt.Colour.Purple);
         }
         else if (_lookWheel == panel)

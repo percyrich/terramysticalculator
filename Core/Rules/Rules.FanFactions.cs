@@ -104,8 +104,9 @@ public static partial class Rules
     // structures.
     private static int ArchitectsDiscount(GameState state, Faction faction, int hex) =>
         faction != Faction.Architects ? 0
-            : state.Bridges.Count(bridge => bridge.Owner == faction
-                && ((bridge.HexA == hex && OwnsBuildingAt(state, faction, bridge.HexB)) || (bridge.HexB == hex && OwnsBuildingAt(state, faction, bridge.HexA))));
+            : state.Bridges.Where(bridge => bridge.Owner == faction
+                && ((bridge.HexA == hex && OwnsBuildingAt(state, faction, bridge.HexB)) || (bridge.HexB == hex && OwnsBuildingAt(state, faction, bridge.HexA))))
+                .Sum(bridge => BridgeheadDiscount(state, faction, bridge.HexA == hex ? bridge.HexB : bridge.HexA)); // (Nafghar's Bridgehead: 2)
 
     // Architects: the power their bridges add to a town (1 each, at either end of it).
     private static int BridgePower(GameState state, Faction faction, IReadOnlyCollection<int> hexes) =>
@@ -208,7 +209,7 @@ public static partial class Rules
     // Never in the last round (the Safe would never open). Setup mode's edits offer nothing.
     private static GameState TreasuryOfferAfter(GameState before, Move move, GameState after, IReadOnlyList<GameEvent> events)
     {
-        if (move is StoreInTreasury or ChooseForSafe)
+        if (move is StoreInTreasury or ChooseForSafe or TakeFromSafe) // (Nafghar's Emergency Department and Mint: not received)
             return after;
         if (IsEdit(move))
             return after with { TreasuryOffer = before.TreasuryOffer, TreasuryChosen = before.TreasuryChosen };
@@ -280,6 +281,7 @@ public static partial class Rules
     // Djinni: their 2 starting steps on one track, at their turn among the last starting placements (IsStartingStepsTurn).
     private static MoveResult ApplyTakeStartingSteps(GameState state, TakeStartingSteps move)
     {
+        state = PastStartingTown(state, move.Player);
         if (!state.IsInGame(move.Player) || state[move.Player].StartingStepsOwed == 0)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} have no starting steps to take.");
         if (state.ActivePlayer != move.Player || !IsStartingStepsTurn(state))
@@ -298,7 +300,8 @@ public static partial class Rules
     // Archivists: taking a pass tile after passing, 2 power per coin on it.
     private static GameState ArchivistsPower(GameState state, Faction faction, int coins, List<GameEvent> events) =>
         faction == Faction.Archivists && state.Phase == Phase.Playing && coins > 0
-            ? GainPower(state, faction, coins * Config.ArchivistsPowerPerPassTileCoin, PowerSource.Income, events)
+            ? EsotericVault(GainPower(state, faction, coins * Config.ArchivistsPowerPerPassTileCoin, PowerSource.Income, events),
+                faction, coins, events) // (Nafghar's Esoteric Vault: a step per coin too)
             : state;
 
     // Archivists with their stronghold, after passing: one of their two new tiles, swapped for the one in that place (the
@@ -378,7 +381,8 @@ public static partial class Rules
         var bonus = new BonusActionId(move.Source, BonusAction.CoinsForTradingPosts);
         if (CheckBonusAction(state, move.Player, bonus) is { } refusal)
             return refusal;
-        var posts = state.Map.Count(piece => piece is { Kind: PieceKind.TradingPost } post && post.Owner != move.Player);
+        var posts = state.Map.Count(piece => piece is { Kind: PieceKind.TradingPost } post && post.Owner != move.Player)
+            + IndependentDistrictPosts(state, move.Player); // (Nafghar's Independent District: their own too)
         var player = state[move.Player];
         var next = state.WithPlayer(player with { Coins = player.Coins + posts }) with { ActionTaken = true };
         var events = new List<GameEvent> { new CoinGained(move.Player, player.Coins + posts) };
@@ -575,7 +579,7 @@ public static partial class Rules
         var group = BuildingGroups(state, faction).First(g => g.Contains(hex));
         var power = group.Sum(h => Factions.BuildingPower(faction, state.Map[h]!.Value.Kind)) + BridgePower(state, faction, group);
         var source = new PointsArea.OnHex(hex);
-        while (claimed < thresholds.Length && power >= thresholds[claimed])
+        while (claimed < thresholds.Length && power >= AtlanteansThreshold(state, group, claimed)) // (Nafghar's Tidal Forum: 12, not 16)
         {
             events.Add(new AtlanteansTownReward(faction, thresholds[claimed]));
             claimed++;
@@ -617,7 +621,8 @@ public static partial class Rules
         var paid = player.Pay(Config.ChashDallahIncomeStepCost) with { IncomeTrack = player.IncomeTrack + 1 };
         var events = new List<GameEvent> { new IncomeTrackAdvanced(move.Player, paid.IncomeTrack) };
         var next = GainVictoryPoints(state.WithPlayer(paid) with { ActionTaken = true }, move.Player,
-            Factions.IncomeTrackVictoryPoints(paid.IncomeTrack), events, new PointsArea.Portrait(), new PointsArea.Portrait());
+            Factions.IncomeTrackVictoryPoints(paid.IncomeTrack) + GrandEyriePoints(state, move.Player), // (Nafghar's Grand Eyrie)
+            events, new PointsArea.Portrait(), new PointsArea.Portrait());
         return MoveResult.Ok(next, events, DebtWarning(paid));
     }
 
@@ -742,7 +747,7 @@ public static partial class Rules
         var touching = state.Layout.Neighbours(hex).Where(n => OwnsBuildingAt(state, owner, n)).ToList();
         if (!touching.Any(a => touching.Any(b => a < b && !AdjacentHexes(state, owner, a).Contains(b))))
             return MoveResult.Rejected(state, $"The {Name(owner)} build on a river hex only next to two of their structures that don't touch each other.");
-        var cost = DwellingCost(state, owner, hex) + new Cost(Coins: 0, Workers: Config.SelkiesRiverDwellingWorkers);
+        var cost = DwellingCost(state, owner, hex) + new Cost(Coins: 0, Workers: GlacialWardenWorkers(state, owner, hex)); // (Nafghar's Glacial Warden)
         var events = new List<GameEvent>();
         var next = PlaceDwelling(state, dwelling, hex, cost, events);
         next = GainVictoryPoints(next, owner, Config.SelkiesRiverDwellingVictoryPoints, events, new PointsArea.Portrait(), new PointsArea.OnHex(hex));

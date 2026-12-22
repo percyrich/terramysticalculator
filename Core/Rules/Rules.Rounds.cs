@@ -12,7 +12,7 @@ public static partial class Rules
         if (state.IsPlanning)
             return EndFreeTurn(state, move.Player);
         // After the first of the Chaos Magicians' two actions the turn may end, giving up the second.
-        var secondGivenUp = !state.ActionTaken && state.ActionsOwed == 1;
+        var secondGivenUp = !state.ActionTaken && (state.ActionsOwed == 1 || state.PortalActionAdded); // (IKM's Chaos Portal)
         if (!state.ActionTaken && !secondGivenUp)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} must take an action (or pass) before ending their turn.");
         if (MidAction(state, move.Player, endingTurn: true) is { } unfinished)
@@ -24,7 +24,7 @@ public static partial class Rules
             warnings.Add(new Issue(Severity.Note, $"The {Name(move.Player)} end their turn without taking their second action."));
         state = ReleaseHeldPower(state, move.Player, events);
         // Priest exchanges the Darklings did not make are lost with the turn.
-        var ended = state.WithPlayer(state[move.Player] with { PriestExchangesLeft = 0 }) with { ActionTaken = false, ActionsOwed = 0 };
+        var ended = state.WithPlayer(state[move.Player] with { PriestExchangesLeft = 0, HourglassResting = false }) with { ActionTaken = false, ActionsOwed = 0 }; // (Nafghar's Hourglass wakes)
         var next = ReturnPriestsFromReturningSlots(ended, events);
 
         if (next.PassOrder.Count == next.Players.Count)
@@ -89,7 +89,7 @@ public static partial class Rules
     {
         if (CheckAction(state, move.Player) is { } refusal)
             return refusal;
-        if (state.ActionsOwed == 2)
+        if (state.ActionsOwed == 2 && !state.PortalActionAdded) // (IKM's Chaos Portal: an action is already taken)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} take their first action before passing (passing can be the second).");
 
         var lastRound = state.Round >= Config.Rounds;
@@ -134,6 +134,7 @@ public static partial class Rules
             next = TakeArchivistsTile(next, move.Player, first, events);
         if (lastRound)
             next = ReturnPassTiles(next, move.Player, events);
+        next = PassedWithLandscape(next, move.Player, events); // IKM's Lava Pond (Rules.LandscapesIkm.cs)
 
         return MoveResult.Ok(next, events, warnings);
     }
@@ -154,7 +155,7 @@ public static partial class Rules
             // As PassTiles.PassVictoryPoints, a building at a time.
             var tile = PassTiles.All[held];
             for (var hex = 0; hex < state.Map.Count; hex++)
-                if (state.Map[hex] is { } piece && piece.Owner == faction && tile.PassScoredBuildings.Contains(Landscapes.CountsAs(piece)))
+                if (state.Map[hex] is { } piece && piece.Owner == faction && tile.PassScoredBuildings.Contains(LandscapeSets.CountsAs(state, piece)))
                     next = GainVictoryPoints(next, faction, tile.PassVictoryPointsPerBuilding, events,
                         new PointsArea.PassTile(held), new PointsArea.OnHex(hex));
             next = GainVictoryPoints(next, faction, player.Shipping * tile.PassVictoryPointsPerShipping, events,
@@ -295,7 +296,7 @@ public static partial class Rules
         state.Phase != Phase.Playing || state.Round < 1 || state.Round >= Config.Rounds || state.Round > state.ChosenRoundTiles.Count
             || faction == Faction.Archivists || !state.IsInGame(faction)
             ? default
-            : RoundEndIncome(state, faction, RoundTiles.All[state.ChosenRoundTiles[state.Round - 1]]);
+            : RoundEndIncome(state, faction, RoundTiles.All[state.ChosenRoundTiles[state.Round - 1]]) + TimeRiftIncome(state, faction);
 
     private static int RoundEndTimes(PlayerState player, RoundTileDefinition tile) =>
         tile.Track is Track track ? player.TrackSteps[(int)track] / tile.StepsPerReward : 0;
@@ -316,8 +317,8 @@ public static partial class Rules
 
         foreach (var faction in state.TurnOrder.Where(faction => faction != Faction.Archivists)) // they get no cult rewards
         {
-            var income = RoundEndIncome(state, faction, tile);
-            var spades = tile.SpadesPerReward * RoundEndTimes(state[faction], tile);
+            var income = RoundEndIncome(state, faction, tile) + TimeRiftIncome(state, faction); // (Nafghar's Time Rift)
+            var spades = tile.SpadesPerReward * RoundEndTimes(state[faction], tile) + TimeRiftSpades(state, faction);
             if (income == default && spades == 0)
                 continue;
 
@@ -367,13 +368,13 @@ public static partial class Rules
         };
         events.Add(new RoundStarted(round));
         // Dragonlords with their Lava Pond: a new token in bowl 3.
-        if (next.IsInGame(Faction.Dragonlords) && next.HasLandscape(Faction.Dragonlords))
+        if (next.IsInGame(Faction.Dragonlords) && next.HasLandscape(Faction.Dragonlords) && !IsIkm(next)) // (IKM: when passing)
             next = AddTokens(next, Faction.Dragonlords, 3, Landscapes.DragonlordsTokensPerRound, events);
 
         next = OpenSafe(next, events, warnings); // the Treasurers' Safe, doubled, before income (Rules.FanFactions.cs)
         foreach (var player in state.Players)
         {
-            var income = player.Income;
+            var income = player.Income + LandscapeIncome(next, player.Faction); // (Nafghar's Sprawling Market)
             if (player.Faction == Faction.Treasurers && round < Config.Rounds) // what may go into their Safe now
                 next = next with { TreasuryOffer = new Income(income.Coins, income.Workers, income.Priests, 0) };
             events.Add(new IncomeReceived(player.Faction, income));

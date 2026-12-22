@@ -501,6 +501,19 @@ public class FireAndIceTests
     }
 
     [Fact]
+    public void IKMs_Lava_Pond_adds_a_token_when_the_Dragonlords_pass_with_their_sanctuary()
+    {
+        var start = Play(VolcanoStart(DL));
+        var s = start with { ChosenOptions = start.Options with { LandscapeSet = LandscapeSet.Ikm } };
+        var sanctuary = s with { Map = s.Map.SetItem(89, new Piece(DL, PieceKind.Sanctuary, 0)) };
+        var without = PlayFrom(sanctuary, PassAndEnd(DL, W));
+        var landscaped = PlayFrom(WithLandscape(sanctuary, DL, 2), PassAndEnd(DL, W));
+        Assert.Equal(without[DL].Power.Total + Landscapes.DragonlordsTokensPerRound, landscaped[DL].Power.Total); // once, on passing
+        var noSanctuary = PlayFrom(WithLandscape(s, DL, 2), PassAndEnd(DL, W));
+        Assert.Equal(PlayFrom(s, PassAndEnd(DL, W))[DL].Power.Total, noSanctuary[DL].Power.Total);
+    }
+
+    [Fact]
     public void Winterfall_gives_the_Ice_Maidens_a_spade_with_every_temple()
     {
         var s = Rich(Play(IceStart(IM)), IM);
@@ -510,6 +523,58 @@ public class FireAndIceTests
         }, IM, 6);
         var temple = PlayFrom(s, UpgradeTo(IM, PieceKind.Temple, 0, 7));
         Assert.Equal(Landscapes.IceMaidensSpadesPerTemple, temple[IM].SpadesOwed);
+    }
+
+    private static GameState Ikm(GameState s) => s with { ChosenOptions = s.Options with { LandscapeSet = LandscapeSet.Ikm } };
+
+    [Fact]
+    public void IKMs_Winterfall_spade_goes_next_to_the_new_temple_or_Winterfall()
+    {
+        var s = Ikm(Rich(Play(IceStart(IM)), IM));
+        s = WithLandscape(s.WithPlayer(s[IM] with { TradingPostBank = s[IM].TradingPostBank.SetItem(0, null) }) with
+        {
+            Map = s.Map.SetItem(7, new Piece(IM, PieceKind.TradingPost, 0)).SetItem(10, new Piece(IM, PieceKind.Dwelling, 7)),
+        }, IM, 6);
+        var temple = PlayFrom(s, UpgradeTo(IM, PieceKind.Temple, 0, 7));
+        Assert.Equal(Landscapes.IceMaidensSpadesPerTemple, temple[IM].SpadesOwed);
+        Assert.Equal("Winterfall's spade goes on a hex next to the new temple or to Winterfall.",
+            Refusal(temple, new SpendSpades(IM, 11, Terrain.Ice))); // next to their 10 only
+        Assert.True(Rules.Apply(temple, new SpendSpades(IM, 8, Terrain.Ice)).Accepted); // next to the temple
+        Assert.True(Rules.Apply(temple, new FinishSpades(IM)).Accepted);                 // or given up
+    }
+
+    [Fact]
+    public void IKMs_Altar_turns_a_cult_bonus_spade_into_Volcano_next_to_it()
+    {
+        var start = Ikm(Play(VolcanoStart(Ac)));
+        var s = WithLandscape(start, Ac, 4) with { Phase = Phase.RoundEndSpades, ActivePlayer = Ac };
+        s = s.WithPlayer(s[Ac] with { CultStepsOwed = 1 });
+        Assert.Equal("The hex must be directly next to the Altar of Sacrifice.", Refusal(s, new AltarVolcano(Ac, 7)));
+        var made = PlayFrom(s, new AltarVolcano(Ac, 5)); // Wasteland next to the Altar on 4
+        Assert.Equal(Terrain.Volcano, made.HexTerrain[5]);
+        Assert.Equal(0, made[Ac].CultStepsOwed);
+        Assert.Equal("Only the Acolytes, with 더 IKM's Altar of Sacrifice, make Volcano with a cult bonus spade.",
+            Refusal(s with { ChosenOptions = s.Options with { LandscapeSet = LandscapeSet.Official } }, new AltarVolcano(Ac, 5)));
+    }
+
+    [Fact]
+    public void IKMs_Polestar_moves_the_home_to_the_hexs_old_terrain_until_the_next_pass()
+    {
+        var s = Ikm(Rich(Play(ShapeshiftersStart), SS));
+        var placed = PlayFrom(s, new PlaceLandscape(SS, 2)); // Forest into their Mountain, next to their 1
+        Assert.Equal(ValueList.Of(Terrain.Forest), Rules.LandscapeShapeshiftTargets(placed, SS));
+        Assert.Equal(LandscapeOffer.Shapeshift, placed[SS].LandscapeOffers);
+        Assert.False(Rules.Apply(placed, new LandscapeShapeshift(SS, Terrain.Lake)).Accepted);
+        var shifted = PlayFrom(placed, new LandscapeShapeshift(SS, Terrain.Forest));
+        Assert.Equal(Terrain.Forest, shifted[SS].Home);
+        Assert.Equal(Terrain.Mountain, shifted[SS].PolestarReturnHome);
+        var passed = PlayFrom(shifted, End(SS), PassKeeping(G), End(G), PassKeeping(SS));
+        Assert.Equal(Terrain.Mountain, passed[SS].Home);
+
+        // The hex was the Giants' Wasteland: the nearest free terrain instead (Mountain is their own home).
+        var before = new ValueList<Terrain?>(new Terrain?[s.Layout.HexCount]).SetItem(2, Terrain.Wasteland);
+        var giants = WithLandscape(s, SS, 2) with { TerrainBeforeChange = before };
+        Assert.Equal(ValueList.Of(Terrain.Desert), Rules.LandscapeShapeshiftTargets(giants, SS));
     }
 
     [Fact]

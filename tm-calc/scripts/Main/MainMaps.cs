@@ -8,9 +8,29 @@ namespace TMCalc;
 // place on the board and grows to its size while the others fade out and the board fades in (FlyChosenMap). Under them,
 // "Custom map" opens the custom map editor (MainCustomMap.cs). A file of the same class (partial), only to keep Main.cs a
 // manageable size.
+//   A map bigger than the usual 13 by 9 (a 14-top custom map) is shrunk to fit the usual map's place on the board,
+//   centred in it (FitMap); the pieces, bridges and tokens on it shrink with it (MapToPieces).
 public partial class Main
 {
     private MapPicker _mapChoices;
+    private (Vector2 Position, Vector2 Scale)? _mapHome; // the map's place and size as the scene has it (the usual map's)
+
+    // How big the map's pixels are in the Pieces layer's (1 for the usual maps; less on a shrunk one).
+    private float MapToPieces => _map.GlobalScale.Y / Mathf.Max(0.0001f, _pieceLayer.GlobalScale.Y);
+
+    // How much the map is shrunk (1: not at all).
+    private float MapShrink => _mapHome is { } home ? _map.Scale.Y / Mathf.Max(0.0001f, home.Scale.Y) : 1f;
+
+    // After the map is built: a bigger layout shrunk (never grown) to fit the base map's outline box, centred on it.
+    private void FitMap(MapLayout layout)
+    {
+        _mapHome ??= (_map.Position, _map.Scale);
+        var (home, homeScale) = _mapHome.Value;
+        Rect2 usual = _map.LayoutBounds(Maps.Base.Layout), own = _map.LayoutBounds(layout);
+        float shrink = Mathf.Min(1f, Mathf.Min(usual.Size.X / Mathf.Max(1, own.Size.X), usual.Size.Y / Mathf.Max(1, own.Size.Y)));
+        _map.Scale = homeScale * shrink;
+        _map.Position = home + usual.GetCenter() * homeScale - own.GetCenter() * homeScale * shrink;
+    }
 
     private void ReadyMapChoices()
     {

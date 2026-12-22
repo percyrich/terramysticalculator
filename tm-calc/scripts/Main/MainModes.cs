@@ -114,7 +114,7 @@ public partial class Main
             int supply = player.PriestSupply.Count;
             for (var k = 0; k < player.PriestDebt; k++)
             {
-                var placement = new Placement(panel.PriestSupply, PriestSupplyOffset * (supply - 1 - k), PriestDebtZIndex, panel);
+                var placement = new Placement(panel.PriestSupply, PriestSupplySpot(k, supply), PriestDebtZIndex, panel);
                 if (used == _debtSprites.Count)
                 {
                     var made = new Sprite2D { Name = "PriestDebt" };

@@ -139,6 +139,38 @@ public class FanFactionFireAndIceTests
         PlayFrom(town, moves[^1]);
     }
 
+    // Turn order Atlanteans, Witches, Chaos Magicians: the stronghold is down, the Chaos Magicians' dwelling is next.
+    private static GameState AtlanteansFounding()
+    {
+        var options = GameOptions.All with { Landscapes = false, FanFactions = true };
+        return PlayFrom(Play(ToFactions(options, 3)),
+            new AddPlayer(At), new AddPlayer(W), new AddPlayer(Faction.ChaosMagicians), new ConfirmFactions(), new StartGame(),
+            StartAt(W, 0, WitchesStartA), StartAt(W, 1, WitchesStartB),
+            new PlaceStartingDwelling(new Piece(At, PieceKind.Stronghold, 0), 3));
+    }
+
+    [Fact]
+    public void Atlanteans_keep_the_turn_until_they_take_their_starting_key()
+    {
+        var founding = AtlanteansFounding();
+        Assert.Equal(At, founding.ActivePlayer);
+        var town = PlayFrom(founding, new FormTown(At, 4, 3));
+        Assert.Equal(Phase.PlacingDwellings, town.Phase);
+        Assert.Equal(Faction.ChaosMagicians, town.ActivePlayer);
+        var placed = PlayFrom(town, StartAt(Faction.ChaosMagicians, 0, GiantsStartA));
+        Assert.Equal(Phase.PickingPassTiles, placed.Phase);
+        Assert.Equal(Faction.ChaosMagicians, placed.ActivePlayer);
+    }
+
+    [Fact]
+    public void Older_saves_with_the_Atlanteans_starting_key_after_the_last_dwelling_still_play()
+    {
+        var placed = PlayFrom(AtlanteansFounding(), StartAt(Faction.ChaosMagicians, 0, GiantsStartA));
+        Assert.Equal(Phase.PickingPassTiles, placed.Phase);
+        Assert.Equal(At, placed.ActivePlayer); // the key first, then the pass tiles in reverse turn order
+        Assert.Equal(Faction.ChaosMagicians, PlayFrom(placed, new FormTown(At, 4, 3)).ActivePlayer);
+    }
+
     [Fact]
     public void Atlanteans_town_pays_out_as_its_power_grows()
     {

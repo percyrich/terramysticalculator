@@ -403,6 +403,7 @@ public partial class Main
     {
         Vector2 a = _map.Hex(hexA).GlobalPosition;
         Vector2 b = _map.Hex(hexB).GlobalPosition;
+        sprite.Scale = Vector2.One * MapToPieces; // (a shrunk map: MainMaps.FitMap)
         sprite.GlobalPosition = (a + b) / 2;
         sprite.GlobalRotation = (b - a).Angle();
     }

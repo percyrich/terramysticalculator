@@ -55,7 +55,7 @@ public static partial class Rules
         if (state.PowerOffers.Count > 0)
             return MoveResult.Rejected(state, $"Waiting for the {Name(state.PowerOffers[0].Player)} to accept or decline power.");
         // The Riverwalkers decide about priests gained (e.g. as income) before anyone acts.
-        if (state.Players.FirstOrDefault(other => other.PriestChoicesOwed > 0) is PlayerState choosing)
+        if (state.Players.FirstOrDefault(OwesPriestChoice) is PlayerState choosing)
             return MoveResult.Rejected(state, $"Waiting for the {Name(choosing.Faction)} to choose what to do with their priest.");
         if (state[player].CultStepsToPay > 0)
             return MoveResult.Rejected(state, $"The {Name(player)} must pay their cult steps first.");
@@ -78,7 +78,7 @@ public static partial class Rules
             return refusal;
         if (MidAction(state, player, endingTurn: false, rewardsAllowed: true) is { } unfinished)
             return unfinished;
-        if (state.Players.FirstOrDefault(other => other.PriestChoicesOwed > 0) is PlayerState choosing)
+        if (state.Players.FirstOrDefault(OwesPriestChoice) is PlayerState choosing)
             return MoveResult.Rejected(state, $"Waiting for the {Name(choosing.Faction)} to choose what to do with their priest.");
         return null;
     }
@@ -103,7 +103,7 @@ public static partial class Rules
             return MoveResult.Rejected(state, p.BridgesOptional
                 ? $"The {Name(player)} must place their bridges first (or skip them)."
                 : $"The {Name(player)} must place their bridge first.");
-        if (p.PriestChoicesOwed > 0)
+        if (OwesPriestChoice(p))
             return MoveResult.Rejected(state, $"The {Name(player)} must choose what to do with their priest first.");
         if (p.CultStepsToPay > 0)
             return MoveResult.Rejected(state, $"The {Name(player)} must pay their cult steps first.");

@@ -109,7 +109,7 @@ public static partial class Rules
         }
         else
         {
-            var paid = player.Pay(new Cost(Coins: 0, Workers: Config.EngineersBridgeWorkers)) with { BridgesOwed = player.BridgesOwed + 1 };
+            var paid = player.Pay(new Cost(Coins: 0, Workers: BridgeWorkers(state, move.Player))) with { BridgesOwed = player.BridgesOwed + 1 }; // (Nafghar's Abyssal Quarry)
             next = state.WithPlayer(paid) with { ActionTaken = true };
             events.Add(new BridgesGained(move.Player, 1, new PointsArea.BookAction()));
         }
@@ -267,15 +267,15 @@ public static partial class Rules
         var hasSanctuary = hexes.Any(hex => state.Map[hex]!.Value.Kind == PieceKind.Sanctuary
             || (faction == Faction.DynionGeifr && state.Map[hex]!.Value.Kind == PieceKind.Stronghold));
         var enough = hexes.Count >= Config.TownBuildings || (hasSanctuary && hexes.Count >= Config.TownBuildingsWithSanctuary);
-        return enough && power >= powerNeeded;
+        return enough && power >= powerNeeded - TidalForumDiscount(state, faction, hexes); // (Nafghar's Tidal Forum)
     }
 
     // The town is formed by placing the key token on one of its hexes. Any time during the player's turn;
     // the turn cannot end while a town could be formed.
-    // Atlanteans: their starting town, after the first structures are placed: the key on their stronghold.
+    // Atlanteans: their starting town, straight after their stronghold is placed (it is still their turn): the key on it.
     private static MoveResult ApplyFormTown(GameState state, FormTown move)
     {
-        var startingTown = state.Phase == Phase.PickingPassTiles && state.IsInGame(move.Player) && state[move.Player].StartingTownOwed;
+        var startingTown = state.Phase is Phase.PlacingDwellings or Phase.PickingPassTiles && state.IsInGame(move.Player) && state[move.Player].StartingTownOwed;
         if (!startingTown && (CheckTurn(state, move.Player) ?? CheckOffersAnswered(state)) is { } refusal)
             return refusal;
         if (move.Token < 0 || move.Token >= KeyTiles.Count)
@@ -333,6 +333,7 @@ public static partial class Rules
         var makersLeft = next.Makers.Where(m => !(m.Faction == move.Player && m.Hexes.Any(town.Contains))).ToList();
         next = next with { TownMakers = makersLeft.Count == 0 ? null : new ValueList<TownMaker>(makersLeft) };
         next = GainVictoryPoints(next, move.Player, token.VictoryPoints, events, key, trigger);
+        next = HighPasture(next, move.Player, maker, key, events); // Nafghar's High Pasture: the fifth town (Rules.LandscapesNafghar.cs)
         next = GainVictoryPoints(next, move.Player, RoundTilePoints(next, move.Player, tile => tile.VictoryPointsPerTown), events,
             new PointsArea.RoundTile(), trigger);
         if (move.Player == Faction.Witches && next.HasLandscape(move.Player)) // Raven's Blunder: 5 VP or 3 steps, chosen next
@@ -378,6 +379,8 @@ public static partial class Rules
             next = next.WithPlayer(next[move.Player] with { Treasures = next[move.Player].Treasures + 1 });
             events.Add(new TreasureGained(move.Player, next[move.Player].Treasures));
         }
+        if (startingTown) // the next placement, or the first pass tile pick
+            next = NextPlacement(next);
         return MoveResult.Ok(next, events, warnings);
     }
 

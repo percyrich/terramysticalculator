@@ -249,7 +249,7 @@ public static partial class Rules
             if (state.LandscapeHex(f) is int landscape)
             {
                 if (!PrerequisiteMetInSetup(state, f))
-                    issues.Add($"Landscape without its prerequisite: {who} ({Landscapes.PrerequisiteText(f)})");
+                    issues.Add($"Landscape without its prerequisite: {who} ({LandscapeSets.PrerequisiteText(state, f)})");
                 if (f == Faction.Swarmlings && TownGroups(state, f).FirstOrDefault(group => group.Contains(landscape)) is { } city
                     && CityGrows(state, f, BuildingsIn(state, city), TownPowerNeeded(state, f)))
                     issues.Add($"Town without its next key: {who} at {Hex(landscape)}");

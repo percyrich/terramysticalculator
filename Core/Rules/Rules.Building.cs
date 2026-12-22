@@ -172,7 +172,8 @@ public static partial class Rules
         }
         // Ice Maidens with their Winterfall: a spade with every temple, spent at once.
         if (building.Kind == PieceKind.Temple && owner == Faction.IceMaidens && next.HasLandscape(owner))
-            next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty }, owner, Landscapes.IceMaidensSpadesPerTemple, events, warnings,
+            next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty, WinterfallTempleHex = IsIkm(next) ? hex : null }, // (IKM: next to it)
+                owner, Landscapes.IceMaidensSpadesPerTemple, events, warnings,
                 source: new PointsArea.OnHex(hex));
         if (bonus is BonusActionId used)
             next = MarkBonusActionUsed(next, owner, used);

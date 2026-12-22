@@ -1,13 +1,15 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
 namespace TMCalc;
 
-// A two-way switch in the top panel's style (the rules slider, TopPanelSlider, with two notches): a label over each
-// end of a groove (TopPanelArt.SliderGroove, drawn here) and the big round stone knob (TopPanelArt.Knob) at the chosen
-// end. A click anywhere on it changes sides (or the knob can be dragged and let go nearer the other end); ValueChosen
-// fires with the new side (0 the left, 1 the right). Setting Value glides the knob there (the first value at once).
-// Tooltips: one per side, shown over that half. Sized like any Control; panel pixels.
+// A switch in the top panel's style (the rules slider, TopPanelSlider): a notch for each label (two unless Labels
+// gives more), each label over its notch of a groove (TopPanelArt.SliderGroove, drawn here), and the big round stone
+// knob (TopPanelArt.Knob) at the chosen one. With two, a click anywhere on it changes sides; with more, a click goes to
+// the nearest notch; or the knob can be dragged and let go nearer another. ValueChosen fires with the new notch (0 the
+// left). Setting Value glides the knob there (the first value at once). Tooltips: one per notch, shown over its part.
+// Sized like any Control; panel pixels.
 //   var sw = new TopPanelSwitch { Labels = new[] { "13-top", "12-top" }, Size = new Vector2(260, 60) };
 //   sw.ValueChosen += side => …;
 [GlobalClass]
@@ -26,8 +28,18 @@ public partial class TopPanelSwitch : Control
         get => _labels.Select(label => label.Text).ToArray();
         set
         {
+            int count = Mathf.Max(2, value?.Length ?? 0);
+            while (_labels.Count < count)
+                AddLabel();
+            while (_labels.Count > count)
+            {
+                _labels[^1].QueueFree();
+                _labels.RemoveAt(_labels.Count - 1);
+            }
             for (var i = 0; i < Count; i++)
                 _labels[i].Text = value is not null && i < value.Length ? value[i] : "";
+            _value = Mathf.Clamp(_value, 0, Count - 1);
+            Restyle();
         }
     }
 
@@ -48,30 +60,34 @@ public partial class TopPanelSwitch : Control
 
     public Color Frame { get => _frame; set { _frame = value; QueueRedraw(); } }
 
-    private const int Count = 2;
+    private int Count => _labels.Count;
     private int _value, _labelSize = (int)TopPanelArt.RulesLabelSize;
     private float _at, _pressedAt;
     private bool _drag, _moved, _shown;
     private Color _frame = IconArt.PowerPurple;
-    private readonly Label[] _labels = new Label[Count];
+    private readonly List<Label> _labels = new();
 
     public TopPanelSwitch()
     {
         MouseFilter = MouseFilterEnum.Stop;
         FocusMode = FocusModeEnum.None;
         MouseDefaultCursorShape = CursorShape.PointingHand;
-        for (var i = 0; i < Count; i++)
-        {
-            _labels[i] = new Label
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                MouseFilter = MouseFilterEnum.Ignore,
-            };
-            AddChild(_labels[i]);
-        }
+        AddLabel();
+        AddLabel();
         Restyle();
         Resized += Relayout;
+    }
+
+    private void AddLabel()
+    {
+        var label = new Label
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        AddChild(label);
+        _labels.Add(label);
     }
 
     public override void _Notification(int what)
@@ -80,7 +96,11 @@ public partial class TopPanelSwitch : Control
             Relayout();
     }
 
-    public override string _GetTooltip(Vector2 atPosition) => Tooltips?[Mathf.RoundToInt(NotchAt(atPosition.X))] ?? "";
+    public override string _GetTooltip(Vector2 atPosition)
+    {
+        int notch = Mathf.RoundToInt(NotchAt(atPosition.X));
+        return Tooltips is not null && notch < Tooltips.Length ? Tooltips[notch] : "";
+    }
 
     private float NotchAt(float x)
     {
@@ -102,8 +122,8 @@ public partial class TopPanelSwitch : Control
                 else if (_drag)
                 {
                     _drag = false;
-                    // A click changes sides; a drag goes to the nearer end.
-                    int chosen = _moved ? Mathf.RoundToInt(_at) : 1 - _value;
+                    // A click changes sides (more notches: the nearest one); a drag goes to the nearest notch.
+                    int chosen = _moved ? Mathf.RoundToInt(_at) : Count == 2 ? 1 - _value : Mathf.RoundToInt(NotchAt(button.Position.X));
                     bool changed = chosen != _value;
                     _value = chosen;
                     if (changed)

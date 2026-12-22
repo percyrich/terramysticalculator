@@ -51,6 +51,14 @@ public sealed record PlayerState(
                                        // (the Altar laid there instead gives back what it cost beyond its 3)
     int? WitchesTownBonusHex = null,   // Witches with Raven's Blunder: a town just formed (its key's hex), its bonus
                                        // still to choose: 5 VP or 3 steps on a track (ChooseTownBonus)
+    int LandscapeIdea = 0,             // a fan faction's landscape idea (1 = the first; 0: none), chosen as it joins (LandscapeSets)
+    LandscapeSide LandscapeSide = LandscapeSide.A, // a two-sided landscape's side up, once placed (LandscapeSets)
+    int FlockingStepsLeft = 0,         // Nafghar's Chash Dallah: Flocking Office income steps still offered
+    bool SiphonUsed = false,           // Nafghar's Children of the Wyrm: their Siphon's token already given for their last build
+    int MirageRecallsOwed = 0,         // Nafghar's Djinni: priests their Mirage Gallery may still take back from the cult board
+    bool HourglassResting = false,     // Nafghar's Time Travellers: their Perpetual Hourglass placed this turn (no power yet)
+    Terrain? PolestarReturnHome = null, // IKM's Shapeshifters: their home before the Spectral Polestar moved it; back at
+                                       // their next pass, unless their stronghold moves it first
     // ---------- Fan factions ----------
     int Lamps = 0,                     // Djinni: magic lamps left (SwapTracks)
     int Treasures = 0,                 // Goblins: treasure tokens (SpendTreasure)
@@ -74,7 +82,7 @@ public sealed record PlayerState(
     int Pyro = 0,                      // Firewalkers: the pyro token's place on the VP track (never ahead of their VP)
     ValueList<Terrain>? Rocks = null,  // Geologists: the terrains covered by glowing rocks on their wheel
     int RockMovesOwed = 0,             // Geologists: spades gained, each a rock to place or remove (MoveRock)
-    bool StartingTownOwed = false,     // Atlanteans: the key token for their starting stronghold, after the first structures
+    bool StartingTownOwed = false,     // Atlanteans: the key token for their starting stronghold, taken before anyone else acts
     int AtlanteansRewards = 0,         // Atlanteans: how many of their town's power thresholds have paid out (0-3)
     ValueList<Track>? TopStepsHeld = null, // tracks where a step onto 10 waits for a key during this action (a town formed
                                            // in it brings one: Rules.ReleaseHeldTopSteps); dropped when the action ends

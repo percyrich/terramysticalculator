@@ -59,7 +59,7 @@ public sealed record ShippingUpgraded(Faction Faction, int Level) : GameEvent;
 public sealed record CarpetRangeIncreased(Faction Faction, int Range) : GameEvent;
 
 // ---------- Power ----------
-public enum PowerSource { Track, NeighbouringBuild, Income, RoundEnd, Town, Stronghold, Cultists, Spades, Shapeshifters, Pyro, Upgrade, Calculator }
+public enum PowerSource { Track, NeighbouringBuild, Income, RoundEnd, Town, Stronghold, Cultists, Spades, Shapeshifters, Pyro, Upgrade, Calculator, Landscape }
 public sealed record PowerGained(Faction Faction, PowerSource Source, int Amount, Power Before, Power After) : GameEvent;
 public sealed record PowerBurned(Faction Faction, Power After) : GameEvent;
 public sealed record PowerOffered(Faction Faction, int Power) : GameEvent;

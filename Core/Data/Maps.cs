@@ -106,10 +106,24 @@ public static class Maps
 
     // ---------- Custom maps ----------
 
-    // A custom map's shape: nine rows alternating 13 and 12 hexes, starting with 12 (twelveTop, as Fire & Ice: 112
-    // hexes) or 13 (as the original: 113).
-    public static MapLayout CustomLayout(bool twelveTop) =>
-        new(new ValueList<int>(Enumerable.Range(0, 9).Select(row => (row % 2 == 0) == twelveTop ? 12 : 13)));
+    // A custom map's shape: nine rows alternating 13 and 12 hexes, starting with 13 (ThirteenTop, as the original: 113
+    // hexes) or 12 (TwelveTop, as Fire & Ice: 112); or ten rows alternating 14 and 13, starting with 14 (FourteenTop:
+    // 135, room for a fifth player's map).
+    public static MapLayout CustomLayout(CustomShape shape) => shape switch
+    {
+        CustomShape.TwelveTop => new(new ValueList<int>(Enumerable.Range(0, 9).Select(row => row % 2 == 0 ? 12 : 13))),
+        CustomShape.FourteenTop => new(new ValueList<int>(Enumerable.Range(0, 10).Select(row => row % 2 == 0 ? 14 : 13))),
+        _ => new(new ValueList<int>(Enumerable.Range(0, 9).Select(row => row % 2 == 0 ? 13 : 12))),
+    };
+
+    public static MapLayout CustomLayout(bool twelveTop) => CustomLayout(twelveTop ? CustomShape.TwelveTop : CustomShape.ThirteenTop);
+
+    // Which custom shape this layout is (null: none of them).
+    public static CustomShape? CustomShapeOf(MapLayout layout) =>
+        Enum.GetValues<CustomShape>().Where(shape => CustomLayout(shape).Equals(layout)).Select(shape => (CustomShape?)shape).FirstOrDefault();
+
+    // The refusal for a map of any other shape.
+    public const string CustomShapeRule = "A custom map has nine rows of 13 and 12 hexes in turn, or ten of 14 and 13.";
 
     // A map as text, as ChooseCustomMap carries it: one letter per hex (as in Parse), rows separated by '/'.
     public static string Rows(MapLayout layout, IReadOnlyList<Terrain> terrain)

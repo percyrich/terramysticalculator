@@ -21,7 +21,7 @@ public static partial class Rules
         if (!state.IsInGame(faction))
             return MoveResult.Rejected(state, $"The {Name(faction)} are not in the game.");
         var player = state[faction];
-        var landscape = Landscapes.Name(faction);
+        var landscape = LandscapeSets.Name(state, faction);
         if (player.LandscapeOffers.HasFlag(LandscapeOffer.Portal))
             return PlacePortal(state, faction, hex);
         if (state.Phase == Phase.RoundEndSpades)
@@ -30,7 +30,7 @@ public static partial class Rules
             return refusal;
         if (state.HasLandscape(faction))
             return MoveResult.Rejected(state, $"The {Name(faction)} have already placed their {landscape}.");
-        if (faction == Faction.ChaosMagicians)
+        if (faction == Faction.ChaosMagicians && !IsIkm(state))
             return MoveResult.Rejected(state, $"The {Name(faction)} place their {landscape} only as their stronghold is built.");
         if (PrerequisiteMissing(state, faction) is string missing)
             return MoveResult.Rejected(state, missing);
@@ -40,7 +40,7 @@ public static partial class Rules
             return MoveResult.Rejected(state, "That hex is already occupied.");
         if (state.PlacedKeys.Any(key => key.Hex == hex))
             return MoveResult.Rejected(state, "A key lies on that hex.");
-        if (Landscapes.OnRiver(faction))
+        if (LandscapeSets.OnRiver(state, faction))
             return PlaceOnRiver(state, faction, hex);
         if (state.HexTerrain[hex] == Terrain.River)
             return MoveResult.Rejected(state, $"The {Name(faction)}' {landscape} goes on land.");
@@ -163,7 +163,7 @@ public static partial class Rules
     // (Mermaids; a free one while spending them) or 1 priest (Riverwalkers).
     private static MoveResult PlaceOnRiver(GameState state, Faction faction, int hex)
     {
-        var landscape = Landscapes.Name(faction);
+        var landscape = LandscapeSets.Name(state, faction);
         if (state.HexTerrain[hex] != Terrain.River)
             return MoveResult.Rejected(state, $"The {Name(faction)}' {landscape} goes on a river hex.");
         if (!state.Layout.Neighbours(hex).Any(n => OwnsBuildingAt(state, faction, n)))
@@ -171,7 +171,7 @@ public static partial class Rules
         var events = new List<GameEvent>();
         var warnings = new List<Issue>();
         GameState next;
-        if (faction == Faction.Mermaids && state.SpadesPending && state.ActivePlayer == faction && state[faction].SpadesOwed > 0)
+        if (LandscapeSets.OnRiverForASpade(state, faction) && state.SpadesPending && state.ActivePlayer == faction && state[faction].SpadesOwed > 0)
         {
             events.Add(new SpadesSpent(faction, hex, Terrain.River, Terrain.River, Landscapes.MermaidsSpades, 0));
             next = state.WithPlayer(state[faction] with { SpadesOwed = state[faction].SpadesOwed - Landscapes.MermaidsSpades })
@@ -184,7 +184,7 @@ public static partial class Rules
         }
         if (CheckAction(state, faction) is { } refusal)
             return refusal;
-        if (faction == Faction.Mermaids)
+        if (LandscapeSets.OnRiverForASpade(state, faction))
         {
             next = PaySpades(state, faction, hex, Landscapes.MermaidsSpades, events, warnings);
             next = ScoreSpades(next, faction, hex, Landscapes.MermaidsSpades, events);
@@ -227,6 +227,10 @@ public static partial class Rules
         events.Add(new LandscapePlaced(piece, hex));
         next = NeighboursGainPower(next, faction, hex, events);
         var here = new PointsArea.Landscape(hex);
+        if (LandedIkm(next, faction, events) is GameState ikm) // IKM's revisions, where they differ (Rules.LandscapesIkm.cs)
+            return ikm;
+        if (LandedNafghar(next, faction, hex, events) is GameState nafghar) // Nafghar's (Rules.LandscapesNafghar.cs)
+            return nafghar;
         var player = next[faction];
         switch (faction)
         {
@@ -268,7 +272,7 @@ public static partial class Rules
     // The Chaos Magicians' stronghold built: their portal is offered, if it can go anywhere.
     private static GameState OfferPortal(GameState state, Faction faction, List<GameEvent> events)
     {
-        if (!state.Options.Landscapes || state.HasLandscape(faction)
+        if (!state.Options.Landscapes || state.HasLandscape(faction) || IsIkm(state) // (IKM: placed like any landscape)
             || !Enumerable.Range(0, state.Layout.HexCount).Any(hex => state.HexTerrain[hex] == Terrain.Wasteland && !state.IsOccupied(hex)))
             return state;
         return Offer(state, faction, LandscapeOffer.Portal, events);
@@ -277,19 +281,19 @@ public static partial class Rules
     // Why the faction can't place its landscape yet (its prerequisite isn't on the map), or null.
     private static string? PrerequisiteMissing(GameState state, Faction faction)
     {
-        if (Landscapes.Prerequisite(faction) is not { } needed)
+        if (LandscapeSets.Prerequisite(state, faction) is not { } needed)
             return null;
         var have = state.HexesBuiltOnBy(faction).Count(hex => state.Map[hex]!.Value.Kind == needed.Kind);
         return have >= needed.Count
             ? null
-            : $"The {Name(faction)} need {Landscapes.PrerequisiteText(faction)} on the map before placing their {Landscapes.Name(faction)}.";
+            : $"The {Name(faction)} need {LandscapeSets.PrerequisiteText(state, faction)} on the map before placing their {LandscapeSets.Name(state, faction)}.";
     }
 
     // Setup's check: a higher building of the same line counts (a sanctuary was a temple; a temple or stronghold was a
     // trading post).
     private static bool PrerequisiteMetInSetup(GameState state, Faction faction)
     {
-        if (Landscapes.Prerequisite(faction) is not { } needed)
+        if (LandscapeSets.Prerequisite(state, faction) is not { } needed)
             return true;
         var kinds = state.HexesBuiltOnBy(faction).Select(hex => state.Map[hex]!.Value.Kind).ToList();
         bool Above(PieceKind kind, PieceKind wanted) =>
@@ -302,7 +306,8 @@ public static partial class Rules
     public static ValueList<int> SpadedLandscapeTargets(GameState state, Faction faction)
     {
         if (!state.Options.Landscapes || state.Phase != Phase.Playing || !state.IsInGame(faction) || state.HasLandscape(faction)
-            || faction == Faction.ChaosMagicians || Landscapes.OnRiver(faction) || PrerequisiteMissing(state, faction) is not null)
+            || (faction == Faction.ChaosMagicians && !IsIkm(state)) || LandscapeSets.OnRiver(state, faction) || !LandscapeSets.HasOne(state, faction)
+            || PrerequisiteMissing(state, faction) is not null)
             return ValueList<int>.Empty;
         return new(state.SpadedHexes.Where(hex => !state.IsOccupied(hex) && state[faction].CanBuildOn(state.HexTerrain[hex])));
     }
@@ -333,6 +338,8 @@ public static partial class Rules
             return MoveResult.Rejected(state, $"The {Name(move.Player)} have no free move of their home terrain.");
         if (!Terrains.IsBasic(move.To))
             return MoveResult.Rejected(state, $"The {Name(move.Player)}' home must be one of the seven basic terrains, not {move.To}.");
+        if (IsIkm(state) && !LandscapeShapeshiftTargets(state, move.Player).Contains(move.To)) // IKM: the hex's old terrain, or nearest
+            return MoveResult.Rejected(state, $"The {Name(move.Player)}' home can move only to {string.Join(" or ", LandscapeShapeshiftTargets(state, move.Player))}.");
         if (state.Players.FirstOrDefault(other => other.Home == move.To) is PlayerState owner)
             return MoveResult.Rejected(state, owner.Faction == move.Player
                 ? $"{move.To} already is the {Name(move.Player)}' home terrain."
@@ -341,6 +348,7 @@ public static partial class Rules
         {
             ShapeshifterHome = move.To,
             LandscapeOffers = player.LandscapeOffers & ~LandscapeOffer.Shapeshift,
+            PolestarReturnHome = IsIkm(state) ? player.Home : null, // IKM: back at their next pass
         });
         return MoveResult.Ok(next);
     }
@@ -376,6 +384,7 @@ public static partial class Rules
             SpadeUpgrades = player.SpadeUpgrades + 1,
             LandscapeOffers = player.LandscapeOffers & ~LandscapeOffer.Spades,
         };
+        paid = AnotherSpadeUpgrade(paid); // IKM: the second one, if offered (Rules.LandscapesIkm.cs)
         var next = GainVictoryPoints(state.WithPlayer(paid), faction, Factions.SpadeUpgradeVictoryPoints(faction), events,
             new PointsArea.Spades(), new PointsArea.Spades());
         return MoveResult.Ok(next, events, DebtWarning(paid));
@@ -456,7 +465,7 @@ public static partial class Rules
             return false;
         var keys = state.PlacedKeys.Count(key => key.Owner == faction && group.Contains(key.Hex));
         var power = group.Sum(hex => Factions.BuildingPower(faction, state.Map[hex]!.Value.Kind));
-        return keys >= 1 && keys < Landscapes.SwarmlingsMaxKeys && power >= powerNeeded * (keys + 1);
+        return keys >= 1 && keys < Landscapes.SwarmlingsMaxKeys && power >= CityPowerNeeded(state, powerNeeded, keys + 1);
     }
 
     // Setup: a Swarmlings' group with their Breeding Ground may hold up to 4 keys, each with power for it.
@@ -468,6 +477,6 @@ public static partial class Rules
         var buildings = BuildingsIn(state, group);
         var needed = TownPowerNeeded(state, faction);
         var power = buildings.Sum(hex => Factions.BuildingPower(faction, state.Map[hex]!.Value.Kind));
-        return IsTown(state, faction, buildings, needed) && power >= needed * keys;
+        return IsTown(state, faction, buildings, needed) && power >= CityPowerNeeded(state, needed, keys);
     }
 }

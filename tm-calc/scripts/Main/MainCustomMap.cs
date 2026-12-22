@@ -147,7 +147,7 @@ public partial class Main
             return;
         }
         _mapSavePath = path;
-        _customMap.Replace(loaded.TwelveTop, map.HexTerrain);
+        _customMap.Replace(loaded.Shape, map.HexTerrain);
         ShowNote($"Loaded {Path.GetFileName(path)}");
     }
 
@@ -161,7 +161,7 @@ public partial class Main
         GameState now = _history.Current;
         if (was.ChosenMap != MapId.Custom || now.Phase != Phase.ChoosingMap || now.ChosenMap is not null || _customMap is null)
             return;
-        _customMap.Load(was.Layout.RowLengths[0] == 12, was.HexTerrain);
+        _customMap.Load(Maps.CustomShapeOf(was.Layout) ?? CustomShape.ThirteenTop, was.HexTerrain);
         _customMapOpen = true;
     }
 }

@@ -10,8 +10,8 @@ namespace TMCalc;
 // chosen lit white (River at first). A map on the right, river hexes only at first (MapView, MapId.Custom): a click on
 // a hex paints it with the chosen terrain, and dragging with the button held paints every hex passed over (River
 // paints a hex back to river); the hex under the pointer is outlined white. Over the map, a bar in the top panel's
-// style (its frame and stone, TopPanelArt.DrawerBacking): Back (BackPressed) and the 13-top / 12-top switch
-// (TopPanelSwitch: which rows are long, Maps.CustomLayout; switching clears the map) on the left; Save, Save as and Load
+// style (its frame and stone, TopPanelArt.DrawerBacking): Back (BackPressed) and the 13-top / 12-top / 14-top switch
+// (TopPanelSwitch: which rows are long, Maps.CustomLayout and CustomShape; switching clears the map) on the left; Save, Save as and Load
 // (SaveRequested, SaveAsRequested, LoadRequested: Main writes and reads the .tmmap file, Core.MapFile; a map loaded
 // comes in with Replace) in the middle; Proceed (ProceedPressed with the map as text, Maps.Rows) on the right, disabled
 // until every terrain has Config.CustomMapMinimumHexes hexes (its tooltip says what is missing). Undo and Redo (Main's Ctrl+Z / Ctrl+Y and the top panel's keys, while open) take back and redo
@@ -40,21 +40,21 @@ public partial class CustomMapEditor : Node2D
     [Export] public Vector2 FileKeySize { get; set; } = new(150, 66);   // Save, Save as, Load
     [Export] public float KeyGap { get; set; } = 14f;                   // between the bar's keys (and the switch)
     [Export] public int KeyFontSize { get; set; } = 26;
-    [Export] public Vector2 SwitchSize { get; set; } = new(300, 76);    // panel pixels
+    [Export] public Vector2 SwitchSize { get; set; } = new(420, 76);    // panel pixels (three notches)
     [Export] public int SwitchFontSize { get; set; } = 22;
     [Export] public Color FrameColour { get; set; } = IconArt.PowerPurple;
     [ExportGroup("")]
 
-    public bool TwelveTop => _twelveTop;
-    public MapLayout Layout => Maps.CustomLayout(_twelveTop);
+    public CustomShape Shape => _shape;
+    public MapLayout Layout => Maps.CustomLayout(_shape);
     public IReadOnlyList<Terrain> Hexes => _hexes;
     public List<(Terrain Terrain, int Missing)> Shortfall => Maps.Shortfall(_hexes);
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
 
-    private sealed record Snapshot(bool TwelveTop, Terrain[] Hexes);
+    private sealed record Snapshot(CustomShape Shape, Terrain[] Hexes);
 
-    private bool _twelveTop;
+    private CustomShape _shape;
     private Terrain[] _hexes = System.Array.Empty<Terrain>();
     private Terrain _brush = Terrain.River;
     private readonly Stack<Snapshot> _undo = new(), _redo = new();
@@ -78,27 +78,27 @@ public partial class CustomMapEditor : Node2D
 
     // Shows this map (e.g. the custom map an undo has just taken back), unless it is the one already here (whose undo
     // steps are kept then); otherwise the undo steps start again.
-    public void Load(bool twelveTop, IReadOnlyList<Terrain> hexes)
+    public void Load(CustomShape shape, IReadOnlyList<Terrain> hexes)
     {
         if (_map is null)
             Make();
-        if (twelveTop == _twelveTop && hexes.SequenceEqual(_hexes))
+        if (shape == _shape && hexes.SequenceEqual(_hexes))
             return;
         _undo.Clear();
         _redo.Clear();
-        Restore(new Snapshot(twelveTop, hexes.ToArray()));
+        Restore(new Snapshot(shape, hexes.ToArray()));
     }
 
     // A map loaded from a file: it replaces this one as one undo step (Undo brings this one back).
-    public void Replace(bool twelveTop, IReadOnlyList<Terrain> hexes)
+    public void Replace(CustomShape shape, IReadOnlyList<Terrain> hexes)
     {
         if (_map is null)
             Make();
-        if (twelveTop == _twelveTop && hexes.SequenceEqual(_hexes))
+        if (shape == _shape && hexes.SequenceEqual(_hexes))
             return;
         _undo.Push(Now());
         _redo.Clear();
-        Restore(new Snapshot(twelveTop, hexes.ToArray()));
+        Restore(new Snapshot(shape, hexes.ToArray()));
     }
 
     public bool Undo() => Step(_undo, _redo);
@@ -113,7 +113,7 @@ public partial class CustomMapEditor : Node2D
         return true;
     }
 
-    private Snapshot Now() => new(_twelveTop, _hexes.ToArray());
+    private Snapshot Now() => new(_shape, _hexes.ToArray());
 
     // ---------- Making it ----------
 
@@ -143,14 +143,15 @@ public partial class CustomMapEditor : Node2D
         _bar.AddChild(_back);
         _switch = new TopPanelSwitch
         {
-            Name = "Rows", Labels = new[] { "13-top", "12-top" }, LabelSize = SwitchFontSize, Frame = FrameColour,
+            Name = "Rows", Labels = new[] { "13-top", "12-top", "14-top" }, LabelSize = SwitchFontSize, Frame = FrameColour,
             Tooltips = new[]
             {
                 "13-top: the top row has 13 hexes, as the original map (113 hexes). Switching clears the map.",
                 "12-top: the top row has 12 hexes, as Fire & Ice (112 hexes). Switching clears the map.",
+                "14-top: ten rows of 14 and 13 hexes (135 hexes), room for a bigger map. Switching clears the map.",
             },
         };
-        _switch.ValueChosen += side => Switch(side == 1);
+        _switch.ValueChosen += notch => Switch((CustomShape)notch);
         _bar.AddChild(_switch);
         _save = new TopPanelTextKey { Name = "Save", Text = "Save", FontSize = KeyFontSize, TooltipText = "Save this map (Ctrl+S)" };
         _save.Pressed += () => EmitSignal(SignalName.SaveRequested);
@@ -169,7 +170,7 @@ public partial class CustomMapEditor : Node2D
         };
         _bar.AddChild(_proceed);
 
-        _twelveTop = false;
+        _shape = CustomShape.ThirteenTop;
         _hexes = Enumerable.Repeat(Terrain.River, Layout.HexCount).ToArray();
         _switch.Value = 0;
         Rebuild();
@@ -221,7 +222,7 @@ public partial class CustomMapEditor : Node2D
     private void Refresh()
     {
         _wheel.ShowPicker(Terrains.Wheel[0], _brush);
-        _switch.Value = _twelveTop ? 1 : 0;
+        _switch.Value = (int)_shape;
         List<(Terrain Terrain, int Missing)> missing = Shortfall;
         _proceed.Disabled = missing.Count > 0;
         _proceed.TooltipText = missing.Count == 0
@@ -233,20 +234,20 @@ public partial class CustomMapEditor : Node2D
 
     // ---------- Changes ----------
 
-    // The other rows long: a blank map of that shape (an undo step, so it can be taken back).
-    private void Switch(bool twelveTop)
+    // Another shape: a blank map of it (an undo step, so it can be taken back).
+    private void Switch(CustomShape shape)
     {
-        if (twelveTop == _twelveTop)
+        if (shape == _shape)
             return;
         _undo.Push(Now());
         _redo.Clear();
-        Restore(new Snapshot(twelveTop, Enumerable.Repeat(Terrain.River, Maps.CustomLayout(twelveTop).HexCount).ToArray()));
+        Restore(new Snapshot(shape, Enumerable.Repeat(Terrain.River, Maps.CustomLayout(shape).HexCount).ToArray()));
     }
 
     private void Restore(Snapshot snapshot)
     {
-        bool reshaped = snapshot.TwelveTop != _twelveTop || snapshot.Hexes.Length != _hexes.Length;
-        _twelveTop = snapshot.TwelveTop;
+        bool reshaped = snapshot.Shape != _shape || snapshot.Hexes.Length != _hexes.Length;
+        _shape = snapshot.Shape;
         _hexes = snapshot.Hexes.ToArray();
         if (reshaped)
             Rebuild();

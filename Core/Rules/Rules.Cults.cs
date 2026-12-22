@@ -27,6 +27,10 @@ public static partial class Rules
         }
         if (player.PriestSupply.Count == 0)
         {
+            if (EsotericBazaar(state, faction, events, warnings) is GameState bazaar) // Nafghar's Esoteric Bazaar: 2 workers
+                return bazaar;
+            if (MirageGallery(state, faction, events) is GameState mirage) // Nafghar's Mirage Gallery: a priest back from the cult board
+                return mirage;
             warnings.Add(new Issue(Severity.Note, $"The {Name(faction)} have no priests left in their supply, so gain none."));
             return state;
         }
@@ -349,7 +353,7 @@ public static partial class Rules
         });
         next = DescendTrack(next, move.Player, move.Track, steps, events);
         // Acolytes with their Altar of Sacrifice: power for the reward steps left (not when paying for the Altar).
-        if (move.Player == Faction.Acolytes && !player.AltarStepsToPay && next.HasLandscape(move.Player))
+        if (move.Player == Faction.Acolytes && !player.AltarStepsToPay && next.HasLandscape(move.Player) && !IsIkm(next))
             next = DescentRewards(next, move.Player, before, next[move.Player].TrackSteps[(int)move.Track], events);
         return MoveResult.Ok(next, events, MoveResult.NoIssues);
     }

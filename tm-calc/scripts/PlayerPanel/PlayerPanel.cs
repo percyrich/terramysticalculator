@@ -62,12 +62,19 @@ public partial class PlayerPanel : Node2D
     [Export] public float UpgradeHitEdgeWidth { get; set; } = 1.5f;
     [Export] public float UpgradeHitCornerRadius { get; set; } = 10f;
     // The Prospectors' golden spade in place of the spade and its rate, as on their stronghold row: "4 coins ⇒ golden
-    // spade", centred ProspectorsSpadeOffset in Spades, ProspectorsSpadeSpacing between the parts; what each spade brings
-    // (power, VP) under it, ProspectorsGainSpacing apart, no plus signs.
+    // spade", centred ProspectorsSpadeOffset in Spades, ProspectorsSpadeGap between the drawings (that row's 6 for its 64 px
+    // icons); what each spade brings (1 power, 1 VP, the 1s written) under it, ProspectorsGainSpacing apart
+    // (centre to centre), the gap between the two under the golden spade's middle. Their icons are smaller than the other
+    // upgrade costs' (48), so the VP stays inside the section.
     [Export] public Vector2 ProspectorsSpadeOffset { get; set; } = new(-5, -72);
-    [Export] public float ProspectorsSpadeSpacing { get; set; } = 52f;
+    [Export] public float ProspectorsSpadeGap { get; set; } = 5f;
     [Export] public int ProspectorsSpadeIconSize { get; set; } = 56;
-    [Export] public float ProspectorsGainSpacing { get; set; } = 60f;
+    [Export] public float ProspectorsGainSpacing { get; set; } = 40f;
+    [Export] public int ProspectorsGainIconSize { get; set; } = 38;
+    [Export] public int ProspectorsGainFontSize { get; set; } = 32;
+    // Its VP icon moved this far across (negative: left) from where the row put it; up or down so its 1 is level with
+    // the power's 1.
+    [Export] public float ProspectorsPointsShift { get; set; } = -8f;
 
     // The Dwarves' tunnel and the Fakirs' carpet in place of shipping: the icon alone (no number) in a ResourceBundle on
     // ReachIcon, TunnelIconSize or CarpetIconSize; on ReachNumber the tunnel's cost (a ResourceBundle, SideCostIconSize
@@ -516,6 +523,7 @@ public partial class PlayerPanel : Node2D
     // supply while one must be placed now.
     public void ShowBridgeSupply(int left, PlayerColour colour, bool mustPlace)
     {
+        _bridgeColour = colour; // (the compact row's measure of the full bank: PlayerPanelCompactRow.cs)
         while (_supplyBridges.Count > left)
         {
             _supplyBridges[^1].QueueFree();

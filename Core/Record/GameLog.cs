@@ -277,14 +277,14 @@ public static class GameLog
             // Setting up
             ChooseGame m => $"Terra Mystica: {Options(m.Options ?? GameOptions.All)}",
             ChooseMap m => $"Map: {Maps.Name(m.Map)}",
-            ChooseCustomMap => $"Map: custom ({(after.Layout.RowLengths[0] == 12 ? "12" : "13")}-top)",
+            ChooseCustomMap => $"Map: custom ({after.Layout.RowLengths[0]}-top)",
             ChooseRoundTile m => $"Round {First<RoundTileChosen>()?.Round}: {Short(RoundTiles.Describe(m.Tile))}",
             ConfirmRoundTiles => "Round tiles confirmed",
             AddPassTile m when s.Phase == Phase.ChoosingFactions && s.Players.FirstOrDefault(p => p.ExtraBankTileOwed) is PlayerState archivists
                 => $"{Name(archivists.Faction)} add a pass tile to the bank ({Short(PassTiles.Describe(m.Tile))})",
             AddPassTile m => $"Pass tile added ({Short(PassTiles.Describe(m.Tile))})",
             ConfirmPassTiles => $"Pass tiles confirmed: {after.PassTileBank.Count} pass tiles, {after.FactionCount} faction{(after.FactionCount == 1 ? "" : "s")}",
-            AddPlayer m => $"{Name(m.Faction)} join the game, in place {after.Players.Count}",
+            AddPlayer m => $"{Name(m.Faction)} join the game, in place {after.Players.Count}{LandscapeSets.ChoiceNote(after, m.Faction)}",
             ChooseStartingTerrain m => $"{Name(m.Player)} start on {m.Terrain}",
             ConfirmFactions => $"Turn order: {string.Join(", ", after.TurnOrder.Select(f => Name(f)))}",
             AdjustStartingVictoryPoints m => $"{Name(m.Player)}: Starting VP {s[m.Player].VictoryPoints} → {after[m.Player].VictoryPoints}",
@@ -319,7 +319,8 @@ public static class GameLog
             TakePowerAction m => $"{Name(m.Player)} take a power action ({PowerActions.Describe(m.Action)}){(m.PayWithCoins ? ", paying in coins" : "")}",
             SwapTracks m => $"{Name(m.Player)} swap their {m.A} and {m.B} steps (book action)",
             SpendTreasure m => $"{Name(m.Player)} spend a treasure on their {(m.Kind is PieceKind.Stronghold or PieceKind.Sanctuary ? "stronghold/sanctuary" : Noun(m.Kind) + "s")} ({TreasureGain(s, m, events, after)})",
-            AdvanceIncomeTrack m => $"{Name(m.Player)} advance their income track to {First<IncomeTrackAdvanced>()?.Step} (book action)",
+            AdvanceIncomeTrack m => $"{Name(m.Player)} advance their income track to {First<IncomeTrackAdvanced>()?.Step} ({(s.IsInGame(m.Player) && s[m.Player].LandscapeOffers.HasFlag(LandscapeOffer.IncomeSteps) ? LandscapeSets.Name(s, m.Player) : "book action")})",
+            SpendTreasureAtShrine m => $"{Name(m.Player)} spend a treasure at their {LandscapeSets.Name(s, m.Player)} for priests ({m.Track})",
             BonusMoveBridge m => $"{Name(m.Player)} move a bridge from {Hex(m.FromA)}–{Hex(m.FromB)} to {Hex(m.ToA)}–{Hex(m.ToB)} ({Source(m.Source)})",
             BonusTokensToBowlThree m => $"{Name(m.Player)} move {Plural(m.Count, "power token")} from bowl 1 to bowl 3 ({Source(m.Source)})",
             BonusCoinsForTradingPosts m => $"{Name(m.Player)} take {Plural(First<CoinGained>() is CoinGained c ? c.NewCoins - s[m.Player].Coins : 0, "coin")} for opponents' trading posts ({Source(m.Source)})",
@@ -363,7 +364,10 @@ public static class GameLog
                 : $"{Name(m.Player)} pay steps on {m.Track}",
             AnswerTokenOffer m => m.Accept ? $"{Name(m.Player)} pay 1 VP for a new power token" : $"{Name(m.Player)} decline the power token",
             ChoosePriest m => m.Unlock is Terrain unlocked ? $"{Name(m.Player)} unlock {unlocked}" : $"{Name(m.Player)} take the priest",
-            PlaceLandscape m => $"{Name(m.Player)} place their {Landscapes.Name(m.Player)} at {Hex(m.Hex)}{Transformed(events)}",
+            RecallPriest m => m.Track is Track recalled
+                ? $"{Name(m.Player)} take back their priest from {recalled} ({LandscapeSets.Name(s, m.Player)})"
+                : $"{Name(m.Player)} leave their priests on the cult board ({LandscapeSets.Name(s, m.Player)})",
+            PlaceLandscape m => $"{Name(m.Player)} place their {LandscapeSets.Name(s, m.Player)}{LandscapeSets.SideNote(s, m.Player, m.Side)} at {Hex(m.Hex)}{Transformed(events)}",
             DeclineLandscapeBonus m => $"{Name(m.Player)} decline what their {Landscapes.Name(m.Player)} offers",
             LandscapeShapeshift m => $"{Name(m.Player)} move their home to {m.To} for free ({Landscapes.Name(m.Player)})",
             TakeCoinInstead m => $"{Name(m.Player)} take 1 coin instead of the power ({Landscapes.Name(m.Player)})",
@@ -372,6 +376,9 @@ public static class GameLog
             StoreInTreasury m => m.Coins + m.Workers + m.Priests == 0 ? $"{Name(m.Player)} keep everything out of their Safe"
                 : $"{Name(m.Player)} put {Stored(m.Coins, m.Workers, m.Priests)} in their Safe",
             ChooseForSafe m => $"{Name(m.Player)} choose {Stored(m.Coins, m.Workers, m.Priests)} for their Safe",
+            TakeFromSafe m => m.Coins + m.Workers == 0
+                ? $"{Name(m.Player)} take nothing out of their Safe ({LandscapeSets.Name(s, m.Player)})"
+                : $"{Name(m.Player)} take {Stored(m.Coins, m.Workers, 0)} out of their Safe, doubled ({LandscapeSets.Name(s, m.Player)})",
             SkipFreeDwelling m => $"{Name(m.Player)} give up their free dwelling{(m.Player == Faction.SnowShamans ? "s" : "")}",
             TakeStartingSteps m => $"{Name(m.Player)} take their starting steps on {m.Track}",
             PlaceFreeDwelling m => $"{Name(m.Dwelling.Owner)} place a free dwelling at {Hex(m.Hex)}",
@@ -428,8 +435,10 @@ public static class GameLog
                 : $"{Name(m.Player)} unlock {m.Terrain}",
             EditHome m => $"{Name(m.Player)} home: {m.Terrain}",
             EditLandscape m => m.Hex is int on
-                ? $"{Name(m.Player)} {Landscapes.Name(m.Player)} at {Hex(on)}"
-                : $"{Name(m.Player)} {Landscapes.Name(m.Player)} taken off the map",
+                ? $"{Name(m.Player)} {LandscapeSets.Name(s, m.Player)}{LandscapeSets.SideNote(s, m.Player, m.Side)} at {Hex(on)}"
+                : $"{Name(m.Player)} {LandscapeSets.Name(s, m.Player)} taken off the map",
+            EditLandscapeIdea m => $"{Name(m.Player)} landscape: {LandscapeSets.Name(after, m.Player)}",
+            AltarVolcano m => $"{Name(m.Player)} make {Hex(m.Hex)} Volcano with a cult bonus spade ({Landscapes.Name(m.Player)})",
             FinishSetup => "Setup done",
             PlaceNeutralDwelling m => $"Neutral dwelling at {Hex(m.Hex)}",
             TakePassTileCoin m => $"Coins on pass tile {m.Tile + 1}: {s.PassTileCoins[m.Tile]} → {after.PassTileCoins[m.Tile]}",
@@ -710,7 +719,7 @@ public static class GameLog
         if (options.FireAndIce)
             parts.Add("Fire & Ice");
         if (options.Landscapes)
-            parts.Add("special landscapes");
+            parts.Add("special landscapes" + LandscapeSets.OptionsNote(options));
         if (options.FinalScoring is FinalScoringTile tile)
             parts.Add($"final scoring: {TileName(tile)}");
         return parts.Count == 0 ? "base game" : string.Join(", ", parts);

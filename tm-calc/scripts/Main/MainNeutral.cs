@@ -47,6 +47,7 @@ public partial class Main
         Sync<int>(_neutralDwellings, calculator ? state.Neutrals.Hexes : Enumerable.Empty<int>(), NeutralPiece.Dwelling, (sprite, hex) =>
         {
             sprite.GlobalPosition = _map.Hex(hex).GlobalPosition;
+            sprite.Scale = Vector2.One * MapToPieces; // (a shrunk map: MainMaps.FitMap)
             sprite.ZIndex = MapDepth(state, hex); // row by row, as the structures (MainPieces)
         });
         Sync<(int HexA, int HexB)>(_neutralBridges, calculator ? state.Neutrals.Bridges : Enumerable.Empty<(int HexA, int HexB)>(), NeutralPiece.Bridge, (sprite, edge) =>

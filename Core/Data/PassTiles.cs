@@ -42,7 +42,7 @@ public static class PassTiles
     public static int PassVictoryPoints(GameState state, Faction faction, int id)
     {
         var tile = All[id];
-        var buildings = state.Map.Count(piece => piece is { } p && p.Owner == faction && tile.PassScoredBuildings.Contains(Landscapes.CountsAs(p)));
+        var buildings = state.Map.Count(piece => piece is { } p && p.Owner == faction && tile.PassScoredBuildings.Contains(LandscapeSets.CountsAs(state, p)));
         return buildings * tile.PassVictoryPointsPerBuilding + state[faction].Shipping * tile.PassVictoryPointsPerShipping;
     }
 

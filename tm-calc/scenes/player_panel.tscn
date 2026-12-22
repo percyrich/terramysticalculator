@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://dbiseeb2xv8nv" path="res://scripts/PlayerPanel/PlayerPanel.cs" id="1_kuknk"]
 [ext_resource type="Script" uid="uid://b0c8k625w1q1b" path="res://scripts/PlayerPanel/BackingSprite.cs" id="2_v2u8l"]
-[ext_resource type="Script" path="res://scripts/Parts/PortraitSprite.cs" id="3_ct12v"]
+[ext_resource type="Script" uid="uid://bvejearro2jy2" path="res://scripts/Parts/PortraitSprite.cs" id="3_ct12v"]
 [ext_resource type="Script" uid="uid://dw17e1lvacedg" path="res://scripts/PlayerPanel/CompactLayout.cs" id="3_gn5j6"]
 [ext_resource type="Script" uid="uid://c4v3gwjkykyi1" path="res://scripts/PlayerPanel/PowerBowlsView.cs" id="9_v2u8l"]
 [ext_resource type="Script" uid="uid://cox6dvgaf83k8" path="res://scripts/Parts/ResourceBundle.cs" id="10_64bmn"]
@@ -12,11 +12,12 @@
 
 [node name="PlayerPanel" type="Node2D" unique_id=117943814]
 script = ExtResource("1_kuknk")
-PreviewFaction = 39
+PreviewFaction = 25
 BridgeSpacing = 26.0
 BonusActionStep = Vector2(70, 0)
 CompactGroupSpacing = 60.0
 PriestExchangeArea = Rect2(-135, -85, 225, 63)
+ProspectorsGainSpacing = 60.0
 TunnelIconSize = 36
 CarpetIconSize = 46
 SideCostIconSize = 52
@@ -35,7 +36,7 @@ ScoreBadgeZIndex = 40
 [node name="Background" type="Sprite2D" parent="." unique_id=1246987191]
 centered = false
 script = ExtResource("2_v2u8l")
-PreviewTerrain = 7
+PreviewTerrain = 2
 
 [node name="CompactLayout" type="Node2D" parent="." unique_id=880074140]
 script = ExtResource("3_gn5j6")
@@ -46,7 +47,7 @@ metadata/_custom_type_script = "uid://dw17e1lvacedg"
 centered = false
 script = ExtResource("2_v2u8l")
 Compact = true
-PreviewTerrain = 7
+PreviewTerrain = 2
 
 [node name="Portrait" type="Marker2D" parent="CompactLayout" unique_id=1138415407]
 position = Vector2(160, 94)
@@ -111,10 +112,9 @@ position = Vector2(127, 156)
 [node name="Portrait" type="Sprite2D" parent="." unique_id=212676]
 position = Vector2(160, 94)
 script = ExtResource("3_ct12v")
-Faction = 2
 
 [node name="HaveKeys" type="Node2D" parent="." unique_id=1916097332]
-position = Vector2(141, 492)
+position = Vector2(147, 492)
 script = ExtResource("10_64bmn")
 Kinds = "keys"
 IconSize = 86
@@ -156,7 +156,7 @@ IconSize = 64
 metadata/_custom_type_script = "uid://cox6dvgaf83k8"
 
 [node name="PriestSupply" type="Marker2D" parent="." unique_id=1029149077]
-position = Vector2(61, 547)
+position = Vector2(105, 547)
 
 [node name="BridgeSupply" type="Node2D" parent="." unique_id=8432823]
 position = Vector2(73, 492)
@@ -237,7 +237,7 @@ metadata/_custom_type_script = "uid://cox6dvgaf83k8"
 position = Vector2(200.15, 184)
 scale = Vector2(1.3, 1.3)
 script = ExtResource("10_n4ljo")
-PreviewFaction = 39
+PreviewFaction = 25
 Resolution = 1.75
 IncomeIconSize = 34
 IncomeSpacing = 22.0

@@ -470,6 +470,8 @@ public partial class Main
             return state[Faction.Treasurers].StrongholdBuilt
                 ? $"{Who(Faction.Treasurers)} may put what they just received in their Safe (convert first if wanted): click it above the Safe, then click confirm"
                 : $"{Who(Faction.Treasurers)} may put what they just received in their Safe: click it above the Safe, then click confirm";
+        if (NafgharFanInstruction(state) is string nafghar) // Nafghar's Mirage Gallery, Safe take-out, Glimmering Pool (MainLandscapesNafghar.cs)
+            return nafghar;
         if (Rules.IsStartingStepsTurn(state) && state[state.ActivePlayer!.Value] is PlayerState djinni)
             return $"{Who(djinni.Faction)} must take their starting steps: click a track";
         if (state.IsInGame(Faction.Atlanteans) && state[Faction.Atlanteans].StartingTownOwed)

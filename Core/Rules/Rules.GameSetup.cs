@@ -18,8 +18,8 @@ public static partial class Rules
         var options = move.Options ?? GameOptions.All;
         if (options.FinalScoring is not null && !options.FireAndIce)
             return MoveResult.Rejected(state, "The final scoring tiles are from Fire & Ice, which is not in this game.");
-        if (options.FanFactions && options.Landscapes)
-            return MoveResult.Rejected(state, "The fan factions and the special landscapes can't be played together.");
+        if (options.FanFactionLandscapes && !(options.FanFactions && options.Landscapes))
+            return MoveResult.Rejected(state, "Nafghar's landscapes need both the fan factions and the special landscapes.");
         if (options.SetUpInProgress && options.StartingMode == PlayMode.Free && !options.Calculator)
             return MoveResult.Rejected(state, "A game in progress is set up for Strict or Lenient play, not Free.");
         return MoveResult.Ok(state with
@@ -48,8 +48,8 @@ public static partial class Rules
             return MoveResult.Rejected(state, "The map is not being chosen now.");
         if (Maps.FromRows(move.Rows) is not MapDefinition map)
             return MoveResult.Rejected(state, "That is not a map.");
-        if (!map.Layout.Equals(Maps.CustomLayout(twelveTop: true)) && !map.Layout.Equals(Maps.CustomLayout(twelveTop: false)))
-            return MoveResult.Rejected(state, "A custom map has nine rows of 13 and 12 hexes in turn.");
+        if (Maps.CustomShapeOf(map.Layout) is null)
+            return MoveResult.Rejected(state, Maps.CustomShapeRule);
         if (map.HexTerrain.Any(terrain => terrain != Terrain.River && !Terrains.IsBasic(terrain)))
             return MoveResult.Rejected(state, "A custom map has river and the seven terrains of the wheel only.");
         if (Maps.Shortfall(map.HexTerrain) is { Count: > 0 } missing)
@@ -420,6 +420,7 @@ public static partial class Rules
     private static MoveResult ApplyPlaceStartingDwelling(GameState state, PlaceStartingDwelling move)
     {
         var dwelling = move.Dwelling;
+        state = PastStartingTown(state, dwelling.Owner);
         if (state.Phase != Phase.PlacingDwellings)
             return MoveResult.Rejected(state, "Starting dwellings are only placed before round 1.");
         var atlanteans = dwelling.Owner == Faction.Atlanteans; // their stronghold instead
@@ -449,7 +450,7 @@ public static partial class Rules
         var fromSlot = bank.IndexOf(dwelling);
         var events = new List<GameEvent>();
         var placed = player.WithBank(dwelling.Kind, bank.SetItem(fromSlot, null));
-        if (atlanteans) // their starting town's key token comes once every first structure is down
+        if (atlanteans) // their turn goes on until they take their starting town's key token (NextPlacement, ApplyFormTown)
         {
             placed = placed with { StartingTownOwed = true };
             events.Add(new StartingTownOwed(dwelling.Owner));
@@ -468,13 +469,23 @@ public static partial class Rules
     }
 
     // Next placement at once, or, once every starting dwelling is down (and the Djinni's steps taken), the pass tile
-    // picks: each player once, in reverse turn order.
+    // picks: each player once, in reverse turn order. The Atlanteans stay the active player until they take the key token
+    // for their starting town (ApplyFormTown then comes here again).
     private static GameState NextPlacement(GameState next)
     {
         if (next.PlacementQueue.Count == 0)
             next = next with { Phase = Phase.PickingPassTiles, PlacementQueue = new ValueList<Faction>(next.TurnOrder.Reverse()) };
-        return next with { ActivePlayer = next.PlacementQueue[0] };
+        var founding = next.Players.FirstOrDefault(player => player.StartingTownOwed);
+        return next with { ActivePlayer = founding?.Faction ?? next.PlacementQueue[0] };
     }
+
+    // Older saves have the last placements after the Atlanteans' stronghold (the Chaos Magicians' dwelling, the Djinni's
+    // starting steps) before its key token: still accepted from the next in the queue, so that those saves load.
+    private static GameState PastStartingTown(GameState state, Faction mover) =>
+        state.Phase == Phase.PlacingDwellings && state.PlacementQueue.Count > 0 && state.PlacementQueue[0] == mover
+            && state.Players.Any(player => player.StartingTownOwed)
+            ? state with { ActivePlayer = mover }
+            : state;
 
     // The Djinni's turn in the last placements (their dwellings down): their starting steps, not a dwelling.
     public static bool IsStartingStepsTurn(GameState state) =>

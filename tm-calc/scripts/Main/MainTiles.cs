@@ -121,7 +121,8 @@ public partial class Main
             Vector2 target = TargetFor(placement.Panel is null ? placement with { Offset = placement.Offset * scale } : placement);
             Node2D sprite = FavourSpriteFor(tile, target, scale);
             sprite.ZIndex = placement.Depth + RaiseFor(placement.Panel) + (tile == _hoveredFavour ? FavourHoverRaise : 0);
-            EdgeHighlight.Set(sprite, owed && inBank.Contains(tile) && onTop.Contains(tile) && !held.Contains(tile.Id),
+            EdgeHighlight.Set(sprite, inBank.Contains(tile) && onTop.Contains(tile)
+                    && ((owed && !held.Contains(tile.Id)) || CovenantFavourLit(state, tile.Id)), // (Nafghar's Hall of the Covenant: MainLandscapesNafghar.cs)
                 HighlightArt.Colour.Yellow, glints: 1);
             // Its bonus action (if it has one), crossed out once its holder has used it this round.
             if (sprite is FavourTileView view)
@@ -254,6 +255,8 @@ public partial class Main
                 {
                     if (choosing && _roundTileShown[index] is int gone and >= 0)
                         FlyBackAndFree(old, TileChoice(_roundTileSelect, gone).GetNode<Node2D>("Tile"));
+                    else if (choosing && _roundTileShown[index] == -1 && tile >= 0)
+                        FreeAfterSlide(old); // the blank stays under the tile flying in until it has landed
                     else
                         old.QueueFree();
                 }
@@ -262,6 +265,7 @@ public partial class Main
                 {
                     _roundTileSprites[index] = new Sprite2D { Texture = Art.RoundTileTexture() }; // a blank round
                     marker.AddChild(_roundTileSprites[index]);
+                    marker.MoveChild(_roundTileSprites[index], 0); // under a tile flying back out
                 }
                 else if (tile is int chosen)
                 {
@@ -292,6 +296,14 @@ public partial class Main
         }
     }
 
+    // A blank round tile with a chosen tile flying onto it: gone once the tile has landed.
+    private void FreeAfterSlide(Node2D blank) =>
+        GetTree().CreateTimer(SlideSeconds).Timeout += () =>
+        {
+            if (IsInstanceValid(blank))
+                blank.QueueFree();
+        };
+
     // A held pass tile's income has been drawn this round: the round is under way and its holder hasn't passed (a tile
     // taken when passing pays next round).
     private static bool IncomeDrawn(GameState state, Faction faction) =>
@@ -313,7 +325,7 @@ public partial class Main
     // The Treasurers' Safe is not income: it shows on their board (PlayerPanel's book).
     private static Income PredictedIncome(GameState state, PlayerState player)
     {
-        Income income = player.Income + Rules.RoundEndIncome(state, player.Faction);
+        Income income = player.Income + Rules.RoundEndIncome(state, player.Faction) + Rules.LandscapeIncome(state, player.Faction); // (Nafghar's Sprawling Market)
         if (!IncomeDrawn(state, player.Faction))
             return income;
         foreach (int tile in new[] { player.PassTile, player.ExtraPassTile }.OfType<int>())
@@ -347,10 +359,11 @@ public partial class Main
         : null;
 
     // Pass tiles: in their bank slot (with the coins on them), or on their holder's panel.
-    // Those in the bank have a white edge highlight while a tile must be picked from it: during setup, and after passing.
+    // Those in the bank have a white edge highlight while a tile must be picked from it: during setup (once
+    // the Atlanteans have the key token for their starting town), and after passing.
     private void RenderPassTiles(GameState state, bool animate)
     {
-        bool choosing = state.Phase == Phase.PickingPassTiles
+        bool choosing = state.Phase == Phase.PickingPassTiles && !state.Players.Any(player => player.StartingTownOwed)
             || state.Phase == Phase.Playing && state.ActivePlayer is Faction active
                 && (state[active].PassTileOwed || state[active].ExtraPassTileOwed);
         // Fan factions: the Archivists picking two can't take back the tiles they held when passing (not lit).

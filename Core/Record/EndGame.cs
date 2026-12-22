@@ -165,7 +165,8 @@ public static class EndGame
             int Ranked(PlayerState player)
             {
                 var steps = player.TrackSteps[(int)track];
-                var palace = player.Faction == Faction.Cultists && state.HasLandscape(player.Faction) && steps > 0;
+                var palace = player.Faction == Faction.Cultists && state.HasLandscape(player.Faction) && steps > 0
+                    && state.Options.LandscapeSet == LandscapeSet.Official; // (IKM's Cult Palace breaks no ties)
                 return steps * 2 + (palace ? 1 : 0);
             }
             var points = RankPoints(state.Players.Select(Ranked).ToList(), TrackPlacePoints);

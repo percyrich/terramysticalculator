@@ -154,6 +154,22 @@ public class MapTests
     }
 
     [Fact]
+    public void The_fourteen_top_layout_has_ten_rows_of_fourteen_and_thirteen_and_can_be_chosen()
+    {
+        MapLayout layout = Maps.CustomLayout(CustomShape.FourteenTop);
+        Assert.Equal(10, layout.RowCount);
+        Assert.Equal(new[] { 14, 13, 14, 13, 14, 13, 14, 13, 14, 13 }, layout.RowLengths.ToArray());
+        Assert.Equal(135, layout.HexCount);
+        Assert.Equal(CustomShape.FourteenTop, Maps.CustomShapeOf(layout));
+
+        // Every terrain three times over, the rest river.
+        var terrain = Enumerable.Range(0, layout.HexCount).Select(hex => hex < 21 ? Terrains.Wheel[hex / 3] : Terrain.River).ToList();
+        var chosen = Rules.Apply(AtTheMap(), new ChooseCustomMap(Maps.Rows(layout, terrain)));
+        Assert.True(chosen.Accepted);
+        Assert.Equal(layout, chosen.State.Layout);
+    }
+
+    [Fact]
     public void A_map_written_as_rows_reads_back_the_same()
     {
         string rows = Maps.Rows(Maps.Base.Layout, Maps.Base.HexTerrain);
@@ -203,7 +219,7 @@ public class MapTests
 
         Assert.Equal("Not a Terra Mystica Calculator map.", MapFile.FromJson("{ \"Format\": \"tmcalc\", \"Version\": 1 }").Error);
         Assert.StartsWith("Not a readable map", MapFile.FromJson("not json").Error);
-        Assert.Equal("A custom map has nine rows of 13 and 12 hexes in turn.",
+        Assert.Equal(Maps.CustomShapeRule,
             MapFile.FromJson("{ \"Format\": \"tmmap\", \"Version\": 1, \"Rows\": [ \"RRR\" ] }").Error);
         Assert.Equal("A custom map has river and the seven terrains of the wheel only.",
             MapFile.FromJson(MapFile.ToJson(map.Layout, map.HexTerrain.Select(t => t == Terrain.River ? Terrain.Ice : t).ToList())).Error);

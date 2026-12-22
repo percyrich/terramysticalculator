@@ -115,7 +115,7 @@ public static partial class Rules
         {
             if (MidAction(state, current, endingTurn: false) is { } unfinished)
                 return unfinished;
-            next = next.WithPlayer(next[current] with { PriestExchangesLeft = 0 });
+            next = next.WithPlayer(next[current] with { PriestExchangesLeft = 0, HourglassResting = false }); // (Nafghar's Hourglass wakes)
             next = ReturnPriestsFromReturningSlots(next, events);
         }
         next = next with
@@ -137,7 +137,7 @@ public static partial class Rules
         var events = new List<GameEvent>();
         var warnings = new List<Issue>();
         state = ReleaseHeldPower(state, player, events);
-        var ended = state.WithPlayer(state[player] with { PriestExchangesLeft = 0 }) with { ActionTaken = false, ActionsOwed = 0 };
+        var ended = state.WithPlayer(state[player] with { PriestExchangesLeft = 0, HourglassResting = false }) with { ActionTaken = false, ActionsOwed = 0 }; // (Nafghar's Hourglass wakes)
         var next = ReturnPriestsFromReturningSlots(ended, events);
         if (next.PassOrder.Count == next.Players.Count)
             next = EndRound(next, events, warnings);

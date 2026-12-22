@@ -159,7 +159,7 @@ public static partial class Rules
         else
             return MoveResult.Rejected(state, $"The {Name(move.Player)} need {Config.ShapeshiftCost} power in bowl 3 (burning included).");
 
-        next = next.WithPlayer(next[move.Player] with { ShapeshifterHome = move.To }) with { ActionTaken = true };
+        next = next.WithPlayer(next[move.Player] with { ShapeshifterHome = move.To, PolestarReturnHome = null }) with { ActionTaken = true };
         return MoveResult.Ok(next, events, MoveResult.NoIssues);
     }
 

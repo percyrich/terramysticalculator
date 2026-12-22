@@ -15,6 +15,10 @@ public partial class Main : Control
     private const float SnapRadius = 40f;                               // screen pixels: how near a drop must land
     private static readonly Vector2 PriestStackOffset = new(14, 0);     // art pixels between stacked priests (side by side)
     private static readonly Vector2 PriestSupplyOffset = new(12, 0);    // art pixels between priests in the supply (in a row)
+
+    // Where the priest `index` of `count` in the supply sits from PriestSupply: in a row, the next to be gained (index
+    // 0) rightmost, the row centred on PriestSupply (as the full supply's box is: PlayerPanelCompactRow.cs).
+    private static Vector2 PriestSupplySpot(int index, int count) => PriestSupplyOffset * ((count - 1 - index) - (count - 1) / 2f);
     private static readonly Color SupplyTint = PlayerPanel.SupplyTint; // priests not yet gained
     private static readonly Color HighlightColour = new(1f, 1f, 0.45f); // tint on legal drop targets
     private static readonly Color UnchosenTint = new(0.4f, 0.4f, 0.4f); // factions left out, during turn order
@@ -177,6 +181,7 @@ public partial class Main : Control
         ReadyBgaImport(); // the bookmarklet and Load BGA JSON: after saving and loading (MainBgaImport.cs)
 
         _map.Build(_history.Current.Layout, _history.Current.ChosenMap); // built again when the map is chosen (Render)
+        FitMap(_history.Current.Layout); // a bigger custom map shrunk into the usual map's place (MainMaps.cs)
         DressCults(); // the tracks' and priest zones' pictures, and the padlocks (MainCults.cs)
         LabelPriestSlots();
         ReadyTownsAndPower(); // key tokens, power actions, bridges, power offers (MainTownsAndPower.cs)
@@ -189,6 +194,7 @@ public partial class Main : Control
     {
         if (InterceptFanMove(move)) // the Changelings' returning dwelling: where it goes, first (MainFanFactionsEmberGeologistsChangelings.cs)
             return;
+        move = WithLandscapeSide(move); // a two-sided landscape: the side shown in its well (MainLandscapeChoice.cs)
         EndBonus(); // whatever was being chosen no longer applies to the new state
         CancelPanelSteps(); // a turn's panels still changing: straight to the end
         GameState before = _history.Current;
@@ -235,7 +241,7 @@ public partial class Main : Control
             case Phase.ChoosingFactions when state.Players.FirstOrDefault(p => p.FavoursOwed > 0) is PlayerState owing:
                 return FavourUnder(point) is int favour ? new TakeFavour(owing.Faction, favour) : null;
             case Phase.ChoosingFactions when ChoiceUnder(point) is Faction faction && !state.IsInGame(faction):
-                return new AddPlayer(faction);
+                return JoinMove(state, faction); // a fan faction with a choice of landscape: the choice first (MainLandscapeChoice.cs)
             case Phase.ChoosingRoundTiles when TileChoiceUnder(_roundTileSelect, RoundTiles.Count, point) is int tile
                 && !state.ChosenRoundTiles.Contains(tile):
                 return new ChooseRoundTile(tile);
@@ -333,7 +339,10 @@ public partial class Main : Control
 
         RenderControls(state);
         if (!_map.IsBuiltFor(state.Layout, state.ChosenMap))
+        {
             _map.Build(state.Layout, state.ChosenMap); // another map chosen (or unchosen by undo or a jump)
+            FitMap(state.Layout);
+        }
         if (mapChosenNow)
             FlyChosenMap(state); // the miniature to its place on the board (MainMaps.cs)
         // The Kingdom of Ember's lava flow while its path is chosen: the map, its lava and the pieces as the flow so far
@@ -366,6 +375,7 @@ public partial class Main : Control
         RenderHistory(); // the history buttons, and the bookmark map if open (MainHistory.cs)
         RenderConversions(board); // the conversions under bowl III, if open: which can be made now (MainPower.cs)
         RenderSafeEditor(board);  // Setup: the Treasurers' Safe editor, if open (MainSafeEditor.cs)
+        RenderNafghar(board);     // Nafghar's Mirage Gallery priests, the Safe's take-out (MainLandscapesNafghar.cs)
         UpdatePowerHover(GetGlobalMousePosition()); // what is clickable may have changed
     }
 
@@ -423,7 +433,7 @@ public partial class Main : Control
             case Phase.Playing or Phase.RoundEndSpades when Owing(p => p.PriestChoicesOwed > 0) is PlayerState walkers:
                 return $"{Who(walkers.Faction)} must unlock a terrain (click a lit one on their wheel) or take the priest (click anywhere else)";
             case Phase.RoundEndSpades when me is not null && me.CultStepsOwed > 0:
-                return $"End of round {state.Round}: {Who(me.Faction)} must take {me.CultStepsOwed} cult step(s): click a track";
+                return $"End of round {state.Round}: {Who(me.Faction)} must take {me.CultStepsOwed} cult step(s): click a track{AltarVolcanoHint(state)}";
             case Phase.RoundEndSpades when me is not null:
                 return $"End of round {state.Round}: {Who(me.Faction)} may use {me.SpadesOwed} free spade(s): click a hex (or click confirm to stop)";
             case Phase.Playing when me is not null:

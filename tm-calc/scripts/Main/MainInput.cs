@@ -20,6 +20,11 @@ public partial class Main
             return;
         if (OnModalInput(@event)) // a message box is open: Esc closes it, everything else is its own (MainBgaImport.cs)
             return;
+        if (OnLandscapeChoiceInput(@event)) // a fan faction's choice of landscape is open: the same (MainLandscapeChoice.cs)
+            return;
+        NoteLandscapeClick(@event); // a click on a landscape's well: turn it over, or (Setup) change it; takes nothing (MainLandscapeChoice.cs)
+        if (OnNafgharInput(@event)) // the Mirage Gallery's priests, the Safe's take-out (MainLandscapesNafghar.cs)
+            return;
         if (OnEndgameInput(@event)) // the end of the game's scores: the same (MainEndgame.cs)
             return;
         if (OnSaveLoadInput(@event)) // Ctrl+S, Ctrl+Shift+S, Ctrl+O (MainSaveLoad.cs)

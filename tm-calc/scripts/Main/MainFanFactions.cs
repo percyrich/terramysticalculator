@@ -147,9 +147,20 @@ public partial class Main
             }
         }
 
-        // The Goblins' treasure: a row of their building board; a click anywhere else gives it up.
+        // The Goblins' treasure: a row of their building board (or a track, with their Treasure Shrine); a click anywhere
+        // else gives it up.
         if (_goblinsChoosing)
         {
+            if (ShrineOpen(state, active) && TrackAt(mouse) is Track shrineTrack) // MainLandscapesNafghar.cs
+            {
+                var atShrine = new SpendTreasureAtShrine(active, shrineTrack);
+                MoveResult tried = Rules.Apply(state, atShrine);
+                if (tried.Accepted)
+                    Submit(atShrine);
+                else
+                    ShowIssues(tried.Issues); // too few steps there: still choosing
+                return Handled();
+            }
             if (PanelFor(active)?.Board is BuildingBoard board && board.RowAt(mouse) is PieceKind row)
             {
                 var spend = new SpendTreasure(active, row);
@@ -247,13 +258,15 @@ public partial class Main
             case Faction.Goblins:
                 bool choosing = !_goblinsChoosing;
                 EndBonus();
-                if (choosing && TreasureRows(state, active).Count == 0)
+                if (choosing && TreasureRows(state, active).Count == 0 && !ShrineOpen(state, active))
                 {
                     ShowIssues(Rules.Apply(state, new SpendTreasure(active, PieceKind.Dwelling)).Issues);
                     return;
                 }
                 _goblinsChoosing = choosing;
-                ShowPrompt(choosing ? "Click a row of the Goblins' board to spend a treasure on it (Esc to cancel)." : "");
+                ShowPrompt(!choosing ? "" : ShrineOpen(state, active)
+                    ? "Click a row of the Goblins' board, or a lit track for their Treasure Shrine, to spend a treasure (Esc to cancel)."
+                    : "Click a row of the Goblins' board to spend a treasure on it (Esc to cancel).");
                 Render(animate: true);
                 return;
             case Faction.ChashDallah:
@@ -276,6 +289,8 @@ public partial class Main
     private bool OnFanFactionsTick(Faction faction)
     {
         GameState state = _history.Current;
+        if (OnNafgharTick(faction)) // Nafghar's Mirage Gallery, Emergency Department and Mint (MainLandscapesNafghar.cs)
+            return true;
         if (OnFanFactionsTickOnMap(faction))
             return true;
         if (faction == Faction.Treasurers && state.TreasuryOffer is not null)
@@ -295,6 +310,8 @@ public partial class Main
     // What the player button shows for these (null: as usual).
     private static PlayerButton.Mode? FanPlayerButtonMode(GameState state, Faction faction)
     {
+        if (NafgharPlayerButtonMode(state, faction) is PlayerButton.Mode nafghar) // (MainLandscapesNafghar.cs)
+            return nafghar;
         if (state.TreasuryOffer is not null)
             return faction == Faction.Treasurers ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Hidden;
         if (state.Phase == Phase.Playing && state.ActivePlayer == faction
@@ -494,6 +511,8 @@ public partial class Main
             return Enumerable.Empty<Track>();
         if (Rules.IsStartingStepsTurn(state) && state[state.ActivePlayer!.Value] is PlayerState djinni)
             return AllTracks.Where(track => Rules.Apply(state, new TakeStartingSteps(djinni.Faction, track)).Accepted).ToList();
+        if (_goblinsChoosing && state.ActivePlayer is Faction goblins && ShrineOpen(state, goblins)) // MainLandscapesNafghar.cs
+            return AllTracks.Where(track => Rules.Apply(state, new SpendTreasureAtShrine(goblins, track)).Accepted).ToList();
         if (_djinniSwapping && state.ActivePlayer is Faction active)
             return _djinniFirst is Track first ? SwapPartners(state, active, first)
                 : AllTracks.Where(track => SwapPartners(state, active, track).Count > 0).ToList();
@@ -616,7 +635,8 @@ public partial class Main
             foreach (var (chip, side, kind) in new[] { (_chashPowerChip, -1, ResourceKind.PowerSpend), (_chashCoinChip, 1, ResourceKind.Coin) })
             {
                 chip.GlobalPosition = node.GlobalPosition + ChashDallahChipOffset + new Vector2(side * ChashDallahChipSpacing / 2, 0);
-                chip.ShowContent(Amounts.Of(kind, cost), colour, ChashDallahChipRadius, Mathf.RoundToInt(ChashDallahChipRadius * 1.2f),
+                chip.ShowContent(Amounts.Of(kind, kind == ResourceKind.Coin ? Rules.CoinPowerActionCost(state, Faction.ChashDallah, action) : cost), // (Nafghar's Roost)
+                    colour, ChashDallahChipRadius, Mathf.RoundToInt(ChashDallahChipRadius * 1.2f),
                     Mathf.RoundToInt(ChashDallahChipRadius * 0.9f));
             }
         }

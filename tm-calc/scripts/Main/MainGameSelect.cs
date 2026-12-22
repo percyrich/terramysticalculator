@@ -14,8 +14,9 @@ namespace TMCalc;
 //     it (and again selects it); the step button's tick chooses the game with the ticked options (ChooseGame).
 //   The options under it (GameOptionsOffset from the square's bottom middle): one framed stone panel in the top panel's
 //     style (TopPanelArt.DrawerBacking, GameOptionsScale as the top panel's 0.6), a stone tick box a row
-//     (TopPanelCheck): Variable turn order, Mini-expansions, Landscapes, Fire & Ice, Fan factions, Set up a game in
-//     progress, Calculator (Strict beside it).
+//     (TopPanelCheck): Variable turn order, Mini-expansions, Landscapes (while ticked, under it: Official or
+//     더 IKM revisions, and Nafghar (FF)), Fire & Ice, Fan factions, Set up a game in progress, Calculator (Strict
+//     beside it).
 //   Under Fire & Ice: its four final scoring tiles, each its icon on the same panel narrowed to FinalTileWidthRatio of
 //     its height, side by side (GameOptionIndent in). Dimmed and not clickable while Fire & Ice is unticked; otherwise
 //     one or none is selected: clicking one selects it instead of any other, clicking the selected one deselects it.
@@ -65,12 +66,11 @@ public partial class Main
         EdgeHighlight.SetOnArea(square, on, new Rect2(-size / 2, size),
             IconArt.RoundTilePanelRadius * size.Y / IconArt.RoundTilePanel(1).Size.Y, 0, HighlightArt.Colour.White, GameChoiceHighlightScale);
 
-    // Made once (from ReadyGameOptions): the game's square in the middle of the screen, and the final scoring tiles,
-    // the first one's centre at firstTile (screen pixels, under Fire & Ice in the options).
-    private void ReadyGameChoices(Vector2 firstTile)
+    // Made once (from ReadyGameOptions): the game's square in the middle of the screen, and the final scoring tiles
+    // (placed under Fire & Ice in the options by LayoutGameOptions).
+    private void ReadyGameChoices()
     {
         float side = ChoiceSide, big = GameSymbolSide;
-        Vector2 tile = FinalTileSize;
         _gameChoice = ChoiceSquare("TerraMysticaChoice", Icon.TerraMysticaSymbol, big);
         _gameChoice.Position = GameChoiceCentre;
         _gameSelect.AddChild(_gameChoice);
@@ -78,7 +78,6 @@ public partial class Main
         for (var i = 0; i < FinalTiles.Length; i++)
         {
             Node2D square = ChoiceSquare($"{FinalTiles[i]}Choice", FinalTileIcon(FinalTiles[i]), side, FinalTileWidthRatio);
-            square.Position = firstTile + new Vector2(i * (tile.X + FinalTileGap), 0);
             _gameSelect.AddChild(square); // (after the options' panel: drawn over it)
             _finalTileChoices[FinalTiles[i]] = square;
         }
@@ -149,26 +148,28 @@ public partial class Main
     // ---------- The game screen's options ----------
 
     // One panel under the game's square (see the notes at the top), built in panel pixels and scaled by
-    // GameOptionsScale. Ticked to start with: Variable turn order and Mini-expansions. Landscapes and Fan factions
-    // can't both be ticked (ticking one unticks the other).
+    // GameOptionsScale. Ticked to start with: Variable turn order and Mini-expansions. While Landscapes is ticked, two
+    // rows open under it, indented: the landscape set (Official or 더 IKM revisions, exactly one ticked) and Nafghar's
+    // fan-faction landscapes (Nafghar (FF), only with Fan factions ticked). The panel is laid out again when they open
+    // or close (LayoutGameOptions).
     private TopPanelCheck _variableTurnOrder, _miniExpansion, _fireAndIce, _landscapes, _fanFactions, _setUpInProgress, _calculator;
     private TopPanelCheck _calculatorStrict; // beside Calculator, dimmed while it is unticked
+    private TopPanelCheck _landscapesOfficial, _landscapesIkm, _landscapesNafghar; // under Landscapes, while it is ticked
     private Control _gameOptions;
+    private TextureRect _gameOptionsBacking;
 
     private void ReadyGameOptions()
     {
         Node parent = _gameSelect;
-        float k = Mathf.Max(0.01f, GameOptionsScale), pad = TopPanelArt.Frame + TopPanelArt.Margin;
-        _gameOptions = new Control { Name = "GameOptions", Scale = Vector2.One * k, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _gameOptions = new Control { Name = "GameOptions", MouseFilter = Control.MouseFilterEnum.Ignore };
         parent.AddChild(_gameOptions);
-        var backing = new TextureRect
+        _gameOptionsBacking = new TextureRect
         {
             Name = "Backing", ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        _gameOptions.AddChild(backing);
+        _gameOptions.AddChild(_gameOptionsBacking);
 
-        float y = pad, right = 0;
-        TopPanelCheck Check(string name, string text, bool on, string tip = "", float x = 0, bool newRow = true)
+        TopPanelCheck Check(string name, string text, bool on, string tip = "")
         {
             var check = new TopPanelCheck
             {
@@ -178,29 +179,32 @@ public partial class Main
             _gameOptions.AddChild(check);
             Vector2 size = check.GetCombinedMinimumSize();
             check.Size = new Vector2(size.X, Mathf.Max(size.Y, GameOptionRowHeight));
-            check.Position = new Vector2(pad + x, y);
-            right = Mathf.Max(right, check.Position.X + check.Size.X);
-            if (newRow)
-                y += GameOptionRowHeight;
             return check;
         }
         _variableTurnOrder = Check("VariableTurnOrderCheck", "Variable turn order", true);
         _miniExpansion = Check("MiniExpansionCheck", "Mini-expansions", true);
         _landscapes = Check("LandscapesCheck", "Landscapes", false);
+        _landscapesOfficial = Check("LandscapesOfficialCheck", "Official", true);
+        _landscapesIkm = Check("LandscapesIkmCheck", LandscapeSets.IkmName, false, "더 IKM's revisions of the special landscapes");
+        _landscapesNafghar = Check("LandscapesNafgharCheck", "Nafghar (FF)", false, "Nafghar's landscapes for the fan factions (with Fan factions)");
         _fireAndIce = Check("FireAndIceCheck", "Fire & Ice", false);
-        // Its final scoring tiles' row (the tiles themselves are made by ReadyGameChoices, over the panel).
-        Vector2 tile = FinalTileSize;
-        float tilesTop = y + FinalTilesGap / k;
-        right = Mathf.Max(right, pad + GameOptionIndent + (FinalTiles.Length * tile.X + (FinalTiles.Length - 1) * FinalTileGap) / k);
-        y = tilesTop + tile.Y / k + FinalTilesGap / k;
         _fanFactions = Check("FanFactionsCheck", "Fan factions", false);
-        _landscapes.Toggled += on => { if (on) _fanFactions.ButtonPressed = false; };
-        _fanFactions.Toggled += on => { if (on) _landscapes.ButtonPressed = false; };
         _setUpInProgress = Check("SetUpInProgressCheck", "Set up a game in progress", false);
-        _calculator = Check("CalculatorCheck", "Calculator", false, "One faction against a neutral opponent", newRow: false);
+        _calculator = Check("CalculatorCheck", "Calculator", false, "One faction against a neutral opponent");
+        _calculatorStrict = Check("CalculatorStrictCheck", "Strict", false, "Debt is refused; the +1 panel gives only power");
+
+        _landscapes.Toggled += _ => LayoutGameOptions();
+        // Exactly one set ticked: ticking one unticks the other; unticking the ticked one is undone.
+        _landscapesOfficial.Toggled += on => PickLandscapeSet(_landscapesOfficial, _landscapesIkm, on);
+        _landscapesIkm.Toggled += on => PickLandscapeSet(_landscapesIkm, _landscapesOfficial, on);
+        _landscapesNafghar.Disabled = true;
+        _fanFactions.Toggled += on =>
+        {
+            _landscapesNafghar.Disabled = !on;
+            if (!on)
+                _landscapesNafghar.ButtonPressed = false;
+        };
         _calculator.Toggled += _ => RenderTopPanel(); // the rules slider hides
-        _calculatorStrict = Check("CalculatorStrictCheck", "Strict", false, "Debt is refused; the +1 panel gives only power",
-            x: _calculator.Size.X + CalculatorStrictGap);
         _calculatorStrict.Disabled = true;
         _calculator.Toggled += on =>
         {
@@ -209,21 +213,79 @@ public partial class Main
                 _calculatorStrict.ButtonPressed = false;
         };
 
+        ReadyGameChoices();
+        LayoutGameOptions();
+    }
+
+    // One of the two landscape sets clicked: ticked, it unticks the other; unticked, it stays ticked.
+    private static void PickLandscapeSet(TopPanelCheck clicked, TopPanelCheck other, bool on)
+    {
+        TopPanelCheck ticked = on ? other : clicked;
+        if (on)
+            other.SetPressedNoSignal(false);
+        else
+            clicked.SetPressedNoSignal(true);
+        ticked.QueueRedraw();
+    }
+
+    // The rows top to bottom (the landscape rows only while Landscapes is ticked), the final scoring tiles' row under
+    // Fire & Ice, the backing round them all, and the panel centred under the game's square. Its width fits every row,
+    // shown or not, so it doesn't change as the landscape rows open.
+    private void LayoutGameOptions()
+    {
+        float k = Mathf.Max(0.01f, GameOptionsScale), pad = TopPanelArt.Frame + TopPanelArt.Margin;
+        float y = pad, right = 0;
+        void Row(TopPanelCheck check, float x = 0, bool newRow = true)
+        {
+            check.Position = new Vector2(pad + x, y);
+            if (newRow)
+                y += GameOptionRowHeight;
+        }
+        bool landscapes = _landscapes.ButtonPressed;
+        _landscapesOfficial.Visible = _landscapesIkm.Visible = _landscapesNafghar.Visible = landscapes;
+
+        Row(_variableTurnOrder);
+        Row(_miniExpansion);
+        Row(_landscapes);
+        float setsY = y;
+        Row(_landscapesOfficial, GameOptionIndent, newRow: false);
+        Row(_landscapesIkm, GameOptionIndent + _landscapesOfficial.Size.X + CalculatorStrictGap);
+        Row(_landscapesNafghar, GameOptionIndent);
+        if (!landscapes)
+            y = setsY; // the two rows closed
+        Row(_fireAndIce);
+        // Its final scoring tiles' row (the tiles themselves are made by ReadyGameChoices, over the panel).
+        Vector2 tile = FinalTileSize;
+        float tilesTop = y + FinalTilesGap / k;
+        y = tilesTop + tile.Y / k + FinalTilesGap / k;
+        Row(_fanFactions);
+        Row(_setUpInProgress);
+        Row(_calculator, newRow: false);
+        Row(_calculatorStrict, _calculator.Size.X + CalculatorStrictGap);
+
+        foreach (TopPanelCheck check in _gameOptions.GetChildren().OfType<TopPanelCheck>())
+            right = Mathf.Max(right, check.Position.X + check.Size.X);
+        right = Mathf.Max(right, pad + GameOptionIndent + (FinalTiles.Length * tile.X + (FinalTiles.Length - 1) * FinalTileGap) / k);
+
         var size = new Vector2(right + pad, y + pad); // the last row's bottom, then the margin
-        backing.Size = size;
-        backing.Texture = TopPanelArt.DrawerBacking(size, IconArt.PowerPurple);
+        _gameOptionsBacking.Size = size;
+        _gameOptionsBacking.Texture = TopPanelArt.DrawerBacking(size, IconArt.PowerPurple);
         _gameOptions.Size = size;
+        _gameOptions.Scale = Vector2.One * k;
         // Centred under the game's square.
         Vector2 squareBottom = GameChoiceCentre + new Vector2(0, GameSymbolSide / 2);
         _gameOptions.Position = squareBottom + GameOptionsOffset - new Vector2(size.X * k / 2, 0);
 
         Vector2 firstTile = _gameOptions.Position + new Vector2((pad + GameOptionIndent) * k + tile.X / 2, tilesTop * k + tile.Y / 2);
-        ReadyGameChoices(firstTile);
+        for (var i = 0; i < FinalTiles.Length; i++)
+            _finalTileChoices[FinalTiles[i]].Position = firstTile + new Vector2(i * (tile.X + FinalTileGap), 0);
     }
 
     private GameOptions ChosenOptions() =>
         new(_variableTurnOrder.ButtonPressed, _miniExpansion.ButtonPressed, _fireAndIce.ButtonPressed,
             _fireAndIce.ButtonPressed ? _finalTileChosen : null, _startingMode, _setUpInProgress.ButtonPressed,
             _calculator.ButtonPressed, _landscapes.ButtonPressed, _fanFactions.ButtonPressed,
-            _calculator.ButtonPressed && _calculatorStrict.ButtonPressed);
+            _calculator.ButtonPressed && _calculatorStrict.ButtonPressed,
+            _landscapes.ButtonPressed && _landscapesIkm.ButtonPressed ? LandscapeSet.Ikm : LandscapeSet.Official,
+            _landscapes.ButtonPressed && _fanFactions.ButtonPressed && _landscapesNafghar.ButtonPressed);
 }

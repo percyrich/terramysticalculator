@@ -9,7 +9,7 @@ public abstract record Move;
 public sealed record ChooseGame(GameKind Game, GameOptions? Options = null) : Move;
 public sealed record ChooseMap(MapId Map) : Move;
 // A map made in the custom map editor (MapId.Custom): one letter per hex, rows separated by '/' (Maps.Rows). Nine rows,
-// alternating 13 and 12 hexes (Maps.CustomLayout); river and the seven wheel terrains only, at least
+// alternating 13 and 12 hexes, or ten alternating 14 and 13 (Maps.CustomLayout); river and the seven wheel terrains only, at least
 // Config.CustomMapMinimumHexes of each of those seven.
 public sealed record ChooseCustomMap(string Rows) : Move;
 // That tile becomes the next round's tile (round 1 first).
@@ -22,8 +22,9 @@ public sealed record AddPassTile(int Tile) : Move;
 // every pass tile).
 public sealed record ConfirmPassTiles() : Move;
 // The next faction in the turn order. Ice and variable factions then choose their starting terrain, the Ice Maidens a
-// favour (TakeFavour), the Archivists one more pass tile (AddPassTile).
-public sealed record AddPlayer(Faction Faction) : Move;
+// favour (TakeFavour), the Archivists one more pass tile (AddPassTile). LandscapeIdea: a fan faction's landscape, when it
+// has a choice in this game (1 = the first; LandscapeSets); 0 otherwise.
+public sealed record AddPlayer(Faction Faction, int LandscapeIdea = 0) : Move;
 // Ice and variable factions, straight after being chosen; the volcano faction once every faction is chosen
 // (ChoosingSpecialTerrain). A basic terrain no faction in the game has taken.
 public sealed record ChooseStartingTerrain(Faction Player, Terrain Terrain) : Move;
@@ -216,8 +217,9 @@ public sealed record BonusSelkiesBuild(Piece Dwelling, BonusSource Source, int H
 //   on a hex just transformed into that terrain (a transform, free spades or the sandstorm, open to a dwelling).
 // Mermaids and Riverwalkers: a river hex next to one of their structures, for 1 spade (Mermaids) or 1 priest
 // (Riverwalkers), as the action (the Mermaids' spade may be a free one). Chaos Magicians: any free Wasteland hex, for
-// nothing, only when offered as their stronghold is built (LandscapeOffer.Portal).
-public sealed record PlaceLandscape(Faction Player, int Hex) : Move;
+// nothing, only when offered as their stronghold is built (LandscapeOffer.Portal). Side: B only for a two-sided
+// landscape (LandscapeSets).
+public sealed record PlaceLandscape(Faction Player, int Hex, LandscapeSide Side = LandscapeSide.A) : Move;
 // The landscape's offers not taken are given up (PlayerState.LandscapeOffers). The Alchemists take theirs with
 // UpgradeShipping / UpgradeSpades, the Chaos Magicians with PlaceLandscape.
 public sealed record DeclineLandscapeBonus(Faction Player) : Move;
@@ -301,7 +303,8 @@ public sealed record EditBuilding(Piece Building, int? Hex, Terrain? Terrain = n
 // Setup: the faction's special landscape onto a hex (Hex), or off the map (Hex null). Land: the hex becomes the faction's
 // building terrain (kept for the Shapeshifters and Riverwalkers' river landscapes); the Mermaids' and Riverwalkers' go
 // on a river hex. A building already there goes back to its board. No prerequisite is checked (see SetupIssues).
-public sealed record EditLandscape(Faction Player, int? Hex) : Move;
+// Side: as PlaceLandscape's.
+public sealed record EditLandscape(Faction Player, int? Hex, LandscapeSide Side = LandscapeSide.A) : Move;
 // An empty land hex becomes a basic terrain (Ice or Volcano only with an ice or volcano faction in the game).
 public sealed record EditTerrain(int Hex, Terrain To) : Move;
 // The top key of that kind placed on a hex of the faction's (a building, or the Mermaids' river hex), giving the

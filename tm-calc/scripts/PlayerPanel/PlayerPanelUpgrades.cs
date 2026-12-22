@@ -52,9 +52,11 @@ public partial class PlayerPanel
 
     // The Prospectors (after ShowUpgrades): rate, the coins a golden spade costs (null: everyone else). In place of the
     // spade and its rate, "coins ⇒ golden spade" as on their stronghold row (ProspectorsSpade*); what each brings
-    // (Spades/Cost: 1 power, 1 VP, given as ShowUpgrades' spadeCost) spaced out under it, no plus signs.
+    // (Spades/Cost: 1 power, 1 VP, given as ShowUpgrades' spadeCost) under it, the 1s written, no plus signs,
+    // the gap between them under the golden spade's middle.
     private Node2D _goldenSpade;
-    private float? _costSpacing; // Spades/Cost's own spacing, restored for everyone else
+    // Spades/Cost's own look, restored for everyone else.
+    private (float Spacing, int IconSize, int FontSize, Vector2 Position)? _costLook;
 
     public void ShowGoldenSpade(Amounts rate)
     {
@@ -63,14 +65,25 @@ public partial class PlayerPanel
             _spadeIcon.Visible = !golden;
         if (GetNodeOrNull<ResourceBundle>("Spades/Rate") is ResourceBundle plainRate)
             plainRate.Visible = !golden;
-        if (GetNodeOrNull<ResourceBundle>("Spades/Cost") is ResourceBundle cost)
+        var cost = GetNodeOrNull<ResourceBundle>("Spades/Cost");
+        if (cost is not null)
         {
-            _costSpacing ??= cost.Spacing;
-            float spacing = golden ? ProspectorsGainSpacing : _costSpacing.Value;
+            var own = _costLook ??= (cost.Spacing, cost.IconSize, cost.FontSize, cost.Position);
+            float spacing = golden ? ProspectorsGainSpacing : own.Spacing;
+            int iconSize = golden ? ProspectorsGainIconSize : own.IconSize;
+            int fontSize = golden ? ProspectorsGainFontSize : own.FontSize;
             if (cost.Spacing != spacing)
                 cost.Spacing = spacing;
+            if (cost.IconSize != iconSize)
+                cost.IconSize = iconSize;
+            if (cost.FontSize != fontSize)
+                cost.FontSize = fontSize;
+            if (!golden)
+                cost.Position = own.Position;
             if (cost.PlusSigns)
                 cost.PlusSigns = false;
+            if (cost.ShowOnes != golden)
+                cost.ShowOnes = golden;
         }
         if (!golden)
         {
@@ -85,16 +98,48 @@ public partial class PlayerPanel
             _goldenSpade = new Node2D { Name = "GoldenSpade" };
             spades.AddChild(_goldenSpade, false, InternalMode.Back);
             _goldenSpade.AddChild(new ResourceBundle { Name = "Coins", Centred = true, ShowOnes = true, IconSize = ProspectorsSpadeIconSize });
-            _goldenSpade.AddChild(new Sprite2D { Name = "Arrow", Texture = IconArt.Texture(Icon.TriggerArrow, ProspectorsSpadeIconSize / 2) });
+            _goldenSpade.AddChild(new Sprite2D { Name = "Arrow", Texture = IconArt.Texture(Icon.TriggerArrow, ProspectorsSpadeIconSize) });
             _goldenSpade.AddChild(new Sprite2D { Name = "Spade", Texture = IconArt.Texture(Icon.GoldenSpade, ProspectorsSpadeIconSize) });
         }
         _goldenSpade.Visible = true;
         _goldenSpade.Position = ProspectorsSpadeOffset;
-        _goldenSpade.GetNode<ResourceBundle>("Coins").Position = new Vector2(-ProspectorsSpadeSpacing, 0);
-        _goldenSpade.GetNode<ResourceBundle>("Coins").ShowAmounts(rate);
-        _goldenSpade.GetNode<Sprite2D>("Arrow").Position = Vector2.Zero;
-        _goldenSpade.GetNode<Sprite2D>("Spade").Position = new Vector2(ProspectorsSpadeSpacing, 0);
+        // In a row by what each draws, then centred, as BuildingBoard.Effect does.
+        var coins = _goldenSpade.GetNode<ResourceBundle>("Coins");
+        coins.ShowAmounts(rate);
+        Node2D[] parts = { coins, _goldenSpade.GetNode<Node2D>("Arrow"), _goldenSpade.GetNode<Node2D>("Spade") };
+        foreach (Node2D part in parts)
+            part.Position = Vector2.Zero;
+        Arrangement.InARow(ProspectorsSpadeGap, parts);
+        float middle = Arrangement.Extent(_goldenSpade).GetCenter().X;
+        foreach (Node2D part in parts)
+            part.Position -= new Vector2(middle, 0);
+
+        // The VP's 1 level with the power's 1, and the VP ProspectorsPointsShift across from where the row put it (that
+        // place kept on the icon, so doing this again doesn't add up; a redrawn row makes new icons).
+        if (cost?.IconFor(ResourceKind.Power) is Sprite2D powerIcon && cost.IconFor(ResourceKind.VictoryPoint) is Sprite2D pointsIcon
+            && NumberMiddleY(powerIcon) is float powerNumber && NumberMiddleY(pointsIcon) is float pointsNumber)
+        {
+            Vector2 laid = pointsIcon.HasMeta(LaidMeta) ? pointsIcon.GetMeta(LaidMeta).AsVector2() : pointsIcon.Position;
+            pointsIcon.SetMeta(LaidMeta, laid);
+            float level = powerIcon.Position.Y + powerNumber * powerIcon.Scale.Y - pointsNumber * pointsIcon.Scale.Y;
+            pointsIcon.Position = new Vector2(laid.X + ProspectorsPointsShift, level);
+        }
+
+        // The gap between the power's and the VP's drawings under the middle of the golden spade's.
+        if (cost?.IconFor(ResourceKind.Power) is Sprite2D power && cost.IconFor(ResourceKind.VictoryPoint) is Sprite2D points)
+        {
+            float gap = (power.Position.X + Arrangement.VisibleRect(power).End.X
+                + points.Position.X + Arrangement.VisibleRect(points).Position.X) / 2;
+            float spade = _goldenSpade.Position.X + parts[2].Position.X + Arrangement.Extent(parts[2]).GetCenter().X;
+            cost.Position = new Vector2(spade - gap, cost.Position.Y);
+        }
     }
+
+    private const string LaidMeta = "prospectors_laid"; // the VP icon's place as its row put it (ShowGoldenSpade)
+
+    // The middle of the number written on a bundle's icon, in the icon's pixels (null: none written).
+    private static float? NumberMiddleY(Sprite2D icon) =>
+        icon.GetChildren().OfType<Label>().FirstOrDefault() is Label number ? number.Position.Y + number.Size.Y / 2 : null;
 
     private const string HitBoxName = "HitBox";
     private readonly Dictionary<string, Node2D> _hitBoxes = new(); // internal children, so kept here (not found by path)

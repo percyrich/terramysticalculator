@@ -38,6 +38,8 @@ public static partial class Rules
             && !IsEdit(move) // (Setup mode's edits are never held)
             && !TreasurersConverting(state, move))
             return MoveResult.Rejected(state, $"Waiting for the {Name(Faction.Treasurers)} to choose what goes into their Safe.");
+        if (SafeTakeOutRefusal(state, move) is { } takeOut) // Nafghar's Emergency Department and Mint (Rules.LandscapesNafghar.cs)
+            return takeOut;
         var result = ApplyCountingActions(state, move);
         if (!result.Accepted)
             return result;
@@ -56,6 +58,7 @@ public static partial class Rules
         }
         var next = DropHeldTopSteps(state, NoteTownMakers(state, result.State));
         next = TreasuryOfferAfter(state, move, next, result.Events); // what the Treasurers may put in their Safe now
+        next = AfterMoveWithNafghar(state, move, next, result.Events); // Nafghar's landscapes (Rules.LandscapesNafghar.cs)
         if (state.Planning is not null && next.Planning is FreePlan plan && (IsAction(state, move) || move is BonusDoubleAction)
             && state.ActivePlayer is Faction actor && !plan.Acted.Contains(actor))
             next = next with { Planning = plan with { Acted = plan.Acted.Add(actor) } };
@@ -89,7 +92,7 @@ public static partial class Rules
         {
             turnEnd = new List<GameEvent>();
             state = ReturnPriestsFromReturningSlots(
-                state.WithPlayer(state[actor] with { PriestExchangesLeft = 0 }) with { ActionTaken = false, ActionsOwed = 0 }, turnEnd);
+                state.WithPlayer(state[actor] with { PriestExchangesLeft = 0, HourglassResting = false }) with { ActionTaken = false, ActionsOwed = 0 }, turnEnd); // (Nafghar's Hourglass wakes)
         }
         // A new action: its one carpet flight or tunnel is still to use.
         if (IsAction(state, move) && state.SkipUsed)
@@ -104,7 +107,7 @@ public static partial class Rules
         var next = result.State;
         if (IsAction(state, move))
         {
-            var owed = state.ActionsOwed - 1;
+            var owed = next.ActionsOwed - 1; // (as the move left it: IKM's Chaos Portal adds one)
             next = next with { ActionsOwed = owed, ActionTaken = owed == 0 };
         }
         else if (next.ActionsOwed > 0)
@@ -117,14 +120,17 @@ public static partial class Rules
     internal static bool IsAction(GameState state, Move move) => move switch
     {
         PlaceLandscape m => !state.IsInGame(m.Player)
-            || !(state[m.Player].LandscapeOffers.HasFlag(LandscapeOffer.Portal) || (state.SpadesPending && state.ActivePlayer == m.Player)),
+            || !(state[m.Player].LandscapeOffers.HasFlag(LandscapeOffer.Portal) || (state.SpadesPending && state.ActivePlayer == m.Player)
+                || state[m.Player].LakeDwellingOwed), // (Nafghar's Glimmering Pool instead of the Wisps' free dwelling)
         // The Snow Shamans' free steps after passing are never an action.
         UpgradeShipping m => !(state.IsInGame(m.Player) && (state[m.Player].LandscapeOffers.HasFlag(LandscapeOffer.Shipping) || m.Player == Faction.SnowShamans)),
         UpgradeSpades m => !(state.IsInGame(m.Player) && (state[m.Player].LandscapeOffers.HasFlag(LandscapeOffer.Spades) || m.Player == Faction.SnowShamans)),
+        // Nafghar's Flocking Office: its income steps are not an action.
+        AdvanceIncomeTrack m => !(state.IsInGame(m.Player) && state[m.Player].LandscapeOffers.HasFlag(LandscapeOffer.IncomeSteps)),
         _ => move is BuildDwelling or UpgradeBuilding or TransformTerrain or PlacePriest or Pass
             or BonusCultStep or BonusSpades or BonusBuild or BonusTradingPost or BonusSandstorm
             or TakePowerAction or BuildBridge or BonusShapeshift
-            or SwapTracks or SpendTreasure or AdvanceIncomeTrack or BonusMoveBridge or BonusTokensToBowlThree
+            or SwapTracks or SpendTreasure or SpendTreasureAtShrine or BonusMoveBridge or BonusTokensToBowlThree
             or BonusCoinsForTradingPosts or BonusFourPower or BonusSwapFavour
             or LetLavaFlow or BonusRiverTokens or BonusMoveRock or BonusSelkiesBuild,
     };
@@ -142,7 +148,7 @@ public static partial class Rules
         ConfirmRoundTiles       => ApplyConfirmRoundTiles(state),
         AddPassTile m           => ApplyAddPassTile(state, m),
         ConfirmPassTiles        => ApplyConfirmPassTiles(state),
-        AddPlayer m             => ApplyAddPlayer(state, m),
+        AddPlayer m             => ApplyAddPlayerWithLandscape(state, m),
         ChooseStartingTerrain m => ApplyChooseStartingTerrain(state, m),
         ConfirmFactions         => ApplyConfirmFactions(state),
         AdjustStartingVictoryPoints m => ApplyAdjustStartingVictoryPoints(state, m),
@@ -162,7 +168,7 @@ public static partial class Rules
         ConvertWorkerToCoin m   => ApplyConvertWorkerToCoin(state, m),
         ConvertPowerToPriest m  => ApplyConvertPowerToPriest(state, m),
         BurnPower m             => ApplyBurnPower(state, m),
-        TakeFavour m            => ApplyTakeFavour(state, m),
+        TakeFavour m            => ApplyTakeFavourWithLandscape(state, m),
         BonusCultStep m         => ApplyBonusCultStep(state, m),
         BonusSpades m           => ApplyBonusSpades(state, m),
         TakePowerAction m       => ApplyTakePowerAction(state, m),
@@ -193,18 +199,21 @@ public static partial class Rules
         PayCultSteps m          => ApplyPayCultSteps(state, m),
         AnswerTokenOffer m      => ApplyAnswerTokenOffer(state, m),
         ChoosePriest m          => ApplyChoosePriest(state, m),
-        PlaceLandscape m        => ApplyPlaceLandscape(state, m),
+        PlaceLandscape m        => ApplyPlaceLandscapeInSet(state, m),
         ChooseTownBonus m       => ApplyChooseTownBonus(state, m),
         SwapTracks m            => ApplySwapTracks(state, m),
         SpendTreasure m         => ApplySpendTreasure(state, m),
-        AdvanceIncomeTrack m    => ApplyAdvanceIncomeTrack(state, m),
+        AdvanceIncomeTrack m    => ApplyAdvanceIncomeTrackWithLandscape(state, m),
+        SpendTreasureAtShrine m => ApplySpendTreasureAtShrine(state, m),
+        RecallPriest m          => ApplyRecallPriest(state, m),
+        TakeFromSafe m          => ApplyTakeFromSafe(state, m),
         BonusMoveBridge m       => ApplyBonusMoveBridge(state, m),
         BonusTokensToBowlThree m => ApplyBonusTokensToBowlThree(state, m),
         BonusCoinsForTradingPosts m => ApplyBonusCoinsForTradingPosts(state, m),
         BonusFourPower m        => ApplyBonusFourPower(state, m),
         BonusSwapFavour m       => ApplyBonusSwapFavour(state, m),
         BuyPowerToken m         => ApplyBuyPowerToken(state, m),
-        StoreInTreasury m       => ApplyStoreInTreasury(state, m),
+        StoreInTreasury m       => ApplyStoreInTreasuryWithLandscape(state, m),
         ChooseForSafe m         => ApplyChooseForSafe(state, m),
         TakeStartingSteps m     => ApplyTakeStartingSteps(state, m),
         PlaceFreeDwelling m     => ApplyPlaceFreeDwelling(state, m),
@@ -223,7 +232,9 @@ public static partial class Rules
         DeclineLandscapeBonus m => ApplyDeclineLandscapeBonus(state, m),
         LandscapeShapeshift m   => ApplyLandscapeShapeshift(state, m),
         TakeCoinInstead m       => ApplyTakeCoinInstead(state, m),
-        EditLandscape m         => ApplyEditLandscape(state, m),
+        EditLandscape m         => ApplyEditLandscapeInSet(state, m),
+        EditLandscapeIdea m     => ApplyEditLandscapeIdea(state, m),
+        AltarVolcano m          => ApplyAltarVolcano(state, m),
         EndTurn m               => ApplyEndTurn(state, m),
         SetMode m               => ApplySetMode(state, m),
         PlaceNeutralDwelling m  => ApplyNeutral(state, m),
@@ -335,6 +346,8 @@ public static partial class Rules
     private static GameState GainVictoryPoints(GameState state, Faction faction, int amount, List<GameEvent> events,
         PointsArea? source = null, PointsArea? trigger = null)
     {
+        if (source is PointsArea.RoundTile)
+            state = Hourglass(state, faction, amount, trigger, events); // Nafghar's Perpetual Hourglass (Rules.LandscapesNafghar.cs)
         if (amount == 0)
             return state;
         var player = state[faction];

@@ -242,11 +242,6 @@ public sealed partial class Converter
                 {
                     ResolveOffers();
                     SettleStartingSteps();
-                    if (_atlanteansTown is Note town && S.Phase == Phase.PickingPassTiles)
-                    {
-                        _atlanteansTown = null;
-                        Town(town, Faction.Atlanteans);
-                    }
                     if (!_stopped && Do(new PickPassTile(f, PassTileOf(n)), n)
                         && n.Int("bonus_id_2") is int second && second > 0) // the Archivists with their stronghold: two
                         Do(new PickPassTile(f, _passTiles.TryGetValue(second, out var tile) ? tile
@@ -328,6 +323,11 @@ public sealed partial class Converter
             var kind = n.Str("struct_type") is string type ? Tables.ToBuilding(type) : PieceKind.Dwelling;
             if (!_stopped)
                 Do(new PlaceStartingDwelling(Next(f, kind), hex), n);
+            if (!_stopped && f == Faction.Atlanteans && _atlanteansTown is Note town)
+            {
+                _atlanteansTown = null;
+                Town(town, f);
+            }
             return;
         }
         ResolveOffers();
@@ -465,9 +465,9 @@ public sealed partial class Converter
             Stop(n, $"Town tile {townId} is not in the game data.");
             return;
         }
-        if (f == Faction.Atlanteans && S.Phase == Phase.PlacingDwellings)
+        if (f == Faction.Atlanteans && S.Phase == Phase.PlacingDwellings && !S[f].StartingTownOwed)
         {
-            _atlanteansTown = n; // their starting town: Core takes it once the starting dwellings are all down
+            _atlanteansTown = n; // their starting town, logged before their stronghold: taken once that is down (Dwelling)
             return;
         }
         // A Mermaids' river town taken at the start of their turn (BGA state 414, 894202965 #263): their turn first.

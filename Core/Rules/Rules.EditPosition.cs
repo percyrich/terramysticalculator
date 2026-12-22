@@ -462,7 +462,7 @@ public static partial class Rules
         if (move.Hex is not int hex)
         {
             if (from is not int on)
-                return MoveResult.Rejected(state, $"The {Name(faction)}' {Landscapes.Name(faction)} is not on the map.");
+                return MoveResult.Rejected(state, $"The {Name(faction)}' {LandscapeSets.Name(state, faction)} is not on the map.");
             return Edited(state with { Map = state.Map.SetItem(on, null) }, events);
         }
         if (!state.Layout.Contains(hex))
@@ -474,10 +474,10 @@ public static partial class Rules
         if (state.PlacedKeys.Any(key => key.Hex == hex))
             return MoveResult.Rejected(state, "A key lies on that hex.");
         var river = state.HexTerrain[hex] == Terrain.River;
-        if (Landscapes.OnRiver(faction) != river)
+        if (LandscapeSets.OnRiver(state, faction) != river)
             return MoveResult.Rejected(state, river
-                ? $"The {Name(faction)}' {Landscapes.Name(faction)} goes on land."
-                : $"The {Name(faction)}' {Landscapes.Name(faction)} goes on a river hex.");
+                ? $"The {Name(faction)}' {LandscapeSets.Name(state, faction)} goes on land."
+                : $"The {Name(faction)}' {LandscapeSets.Name(state, faction)} goes on a river hex.");
 
         var next = from is int old ? state with { Map = state.Map.SetItem(old, null) } : state;
         if (next.Map[hex] is Piece there)

@@ -280,7 +280,7 @@ public partial class Main
         {
             Node2D choice = Choice(faction);
             bool inGame = state.IsInGame(faction);
-            bool unavailable = !inGame && !Rules.Apply(state, new AddPlayer(faction)).Accepted;
+            bool unavailable = !inGame && !Rules.Apply(state, new AddPlayer(faction, LandscapeSets.Ideas(state, faction).Count > 1 ? 1 : 0)).Accepted;
             ShowChosenFaction(choice, inGame);
             choice.Modulate = unavailable ? UnchosenTint : Colors.White;
             choice.Visible = Shown(state.Options, faction);

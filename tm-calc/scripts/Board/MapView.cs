@@ -206,6 +206,22 @@ public partial class MapView : Node2D
 
     private bool IsHex(int hex) => hex >= 0 && hex < _hexes.Count;
 
+    // The outline box (in this node's own pixels, before its scale) that Build would give this layout's hexes: the
+    // leftmost hex's flat side to the rightmost's, the top row's top point to the bottom row's bottom point.
+    public Rect2 LayoutBounds(MapLayout layout)
+    {
+        var half = new Vector2(HexWidth / 2, Radius);
+        Rect2? bounds = null;
+        for (var hex = 0; hex < layout.HexCount; hex++)
+        {
+            var (row, column) = layout.Position(hex);
+            var centre = new Vector2((2 * column + (layout.IsShifted(row) ? 1 : 0)) * HexWidth / 2, row * RowSpacing);
+            var box = new Rect2(centre - half, half * 2);
+            bounds = bounds is Rect2 b ? b.Merge(box) : box;
+        }
+        return bounds ?? default;
+    }
+
     // The hexes' outline box on screen (global): the leftmost hex's flat side to the rightmost's, the top row's top
     // point to the bottom row's bottom point. Empty before Build.
     public Rect2 ShownBounds()

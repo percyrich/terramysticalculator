@@ -65,6 +65,7 @@ public static partial class Rules
     {
         if (state.IsPlanning)
             return state; // Free play: nobody is offered power (and the Cultists and Shapeshifters get nothing for it)
+        state = SiphonReset(state, builder); // a new build for Nafghar's Siphon
         var start = state.TurnOrder.IndexOf(builder);
         var others = Enumerable.Range(1, state.TurnOrder.Count - 1)
             .Select(offset => state.TurnOrder[(start + offset) % state.TurnOrder.Count]);
@@ -120,7 +121,7 @@ public static partial class Rules
         while (state.PowerOffers.Count > 0)
         {
             var first = state.PowerOffers[0];
-            if (GainFrom(state, first) > 1 || first.Builder is Faction.Cultists or Faction.Shapeshifters
+            if (GainFrom(state, first) > 1 || first.Builder is Faction.Cultists or Faction.Shapeshifters || PalaceOffer(state, first) // (IKM's Cult Palace)
                 || !Factions.AcceptsFreePowerAutomatically(first.Player) || CampNextTo(state, first.Player, first.Hex))
                 break;
             state = AcceptOffer(state with { PowerOffers = state.PowerOffers.RemoveAt(0) }, first, events);
@@ -137,7 +138,7 @@ public static partial class Rules
     private static GameState AcceptOffer(GameState state, PowerOffer offer, List<GameEvent> events)
     {
         var gain = GainFrom(state, offer);
-        var cost = Math.Max(0, gain - 1 - (offer.Player == Faction.ChildrenOfTheWyrm ? Config.WyrmOfferVictoryPointDiscount : 0));
+        var cost = Math.Max(0, gain - 1 - WyrmOfferDiscount(state, offer)); // (the Wyrm 1 less; 2 by Nafghar's Brood Pit)
         state = GainPower(state, offer.Player, gain, PowerSource.NeighbouringBuild, events);
         // Set off by the accepting player's neighbouring building with the most power (the first, if tied).
         var neighbour = OfferNeighbours(state, offer.Player, offer.Builder, offer.Hex)
@@ -146,6 +147,8 @@ public static partial class Rules
             .Select(n => (int?)n).FirstOrDefault() ?? offer.Hex;
         state = GainVictoryPoints(state, offer.Player, -cost, events, new PointsArea.OnHex(offer.Hex), new PointsArea.OnHex(neighbour));
         events.Add(new PowerOfferAnswered(offer.Player, true, gain, cost));
+        state = Siphon(state, offer, events); // Nafghar's Subterranean Siphon (Rules.LandscapesNafghar.cs)
+        state = PalaceReaction(state, offer, accepted: true, events); // IKM's Cult Palace (Rules.LandscapesIkm.cs)
         if (state.PendingCultistReaction is CultistReaction reaction && offer.Builder == reaction.Cultists)
             state = state with { PendingCultistReaction = reaction with { AnyAccepted = true } };
         return state;
@@ -165,7 +168,10 @@ public static partial class Rules
         var warnings = new List<Issue>();
         var next = state with { PowerOffers = state.PowerOffers.RemoveAt(0) };
         if (!accept)
+        {
             events.Add(new PowerOfferAnswered(player, false, 0, 0));
+            next = PalaceReaction(next, first, accepted: false, events); // IKM's Cult Palace (Rules.LandscapesIkm.cs)
+        }
         else
         {
             next = AcceptOffer(next, first, events);
@@ -207,6 +213,8 @@ public static partial class Rules
             return MoveResult.Rejected(state, "There is no such power action.");
         if (!PowerActionOpen(state, move.Player, move.Action))
             return MoveResult.Rejected(state, "That power action has already been taken this round.");
+        if (InsightRefusal(state, move) is { } insight) // Nafghar's Temple of Insight (Rules.LandscapesNafghar.cs)
+            return insight;
 
         var action = PowerActions.All[move.Action];
         var cost = PowerActionCost(state, move.Player, move.Action);
@@ -217,7 +225,7 @@ public static partial class Rules
         {
             if (move.Player != Faction.ChashDallah || !state[move.Player].StrongholdBuilt)
                 return MoveResult.Rejected(state, "Only Chash Dallah, with their stronghold, pay for power actions with coins.");
-            var payer = state[move.Player] with { Coins = state[move.Player].Coins - cost };
+            var payer = state[move.Player] with { Coins = state[move.Player].Coins - CoinPowerActionCost(state, move.Player, move.Action) }; // (Nafghar's Roost)
             paid = state.WithPlayer(payer);
             warnings.AddRange(DebtWarning(payer));
         }
@@ -231,16 +239,17 @@ public static partial class Rules
             PowerActionsTaken = paid.PowerActionsTaken.Contains(move.Action) ? paid.PowerActionsTaken : paid.PowerActionsTaken.Add(move.Action),
             ActionTaken = true,
         };
-        next = Receive(next, move.Player, action.Income, PowerSource.Income, events, warnings);
+        var times = InsightTimes(state, move.Player); // Nafghar's Temple of Insight: twice
+        next = Receive(next, move.Player, action.Income * times, PowerSource.Income, events, warnings);
         if (action.Spades > 0)
-            next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty }, move.Player, action.Spades, events, warnings,
+            next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty }, move.Player, action.Spades * times, events, warnings,
                 source: new PointsArea.PowerAction(move.Action));
         if (action.Bridges > 0)
         {
             if (next.BridgesLeft(move.Player) - next[move.Player].BridgesOwed > 0 && BridgeSpots(next, move.Player).Count > 0)
             {
-                next = next.WithPlayer(next[move.Player] with { BridgesOwed = next[move.Player].BridgesOwed + action.Bridges });
-                events.Add(new BridgesGained(move.Player, action.Bridges, new PointsArea.PowerAction(move.Action)));
+                next = next.WithPlayer(next[move.Player] with { BridgesOwed = next[move.Player].BridgesOwed + action.Bridges * times });
+                events.Add(new BridgesGained(move.Player, action.Bridges * times, new PointsArea.PowerAction(move.Action)));
             }
             else
                 warnings.Add(new Issue(Severity.Note, $"The {Name(move.Player)} have no bridge left or nowhere to place one, so the power action is wasted."));

@@ -40,7 +40,7 @@ public partial class Main
     // Whose panel is open: the player whose turn it is; while the Treasurers choose what goes into their Safe (as a
     // round begins, or its end gave them something), theirs alone, whoever's turn it is: everyone waits for them.
     private static Faction? OpenFaction(GameState state) =>
-        state.TreasuryOffer is not null && state.Phase != Phase.SettingUp && state.IsInGame(Faction.Treasurers)
+        (state.TreasuryOffer is not null || state.SafeTakeOut is not null) && state.Phase != Phase.SettingUp && state.IsInGame(Faction.Treasurers)
             ? Faction.Treasurers
             : state.ActivePlayer;
 
@@ -116,7 +116,7 @@ public partial class Main
             PlayerState player = state.Players[i];
             Faction? shownBefore = panel.ShownFaction;
             if (panel.Board is BuildingBoard landscapeBoard)
-                landscapeBoard.Landscapes = state.Options.Landscapes; // the dwelling row's well for the landscape
+                landscapeBoard.Landscapes = LandscapeSets.HasOne(state, player.Faction); // the dwelling row's well for its landscape
             ShowInFlightOn(panel, player.Faction); // points, coins and workers still to land (MainPoints.cs)
             // No income shown in the last round (or once the game is over): there is no round after it.
             panel.ShowPlayer(player, ShownPassed(state, player.Faction), animate ? MoveSeconds : 0f, PredictedIncome(state, player),
@@ -139,6 +139,9 @@ public partial class Main
             panel.ShowBonusActions(ShownBonusActions(state, player), player.BonusActionsUsed, selected, FanBook(state, player));
             panel.ShowPriestExchange(state.Phase == Phase.Playing && state.ActivePlayer == player.Faction && player.PriestExchangesLeft > 0);
             ShowUpgrades(panel, state, player);
+            // The compact row (bridges, priests, shipping, spades, keys) measured and spaced (PlayerPanelCompactRow.cs).
+            panel.PriestPiece = (Art.PieceTexture(PieceKind.Priest, player.Colour).GetSize(), PriestSupplyOffset.X);
+            panel.ArrangeCompactRow();
             // The Riverwalkers choosing what a priest does: full size and on top, even out of turn.
             // (Not while the Treasurers' Safe waits: that is settled first, with their panel alone open.)
             bool choosingPriest = player.PriestChoicesOwed > 0 && state.TreasuryOffer is null;
@@ -276,7 +279,7 @@ public partial class Main
             // The special landscape in its well until it is placed (Landscapes expansion).
             // Collapsed: centred on the dwellings' stretch of the row, behind the buildings there (depth 0: above the
             // compact panel itself, which is at 0 too; the row's buildings from 1).
-            if (state.Options.Landscapes && !state.HasLandscape(player.Faction))
+            if (LandscapeSets.HasOne(state, player.Faction) && !state.HasLandscape(player.Faction))
             {
                 if (row is not null)
                     result[LandscapePiece(player.Faction)] = new Placement(row, new Vector2(dwellingsCentre, 0), 0, panel);
@@ -293,7 +296,7 @@ public partial class Main
             int supplyCount = player.PriestSupply.Count;
             for (var i = 0; i < supplyCount; i++)
                 result[player.PriestSupply[i]] = new Placement(
-                    panel.PriestSupply, PriestSupplyOffset * (supplyCount - 1 - i), supplyCount - i, panel);
+                    panel.PriestSupply, PriestSupplySpot(i, supplyCount), supplyCount - i, panel);
         }
 
         for (var hex = 0; hex < state.Map.Count; hex++)
@@ -335,7 +338,7 @@ public partial class Main
     private Vector2 PieceSize(Placement placement)
     {
         if (placement.Panel is not PlayerPanel panel)
-            return Vector2.One;
+            return placement.Anchor.GetParent() == _map ? Vector2.One * MapToPieces : Vector2.One; // (a shrunk map: MainMaps.FitMap)
         if (panel.Board is BuildingBoard well && placement.Anchor == well.LandscapeSlot) // a landscape token in its well
             return ScaleFor(placement) * (well.LandscapeTokenSize / Mathf.Max(1, LandscapeTokenPixels));
         if (panel.Board is BuildingBoard board && board.IsSlot(placement.Anchor))
@@ -375,7 +378,7 @@ public partial class Main
             Vector2 start = _wheelPriestSpots.TryGetValue(piece, out Vector2 spot) ? _pieceLayer.ToLocal(spot) : target;
             Sprite2D sprite = SpriteFor(_pieceSprites, piece, start);
             sprite.Texture = piece.Kind == PieceKind.Landscape
-                ? LandscapeArt.Token(piece.Owner, LandscapeTokenPixels, marks: placement.Panel is not null) // as big as a map hex
+                ? LandscapeToken(state, piece.Owner, LandscapeTokenPixels, marks: placement.Panel is not null) // as big as a map hex
                                                                                                              // takes it (MainLandscapes.cs);
                                                                                                              // placed: without what it needs
                 : Art.PieceTexture(piece.Kind, state[piece.Owner].Colour);

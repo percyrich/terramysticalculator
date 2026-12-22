@@ -31,7 +31,7 @@ public partial class Main
     // The size a landscape token's texture is made at: as big as it is on a map hex, in the Pieces layer's pixels.
     private int LandscapeTokenPixels =>
         Mathf.Max(8, Mathf.RoundToInt(LandscapeArt.TokenDiameterOnHex(_map.HexRadius) * _map.GlobalScale.Y
-            / Mathf.Max(0.0001f, _pieceLayer.GlobalScale.Y)));
+            / Mathf.Max(0.0001f, _pieceLayer.GlobalScale.Y) / MapShrink)); // (a usual map hex's: the sprite shrinks with a shrunk map)
 
     // ---------- What can happen now ----------
 
@@ -74,6 +74,8 @@ public partial class Main
     // discs) and the Chaos Portal (a lit hex). True if the press was taken.
     private bool OnPressLandscapes(Vector2 mouse)
     {
+        if (OnPressAltarVolcano(mouse)) // IKM's Acolytes between rounds (MainLandscapesIkm.cs)
+            return true;
         GameState state = _history.Current;
         if (state.Phase != Phase.Playing || state.ActivePlayer is not Faction active)
             return false;
@@ -119,6 +121,7 @@ public partial class Main
     private void RenderLandscapes(GameState state)
     {
         RenderTownBonus(state);
+        RenderAltarVolcano(state); // IKM's Acolytes between rounds (MainLandscapesIkm.cs)
 
         // The token lit: it can go on a hex just transformed (those hexes are lit by RenderBuildOffer), or the Chaos
         // Portal is offered (every free Wasteland lit here).
@@ -203,13 +206,13 @@ public partial class Main
             Amounts cost = faction switch
             {
                 Faction.Acolytes => Amounts.Of(ResourceKind.AnyCultStep, Landscapes.AcolytesSteps),
-                Faction.Mermaids => Amounts.From(state[faction].SpadeCost),
+                _ when LandscapeSets.OnRiverForASpade(state, faction) => Amounts.From(state[faction].SpadeCost), // Coral Reef, Sunken Spire
                 Faction.Riverwalkers => Amounts.Of(ResourceKind.Priest, 1),
                 _ => state[faction].BuildTerrain is Terrain build ? TransformAmounts(state, faction, hex, build) : null,
             };
             if (cost is null)
                 continue;
-            Cost reach = Landscapes.OnRiver(faction) ? default : Rules.ReachCost(state, faction, Rules.ReachOf(state, faction, hex, allowSkip: true));
+            Cost reach = LandscapeSets.OnRiver(state, faction) ? default : Rules.ReachCost(state, faction, Rules.ReachOf(state, faction, hex, allowSkip: true));
             _map.ShowCost(hex, cost + Amounts.From(reach));
         }
     }
@@ -219,7 +222,7 @@ public partial class Main
     // The top line while a landscape asks something of the active player (null otherwise).
     private string LandscapeInstruction(GameState state, PlayerState me)
     {
-        string who = NameOf(me.Faction), name = Landscapes.Name(me.Faction);
+        string who = NameOf(me.Faction), name = LandscapeSets.Name(state, me.Faction);
         LandscapeOffer offers = me.LandscapeOffers;
         if (me.WitchesTownBonusHex is not null)
             return _townStepsChosen
@@ -235,6 +238,8 @@ public partial class Main
                 : offers.HasFlag(LandscapeOffer.Shipping) ? "shipping" : "spades";
             return $"{who} may upgrade {what} without a priest ({name}): click a lit box (or click confirm to skip)";
         }
+        if (NafgharLandscapeInstruction(state, me) is string nafghar) // MainLandscapesNafghar.cs
+            return nafghar;
         if (LandscapeOfferHexes(state).Count > 0)
             return $"{who} may build a dwelling or lay their {name}: click a highlighted hex, or the lit piece (anywhere else: no)";
         return null;

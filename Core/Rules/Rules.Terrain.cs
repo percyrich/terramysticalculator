@@ -87,7 +87,7 @@ public static partial class Rules
         var paid = spades * Config.DarklingsPriestsPerSpade;
         for (var i = 0; i < paid; i++)
             state = PayPriest(state, faction, events, warnings);
-        return GainVictoryPoints(state, faction, paid * Config.DarklingsVictoryPointsPerPriestSpade, events,
+        return GainVictoryPoints(state, faction, paid * PriestSpadePoints(state, faction, hex), events, // (IKM: by the Camp only)
             new PointsArea.Portrait(), new PointsArea.OnHex(hex));
     }
 
@@ -102,7 +102,8 @@ public static partial class Rules
         {
             for (var i = 0; i < Config.FakirsCarpetPriests; i++)
                 state = PayPriest(state, faction, events, warnings);
-            if (faction == Faction.Fakirs && state.HasLandscape(faction)) // the Flight School
+            state = FlightSchoolBonus(state, faction, hex, events); // IKM: a flight from the Flight School (Rules.LandscapesIkm.cs)
+            if (faction == Faction.Fakirs && state.HasLandscape(faction) && !IsIkm(state)) // the Flight School
             {
                 var coins = state[faction].Coins + Landscapes.FakirsCarpetCoins;
                 state = state.WithPlayer(state[faction] with { Coins = coins });
@@ -145,7 +146,7 @@ public static partial class Rules
         if (from == to)
             return state;
         events.Add(new TerrainTransformed(hex, from, to));
-        return state with { HexTerrain = state.HexTerrain.SetItem(hex, to) };
+        return NoteTerrainBefore(state, hex, from) with { HexTerrain = state.HexTerrain.SetItem(hex, to) }; // (IKM's Polestar)
     }
 
     // ---------- Volcano ----------
@@ -188,6 +189,7 @@ public static partial class Rules
     {
         if (count == 0)
             return state;
+        state = GoldSeam(state, faction, events); // Nafghar's Gold Seam: 2 coins (Rules.LandscapesNafghar.cs)
         // Not held for the factions below (they get something else); held, to spend, once past them.
         var gained = events.Count;
         events.Add(new SpadesGained(faction, count, source, trigger ?? source, Held: false));
@@ -243,7 +245,7 @@ public static partial class Rules
         // The landscape placed with this batch's spades doesn't bring other hexes in range for the rest of the batch.
         if (state.LandscapeBatchHex is int landscape
             && ReachOf(state with { Map = state.Map.SetItem(landscape, null) }, move.Player, move.Hex, allowSkip: !state.SkipUsed) == Reach.None)
-            return MoveResult.Rejected(state, $"That hex is in range only through the {Landscapes.Name(move.Player)} just placed with these spades.");
+            return MoveResult.Rejected(state, $"That hex is in range only through the {LandscapeSets.Name(state, move.Player)} just placed with these spades.");
         if (state.SpadedHexes.Contains(move.Hex))
             return MoveResult.Rejected(state, "Free spades have already been spent on that hex.");
         if (CheckTransformTo(state, move.Player, move.Hex, move.To) is { } terrainRefusal)
@@ -267,6 +269,8 @@ public static partial class Rules
             return MoveResult.Rejected(state, $"The {Name(move.Player)}' free spade goes on a hex next to their new trading post.");
         if (state.SpadeAnchorHex is not null && paidSpades > 0)
             return MoveResult.Rejected(state, $"The {Name(move.Player)}' free spade can't be topped up: choose a terrain 1 spade away.");
+        if (WinterfallRefusal(state, move) is { } winterfall) // IKM's Ice Maidens (Rules.LandscapesIkm.cs)
+            return winterfall;
         if (CheckSpadePower(state, move.Player, paidSpades) is { } powerRefusal)
             return powerRefusal;
 
@@ -384,7 +388,7 @@ public static partial class Rules
         return state.WithPlayer(state[faction] with { SpadesOwed = 0, ArchitectsBuildHex = null }) with
         {
             SpadedHexes = ValueList<int>.Empty, LandscapeBatchHex = null, SpadeAnchorHex = null, ShippingBoost = false,
-            RewardSpades = false,
+            RewardSpades = false, WinterfallTempleHex = null,
         };
     }
 }

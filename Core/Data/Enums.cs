@@ -36,8 +36,11 @@ public enum PieceKind { Dwelling, TradingPost, Temple, Stronghold, Sanctuary, Pr
 // What a special landscape offers its faction once it is placed, taken (or declined) before the turn ends
 // (PlayerState.LandscapeOffers): the Alchemists' shipping and spade upgrades without the priest, the Shapeshifters'
 // free move of their home terrain; the Chaos Magicians' portal, placed for free when their stronghold is built.
+// SecondSpades (with Spades, IKM's Alchemists): another spade upgrade is offered once the first is taken.
+// IncomeSteps (Nafghar's Flocking Office): income track steps without the coins; CovenantFavour (Nafghar's Hall of
+// the Covenant): a 3-step favour of a cult at 0.
 [Flags]
-public enum LandscapeOffer { None = 0, Shipping = 1, Spades = 2, Shapeshift = 4, Portal = 8 }
+public enum LandscapeOffer { None = 0, Shipping = 1, Spades = 2, Shapeshift = 4, Portal = 8, SecondSpades = 16, IncomeSteps = 32, CovenantFavour = 64 }
 
 // The four priest tracks. Names are placeholders (TM's cults); rename freely.
 public enum Track { Fire, Water, Earth, Air }
@@ -47,6 +50,9 @@ public enum GameKind { TerraMystica }
 
 // Fire & Ice's final scoring tiles (FinalScoring): one or none is chosen with the game (GameOptions.FinalScoring).
 public enum FinalScoringTile { StrongholdSanctuary, Distance, Clusters, Edges }
+
+// A custom map's shape (Maps.CustomLayout), in the custom map editor's order: which rows are long.
+public enum CustomShape { ThirteenTop, TwelveTop, FourteenTop }
 
 // The maps that can be chosen (see Maps.ById). Append new ones at the end.
 public enum MapId { Original, OriginalV2, FireAndIce, Fjords, Lakes, Archipelago, Custom } // Custom: ChooseCustomMap

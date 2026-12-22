@@ -163,6 +163,13 @@ public static partial class Rules
             ? state[faction].SpadeCost * spades
             : null;
 
+    // The same when a dwelling is built there (BuildDwelling): less the spades the Architects' bridges save (1 a bridge,
+    // 2 from Nafghar's Bridgehead), which count only then.
+    public static Cost? BuildTransformCost(GameState state, Faction faction, int hex, Terrain to) =>
+        SpadesFor(state, faction, hex, to) is int spades
+            ? state[faction].SpadeCost * Math.Max(0, spades - ArchitectsDiscount(state, faction, hex))
+            : null;
+
     // Everything a dwelling on this hex costs this faction in coins, workers and priests: the dwelling, the spades to
     // make it the terrain it builds on, and the carpet flight or tunnel if that is how the hex is reached. A volcano
     // faction's price for making it Volcano is separate (VolcanoPrice).
@@ -177,7 +184,9 @@ public static partial class Rules
     // when no opponent's building is next to the hex; the other upgrades cost the same anywhere.
     public static Cost UpgradeCost(GameState state, PieceKind kind, Faction faction, int hex)
     {
-        var cost = Factions.BuildingCost(faction, kind);
+        if (LanternMarketCost(state, kind, faction, hex) is Cost lantern) // Nafghar's Lantern Market, Glimmering Pool
+            return lantern;
+        var cost = Factions.BuildingCost(faction, kind) + PortalDiscount(state, kind, faction, hex); // (IKM's Chaos Portal)
         if (kind != PieceKind.TradingPost && faction != Faction.ChildrenOfTheWyrm) // the Wyrm: every structure
             return cost;
         return OpponentNext(state, faction, hex) ? cost : cost + new Cost(cost.Coins, 0);
@@ -210,7 +219,8 @@ public static partial class Rules
 
     // What this power action costs this faction (the Yetis pay 1 less).
     public static int PowerActionCost(GameState state, Faction faction, int action) =>
-        Math.Max(0, PowerActions.All[action].Cost - (faction == Faction.Yetis ? Config.YetisPowerActionDiscount : 0));
+        Math.Max(0, PowerActions.All[action].Cost - (faction == Faction.Yetis ? Config.YetisPowerActionDiscount : 0))
+        + InsightExtra(state, faction); // (Nafghar's Temple of Insight: 1 more)
 
     // Could this faction take this power action this round, as far as who has taken it goes? The Yetis, with their
     // stronghold, may take any; everyone else only one nobody has taken.
@@ -264,6 +274,8 @@ public static partial class Rules
         // Dwarves: from their Great Tunnel, a tunnel skips 2 hexes.
         if (faction == Faction.Dwarves && state.LandscapeHex(faction) is int tunnel
             && DistanceFrom(state, new[] { tunnel }, hex, Landscapes.DwarvesTunnelSkip + 1) is int fromTunnel && fromTunnel >= 2)
+            return skipping;
+        if (FlightSchoolReaches(state, faction, hex)) // IKM: the Fakirs' carpet from their Flight School, 1 further
             return skipping;
         return Reach.None;
     }

@@ -28,6 +28,7 @@ public partial class CompactLayout : Node2D
     public bool IsCompact { get; private set; }
 
     private readonly record struct Pose(Vector2 Position, Vector2 Scale, float Alpha);
+    private float _lastSeconds; // the last layout change's length (Apply)
 
     // Each part's full-layout pose, as authored.
     private readonly Dictionary<CanvasItem, Pose> _full = new();
@@ -52,10 +53,29 @@ public partial class CompactLayout : Node2D
             return;
         _applied = true;
         IsCompact = compact;
+        _lastSeconds = seconds;
         foreach (var (part, full) in _full)
             if (IsInstanceValid(part))
                 Animate(part, TargetPose(part, full, compact), seconds);
         Animate(this, new Pose(Position, Scale, compact ? 1f : 0f), seconds);
+    }
+
+    // The markers moved while compact (PlayerPanel.ArrangeCompactRow): every part not where its marker now says goes
+    // there, over `seconds` (or, while a layout change is still under way, over that change's length).
+    public void Reapply(float seconds)
+    {
+        if (!_applied || !IsCompact)
+            return;
+        foreach (var (part, full) in _full)
+        {
+            if (!IsInstanceValid(part))
+                continue;
+            Pose target = TargetPose(part, full, compact: true), now = PoseOf(part);
+            if (now.Position.DistanceTo(target.Position) < 0.01f && now.Scale.DistanceTo(target.Scale) < 0.0001f)
+                continue;
+            bool changing = _tweens.TryGetValue(part, out Tween running) && running.IsValid() && running.IsRunning();
+            Animate(part, target, changing ? _lastSeconds : seconds);
+        }
     }
 
     // Where a node inside the panel will be once the layout change under way has finished,
