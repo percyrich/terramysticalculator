@@ -158,7 +158,7 @@ public static partial class Rules
             {
                 after = Math.Max(before, Config.TrackMax - 1);
                 // Without a key and no town to form yet, in the player's own action: the step onto 10 waits in case a
-                // town later in the action brings one (the designer's ruling: a step may be taken after the town it
+                // town later in the action brings one (a step may be taken after the town it
                 // helped to form), e.g. the Acolytes' steps for a spade before the dwelling that makes the town.
                 if (!topTaken && ownAction && state.ActionTaken && (held is null || !held.Value.Contains(track)))
                     held = (held ?? ValueList<Track>.Empty).Add(track);

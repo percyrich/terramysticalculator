@@ -4,16 +4,15 @@ using Godot;
 namespace TMCalc;
 
 // The faction portraits, drawn from SVG (PortraitArt.Pictures: each faction's drawing, 256 × 256 units, the gold ring
-// centred at 128, 128 with radius 120). They took the place of the old 256 × 256 picture files (since deleted)
-// and keep their size: a texture Size × Size pixels with the ring as wide as the old pictures' rings (RingWidth),
-// centred, so every layout made for the old pictures (player panels, the faction screen, end-game scores) still fits.
+// centred at 128, 128 with radius 120). Each is made into a texture Size × Size pixels, the ring RingWidth wide and
+// centred: the layouts that show portraits (player panels, the faction screen, end-game scores) are measured for that.
 // Parts that break out of the ring (the Architects' scope, the Enlightened's wings) stay inside the texture.
 public static partial class PortraitArt
 {
-    // The texture's side, as the old pictures (256 × 256).
+    // The texture's side.
     public const int Size = 256;
 
-    // The ring's outer width in the texture's pixels: the old pictures' rings were about 170 px across.
+    // The ring's outer width in the texture's pixels.
     public const float RingWidth = 170f;
 
     private const float ArtSize = 256f;      // the drawings' side, in their own units

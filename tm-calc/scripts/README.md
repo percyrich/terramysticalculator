@@ -11,7 +11,7 @@ All files are in the namespace `TMCalc`. Folders only organise them.
 | `Board/` | The map and what sits on the shared board: hexes, glows, the colour wheel, cult tracks, priest zones |
 | `PlayerPanel/` | One player's panel: building board, power bowls, the player button, the score badge |
 | `Tiles/` | Favour, key, pass and round tiles, power actions, and the action token on them |
-| `TopPanel/` | The bar across the top: message line, log, keys, the rules slider, the bookmark map, the notes window, end-of-game scores |
+| `TopPanel/` | The bar across the top: message line, log, keys, the rules slider, tooltips, message and choice boxes, the bookmark map, the notes window, end-of-game scores |
 | `Parts/` | Building blocks used everywhere: icon-and-number bundles, highlights, the gathering light, layout helpers, and sprites that show drawn pictures in the editor (`IconSprite`, `PortraitSprite`) |
 | `Art/` | Pictures drawn in code: icons, pieces, hexes, faction boards, special landscapes, and the faction portraits (`PortraitArt`: SVG drawings kept as text in `PortraitArt.Pictures.cs`) |
 
@@ -38,6 +38,9 @@ All files are in the namespace `TMCalc`. Folders only organise them.
 | `MainSafeEditor.cs` | Setting up a game in progress: filling the Treasurers' Safe |
 | `MainPoints.cs`, `MainScorePreview.cs`, `MainBackground.cs` | Victory point lights, the score preview, the background |
 | `MainFireAndIce.cs`, `MainLandscapes.cs` | The two expansions |
+| `MainLandscapeChoice.cs` | A fan faction's choice of landscape, two-sided landscapes, and which token to draw |
+| `MainLandscapeTooltips.cs` | The landscapes' tooltips on a full player board |
+| `MainLandscapesIkm.cs`, `MainLandscapesNafghar.cs` | The clicks that 더 IKM's and Nafghar's landscapes need |
 | `MainFanFactions.cs` | Fan factions: books and stronghold octagons |
 | `MainFanFactionsOnMap.cs` | Fan factions that act on the map: lava, the Wyrm's tokens, Selkies, Snow Shamans, pyro, Atlanteans |
 | `MainFanFactionsEmberGeologistsChangelings.cs` | The lava flow, the Geologists' wheel and rocks, the Changelings |

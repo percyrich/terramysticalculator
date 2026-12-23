@@ -1,6 +1,6 @@
-# Special landscapes: every set, every landscape, every ruling
+# Special landscapes: every set, every landscape, every rule
 
-Updated 2026-12-22. This folder holds the two fan-made sources and this summary:
+This folder holds the two fan-made sources and this summary:
 - `IKM - A proposal for revision of the original special landscapes.pdf`, by 더 IKM: the 더 IKM revisions set.
 - `Nafghar - Some Thoughts on Landscapes for Fan Factions.pdf`, by Nafghar (Nov 2025): the Nafghar (FF) set.
 - Not in this folder: the official set comes from the community rules (`TM_Special_Landscapes_RulesE_white`, errata v1.2, Feuerland).
@@ -31,7 +31,7 @@ Text conventions:
 
   A hex already of home terrain can't take it (exceptions: Wisps' Glimmering Pool, below).
 - **2-spade rule:** within one batch of free spades (such as the 2-spade power action), a later spade can't go on a hex reached only through the landscape laid in that batch.
-- **Keys and river hexes** [Andrew, 2026-11-09, revised 2026-11-16]:
+- **Keys and river hexes**:
   - No landscape goes on a hex holding a key, and no key goes on a hex already holding one.
   - No key goes on another faction's building or landscape.
   - No key goes on any river hex, except through the Mermaids' river town. That bars a faction's own river piece too, such as the Floating Palace or a Selkies river Dwelling.
@@ -44,25 +44,24 @@ Text conventions:
 - Under Landscapes, shown only while it is ticked:
   - a radio pair, **Official** / **더 IKM revisions** (default Official);
   - a checkbox, **Nafghar (FF)** (default off), usable only while Fan factions is ticked.
-- Landscapes and Fan factions no longer exclude each other. Nafghar (FF) needs both.
+- Nafghar (FF) needs both Landscapes and Fan factions.
 - Official or IKM applies to the 20 base and Fire & Ice factions only. Fan factions have landscapes only with Nafghar (FF) on.
 - **No landscape at all:**
   - Geologists and Changelings.
-  - Firewalkers and Kingdom of Ember, for now. Andrew dropped his own volcano designs.
-  - Andrew's Ice Shelf and Ritual Site were also dropped. The Ice factions use Nafghar's designs.
+  - Firewalkers and Kingdom of Ember.
 - A faction without a landscape gets no well on its board.
 - Fan factions with more than one idea: picking the faction opens a modal listing each idea in full, with a radio button each and **Proceed** at the bottom.
   - Proceed is greyed out until an idea is ticked; X, Esc or a click outside cancels the pick.
   - Factions with one idea get no modal.
-  - The idea is fixed once picked: undo the pick to change it in play; Setup can change it (right-click the well). [Code: right-click, since left-click flips a two-sided token]
+  - The idea is fixed once picked: undo the pick to change it in play; Setup can change it (right-click the well, since a left-click flips a two-sided token).
 - **Two-sided landscapes** (Time Travellers' two ideas, Treasurers' idea 4):
-  - The token shows a big A or B.
+  - Each side has its own picture.
   - A left-click in the bank flips it, unless it is lit for placement (then a click places it, as usual).
   - The side is recorded by the placing move and logged. Flipping in the bank is display only.
 - **Tooltips:**
-  - Shown when hovering the landscape token, or its faded outline once placed, in the well of the **full** player panel only.
+  - Shown after hovering for a second over the landscape token, or its faded copy once placed, in the well of the **full** player panel only.
   - Content: name, prerequisite, cost and effect; for two-sided landscapes, the side up.
-- **Art:** official and IKM landscapes use the existing pictures. Nafghar's use a landscape disc with a big **L** (or A/B), until the Gemini pictures replace them.
+- **Art:** the official and IKM sets share the same pictures. Nafghar's have their own, one per idea and side; the Treasurers' idea 4 uses the pictures of ideas 2 and 3.
 - **Log:** the options line adds "(더 IKM revisions)" and/or "(Nafghar)". A fan faction's joining line names its landscape, e.g. "(landscape: Stock Exchange)".
 
 ---
@@ -159,7 +158,7 @@ Names are unchanged.
   - The builder's step is owed like any cult step, not declinable.
   - If the Cultists can't gain power, nothing happens for the builder.
 - **Chaos Magicians:**
-  - The Portal is placed by transforming like any landscape. It no longer comes free with the Stronghold.
+  - The Portal is placed by transforming like any landscape. It does not come free with the Stronghold.
   - "Another turn" = one more action at once. It may be given up like their Stronghold's second action.
   - The Stronghold next to the Portal costs 1 worker and 1 coin less.
   - Placed during their Stronghold's double action, the extra action comes on top: three actions in all. Once one of them is taken, passing or ending the turn may give up the rest.
@@ -190,8 +189,8 @@ Names are unchanged.
 ## 4. Nafghar (FF)
 
 - No prerequisites: Nafghar's design rule.
-- Nafghar named only the Time Travellers' sides. Every other name is a suggestion only.
-- Every idea is built.
+- Nafghar named only the Time Travellers' sides. Every other name is this project's own.
+- Every idea can be played.
 - "May" gains that can't hurt are taken automatically (the Subterranean Siphon's token, the Perpetual Hourglass's power). Choices that cost or trade something stay choices.
 
 ### Architects

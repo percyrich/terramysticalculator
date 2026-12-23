@@ -239,7 +239,7 @@ public partial class Main
     // they are chosen; Calculator: rounds left without one) show a blank tile. A tile chosen flies there from its choice,
     // and back if undone. Rounds already played are dimmed; the current round's tile has a white edge highlight.
     // While they are chosen, round tile 4 (2 VP per spade, a coin per earth step) as the fifth or sixth round is lit red:
-    // a reminder that a ruling says to avoid it.
+    // a reminder that the setup rules say to avoid it.
     // These never move, so each sprite is simply a child of its marker.
     private void RenderRoundTiles(GameState state, bool animate)
     {

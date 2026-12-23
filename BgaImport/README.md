@@ -104,23 +104,21 @@ BGA's numbering of round tiles, bonus cards, favours, town tiles, power actions 
 
 ## Where it stands
 
-The test set is the 188 games in [`../BgaConvert/samples`](../BgaConvert/samples), covering every faction and
+The test set is the 253 games in [`../BgaConvert/samples`](../BgaConvert/samples), covering every faction and
 expansion. At the last full run:
 
-- **179** converted to the end;
-- **176** of those finished with every final score equal to BGA's.
+- **247** converted to the end;
+- **244** of those finished with every final score equal to BGA's.
 
 The rest are known and understood:
 
 | Cause | Effect |
 |---|---|
 | Older versions of the Goblins, Enlightened and Chash Dallah, which BGA has since changed | Reported by the faction-version check; Core plays the current version, so these games stop or differ |
-| Older tables that count the Mermaids' Coral Reef as an ordinary structure in towns | Stop: the Coral Reef ruling is deliberately kept |
+| Older tables that count the Mermaids' Coral Reef as an ordinary structure in towns | Stop where BGA put the key on a river hex other than the Reef; a key on land is moved onto the Reef, with a warning |
 | One BGA scoring quirk (Fakirs, table 250486323) | Final score differs by 2 VP |
-| Alchemists converting while neighbours are still answering their stronghold's power offers (table 241070597) | Stop, accepted: Core waits for the offers first |
 
-Not yet seen in any BGA log, so how BGA records them is unknown: the Edges final scoring tile,
-the Yetis' Frozen Peak, and the Witches' Raven's Blunder taken as three cult steps. A notification type the converter
+Not yet seen in any BGA log, so how BGA records them is unknown: the Yetis' Frozen Peak, and the Witches' Raven's Blunder taken as three cult steps. A notification type the converter
 doesn't know is reported as "not converted yet" the first time it appears.
 
 ## Citations in the code

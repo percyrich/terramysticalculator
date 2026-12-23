@@ -1,8 +1,8 @@
 # Terra Mysticalculator
 
 A desktop board for **Terra Mystica**: set up any game, play it out move by move under the full rules, explore
-alternative lines, and replay real games imported from Board Game Arena. Built for analysing games, planning, 
-and and theorycrafting.
+alternative lines, and replay real games imported from Board Game Arena. Built for analysing games, planning,
+and theorycrafting.
 
 Built with **Godot 4.7 (.NET / C#)** on top of a standalone, fully tested rules engine.
 
@@ -87,9 +87,9 @@ key", "Two factions on a step 10", …). A turn-order step then sets who acts ne
 - **The bookmark map** (**M**): a drawing of every line and bookmark. Click any bookmark to jump there.
 - **The log** (**L**): every move in words ("Giants build a dwelling at E5 · +2 VP (round bonus)"). Each record
   has a jump arrow to go straight to it, and a ribbon to bookmark it.
-- **The game line:** marks a line as "official", and on imports the one that was actually played. Wandering off it 
-  to shows as an alternative,  flagged in the message line ("Off the game line (3 moves)"), and **Back to game line** 
-  returns.
+- **The game line:** marks a line as "official", and on imports the one that was actually played. Wandering off it
+  is flagged in the message line ("Off the game line (3 moves)"), and **Back to game line** returns.
+- **The notes window** (**Open notes** on the bookmark map): the log of every line of play, in a window of its own.
 
 ### Saving and loading
 
@@ -100,7 +100,7 @@ key", "Two factions on a step 10", …). A turn-order step then sets who acts ne
 
 ### Custom maps
 
-A map editor paints any 9-row map, either 13-top or 12-top: choose a terrain on the colour wheel and click or drag
+A map editor paints a map of nine rows (13-top or 12-top) or ten (14-top): choose a terrain on the colour wheel and click or drag
 over hexes. Every terrain needs at least three hexes.
 
 - Strokes can be undone and redone.
@@ -131,11 +131,15 @@ portrait's **score badge** previews what final scoring would give right now.
 | Terra Mystica base game | Complete |
 | Mini-expansions (extra town tiles, round tile, pass tile) | Complete, on by default |
 | Fire & Ice: factions and the four final scoring tiles | Complete |
-| Special Landscapes (one landscape per published faction) | Complete |
+| Special Landscapes: the official set, one for each base and Fire & Ice faction | Complete |
+| Special Landscapes: 더 IKM's revisions of the official set | Complete |
+| Special Landscapes: Nafghar's set for the fan factions | Complete |
 | Fan factions (the 20 played on Board Game Arena) | Complete |
 | Variable turn order (pass order becomes the next round's order) | Complete, on by default |
 
-Special Landscapes and fan factions cannot be combined in one game.
+A game uses either the official landscapes or 더 IKM's revisions of them. Nafghar's set can be added when fan factions
+are in the game; without it, fan factions play without a landscape. The Firewalkers, Kingdom of Ember, Geologists and
+Changelings have none. Every landscape is described in [`landscape-sets/landscapes.md`](landscape-sets/landscapes.md).
 
 ### Factions (40)
 
@@ -159,10 +163,11 @@ Every faction's board is drawn in code from its data: costs, incomes, landscapes
 | Archipelago (BGA official version) | |
 | Custom | Any map made in the editor |
 
-### Rulings
+### Where the rules are silent
 
 Where the printed rules are silent or ambiguous, Board Game Arena's behaviour has generally been followed, and checked
-against 253 recorded games. The exceptions are deliberate rulings, recorded in the code next to the rule they affect.
+against 253 recorded games. The exceptions are explained in the code, next to the rule they affect, and under
+[Conversions, power offers and rewards](#conversions-power-offers-and-rewards).
 
 ---
 
@@ -178,7 +183,8 @@ against 253 recorded games. The exceptions are deliberate rulings, recorded in t
 
 The standard (non-.NET) Godot build will not open the project: it is written in C#.
 
-The rules engine and tests are plain .NET and run anywhere .NET does. The app itself has only been used on Windows.
+The rules engine and tests are plain .NET and run anywhere .NET does. The app is developed on Windows; export presets
+are included for Windows and macOS.
 
 ### Run the app
 
@@ -220,7 +226,7 @@ and a tick once the step can be confirmed.
 1. **Game:** Terra Mystica, and the options under it:
    - Variable turn order;
    - Mini-expansions (4 town keys, 1 pass tile, 1 round bonus tile);
-   - Landscapes;
+   - Landscapes: Official or 더 IKM revisions, and (with Fan factions) Nafghar (FF);
    - Fire & Ice and (optionally) a final scoring tile;
    - Fan factions;
    - Setting up a game in progress;
@@ -235,7 +241,8 @@ and a tick once the step can be confirmed.
    of them.
 5. **Factions:** click the factions in turn order; each is numbered with its place. Ice and variable factions choose a
    starting terrain on a colour wheel straight away; the Ice Maidens then take a favour from the favour bank; the
-   Archivists add one more pass tile to the bank. Once the factions are confirmed, the volcano faction chooses its
+   Archivists add one more pass tile to the bank. With Nafghar's landscapes, a fan faction that has several asks which
+   one to play with as it is picked. Once the factions are confirmed, the volcano faction chooses its
    starting terrain, then the Changelings their B and C terrains. The player boards then appear, with the starting
    resources and 20 VP.
 6. **Starting VP** (not in Calculator or when setting up a game in progress): click a board's VP to change it for
@@ -266,6 +273,8 @@ are bookmarked as they are reached.
 | Take a favour | Click a favour tile in the bank. |
 | Pass | Click the faction's own pass tile, then (rounds 1 to 5) click the new one to take from the bank. |
 | End the turn | Click the faction's **player button** once it shows a tick. |
+| Place a special landscape | Drag its token from the faction's board onto a lit hex. A two-sided one is turned over by clicking it first. |
+| Read what a landscape does | Hover its place on an open player board for a second. |
 | Look at another player's board | Click their compact board to open it in full; Esc closes it. |
 | Preview final scores | Click a faction's score badge, under its VP. |
 
@@ -302,6 +311,7 @@ Select a faction by clicking its board, then:
 | Priests | Click the supply to gain one; drag one onto a slot; right-click one to send it back |
 | Buildings | Drag from the board onto a hex; drag on the map to move; right-click to return; click to change its type |
 | Terrain | Click an empty land hex for the colour wheel |
+| A fan faction's landscape | Right-click its place on the board to choose another |
 | Favours, bonus actions, power actions, pass tiles | Click to take or toggle; right-click to return |
 | Key tokens | Drag from the bank onto a hex; right-click the hex to return it |
 | The current round | Click its round tile |
@@ -381,7 +391,7 @@ The converter does not trust BGA's numbers; it re-plays the game.
 
 ### Conversions, power offers and rewards
 
-Apart from the rulings above, Core differs from BGA's implementation in one regard: when a player may convert power
+Apart from the exceptions noted in the code, Core differs from BGA's implementation in one regard: when a player may convert power
 into other resources.
 
 **No conversions during an action.** Conversions cannot be made *during* an action. Factions that gain power *during*
@@ -495,7 +505,7 @@ setup are dropped. Saving writes version 2.
 }
 ```
 
-One string per row, one letter per hex:
+One string per row (nine, or ten for a 14-top map), one letter per hex:
 
 | Letter | Terrain |
 |---|---|
@@ -553,10 +563,11 @@ Queries work the same way: "where can this piece go?" is answered by trying each
 
 ### Art
 
-The board elements, pieces and all icons are drawn entirely in code. There are no image files.
+The board elements, pieces and all icons are drawn entirely in code. The only image file is the app's own icon.
 
 The faction portraits are SVG drawings kept in code as text (`tm-calc/scripts/Art/PortraitArt.Pictures.cs`) and turned
-into textures when first needed (`PortraitArt.cs`).
+into textures when first needed (`PortraitArt.cs`). The special landscapes' pictures are kept the same way
+(`LandscapeArt.Pictures.cs` and `LandscapeArt.FanPictures.cs`).
 
 In the Godot editor, a `PortraitSprite` node (in `scripts/Parts/`) previews a faction's portrait, chosen in the
 Inspector. The portrait nodes in `player_panel.tscn` and `faction_choice.tscn` are PortraitSprites; the game sets
@@ -585,9 +596,10 @@ their pictures at run time.
 │   │   ├── Tiles/            Favour, key, pass and round tiles, power actions
 │   │   ├── TopPanel/         The top bar, log, bookmark map, message boxes, end-game scores
 │   │   ├── Parts/            Shared building blocks: icon-and-number bundles, highlights, the light animation
-│   │   └── Art/              Everything drawn in code, the faction portraits included
+│   │   └── Art/              Everything drawn in code, the faction portraits and landscape pictures included
 ├── BgaConvert/               The BGA converter library, and 253 sample games in samples/
 ├── BgaImport/                The command-line converter and the bookmarklet (see BgaImport/README.md)
+├── landscape-sets/           Every special landscape and its rules, and the two fan-made sources
 ├── run-tests.bat             Runs the tests and builds the app
 ├── run-bga-import.bat        Converts one BGA game
 └── run-bga-import-all.bat    Converts a folder of BGA games
@@ -603,13 +615,13 @@ Each of the three main folders has its own README with a file-by-file map:
 
 ## Tests
 
-`Core.Tests` holds over 600 tests (625 at the last run), covering:
+`Core.Tests` holds over 700 tests, covering:
 
 - every action and free action;
 - power, cult tracks, towns, bonus actions, pass tiles and round tiles;
 - final scoring, including Fire & Ice's tiles;
 - every faction's abilities, including Fire & Ice and the fan factions;
-- the special landscapes;
+- the special landscapes, all three sets;
 - maps and custom maps;
 - the play modes and setting up a game in progress;
 - history, saving and loading, the game log and the end-game statistics.
@@ -665,14 +677,14 @@ loses its script.
 
 - **Australian/British spelling** throughout: colour, favour, centre.
 - **Comments say what and why**, in plain words, for a reader who is not a programmer.
-- **Rulings** that go beyond the printed rules are noted beside the rule, with who decided and when.
+- **Rules that go beyond the printed ones** are noted beside the rule, with the reason or the BGA game that shows it.
 
 ---
 
 ## Status and known limitations
 
 The base game, Fire & Ice, the special landscapes and all 20 fan factions are complete and play end to end. The app
-is in active development, built mainly for its author's own commentary, and has only been used on Windows.
+is in active development, mostly on Windows.
 
 Known gaps:
 

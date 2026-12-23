@@ -12,7 +12,7 @@ public readonly record struct LogSegment(string Text, Color Fill, Color Stroke, 
 
 // Log text in colour: the segments' plain text broken into lines as LogBreaks breaks it (or as given), each character
 // keeping its segment's look (Runs; LogTextView draws them: the full log's rows, the notes, the top panel's log line
-// and its hovered whole). BbCode gives the same as RichTextLabel BBCode (no longer used by the game).
+// and its hovered whole). BbCode gives the same as RichTextLabel BBCode (not used by the game).
 public static class LogRichText
 {
     public const int OutlineSize = 4;

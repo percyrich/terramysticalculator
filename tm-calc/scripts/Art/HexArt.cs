@@ -239,7 +239,7 @@ public static class HexArt
     private static readonly Dictionary<(Color, Color), VectorTexture> BridgeIcons = new();
 
     // Every bridge's size, in hex radii, on the map and as an icon alike (the icon is the map's bridge turned): 0.8 of
-    // the old map bridge's length (0.76) and 0.48 of its width (0.28), so pieces and icons match.
+    // 0.76 long and 0.48 of 0.28 wide, so pieces and icons match.
     private const float BridgeLength = 0.76f * 0.8f, BridgeWidth = 0.28f * 0.8f * 0.6f;
 
     // A bridge as an icon (resource bundles, a player's bridge supply): the map's bridge turned 45° anticlockwise

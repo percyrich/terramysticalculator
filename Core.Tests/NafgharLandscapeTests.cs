@@ -3,7 +3,7 @@ using static Core.Tests.TestHelpers;
 
 namespace Core.Tests;
 
-// Nafghar's landscapes for the fan factions (Rules.LandscapesNafghar.cs), phase 3a. Each starts one fan faction alone
+// Nafghar's landscapes for the fan factions (Rules.LandscapesNafghar.cs). Each starts one fan faction alone
 // (Calculator, Free play, base map) with Nafghar's landscapes in, joining with the idea given; the landscape is put
 // straight onto a hex unless placing it is the point. Each effect is compared with the same faction's other idea.
 // Home hexes: Wisps on Lake 3 and 89; Goblins on Swamp 17 and 101; Prospectors on Plains 16 and 107; Chash Dallah on
@@ -276,7 +276,7 @@ public class NafgharLandscapeTests
         Assert.Null(PlayFrom(placed, new TakeFromSafe(Tr, 0, 0)).SafeTakeOut); // given up
     }
 
-    // ---------- Phase 3a and 3b part 1, untested until now ----------
+    // ---------- Costs, automatic effects, cult bonuses and towns ----------
 
     [Fact]
     public void The_Bridgehead_saves_2_spades_across_a_bridge_from_it()

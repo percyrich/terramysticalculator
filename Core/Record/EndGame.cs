@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Core;
 
 // One player's final scoring, step by step, for the end-of-game table.
-// TODO: a much more detailed breakdown later (VP by source over the game, resources earned, statistics).
+// (GameStats has the breakdown over the whole game: VP by source, actions, resources.)
 public sealed record FinalScore(
     Faction Faction,
     int VictoryPointsBefore,      // before final scoring

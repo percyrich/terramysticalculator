@@ -3,7 +3,7 @@ using static Core.Tests.TestHelpers;
 
 namespace Core.Tests;
 
-// 더 IKM's revisions of the special landscapes (Rules.LandscapesIkm.cs), phase 2a. Each starts as LandscapeTests does
+// 더 IKM's revisions of the special landscapes (Rules.LandscapesIkm.cs). Each starts as LandscapeTests does
 // (one faction alone, Calculator, Free play, base map) and switches the game to IKM's set (Ikm).
 // Base map hexes: row 0 is 0 to 12 left to right (4 Desert, 5 Wasteland, 6 Plains, 7 Swamp, 9 Forest), each next to
 // the ones beside it. Darklings or Alchemists on Swamp 7 and 17; Chaos Magicians on Wasteland 5; Fakirs on Desert 4

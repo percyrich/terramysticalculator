@@ -93,9 +93,9 @@ public partial class TopPanel : Control
     public TopPanelKey Key(TopPanelArt.KeyKind kind) => _keys[kind];
 
     private float _shownWidth = 880, _panelScale = 0.6f;
-    private const float LogHeight = 600; // panel pixels (doubled 2026-11-24: more of the log at once)
+    private const float LogHeight = 600; // panel pixels
     private Color _frame = IconArt.PowerPurple, _messageColour = TopPanelArt.MessageColour, _logColour = TopPanelArt.LogColour;
-    private const int MessageFontSize = 25, LogFontSize = 26; // (the log line: 22 → 24 → 26 with the coloured text)
+    private const int MessageFontSize = 25, LogFontSize = 26; // (coloured text with a stroke needs the log line's to be bigger)
     private const float MessageEmbolden = 0f, LogEmbolden = 0f; // the default font is semibold (the log as it is)
     private bool _messageItalic;
     // A line cut short (…) shown whole while the pointer is over it: a copy of it on a dark box of its own, as wide as the

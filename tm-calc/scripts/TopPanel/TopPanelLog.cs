@@ -29,7 +29,7 @@ public partial class TopPanelLog : Control
     [Signal] public delegate void JumpRequestedEventHandler(int index);
 
     public float RowHeight { get; set; } = 34;
-    public int FontSize { get; set; } = 26; // (coloured text with a stroke wants it bigger; 22 → 24 → 26)
+    public int FontSize { get; set; } = 26; // (coloured text with a stroke needs it bigger)
     public int ButtonSize { get; set; } = 26;
     public float Embolden { get; set; } = 0f;        // the rows' weight (the default font is semibold)
     public float CurrentEmbolden { get; set; } = 0f; // the latest record played (its row lit instead)

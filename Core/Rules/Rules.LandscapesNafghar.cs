@@ -2,7 +2,7 @@ namespace Core;
 
 // Nafghar's landscapes for the fan factions (GameOptions.FanFactionLandscapes; words: LandscapeTexts.Nafghar). A fan
 // faction's landscape works once it is on the map, as the idea it chose (PlayerState.LandscapeIdea; Plays). The rules
-// where each acts call here. Phase 3a (automatic effects and costs):
+// where each acts call here. Automatic effects and costs:
 //   Architects 1, Bridgehead: a hex across one of their bridges from it needs 2 fewer spades, not 1 (BridgeheadDiscount).
 //   Atlanteans 2, Abyssal Quarry: their book bridge costs 1 worker (BridgeWorkers).
 //   Chash Dallah 1, Grand Eyrie: +2 VP with every income track step (GrandEyriePoints).
@@ -22,7 +22,7 @@ namespace Core;
 //     ApplyPlaceLandscapeInSet).
 //   Snow Shamans, Frozen Totem: on passing, 1 VP per shipping and spade advance not yet made (PassedWithNafghar).
 // "May" gains that can't hurt are taken automatically (the Siphon's token).
-// Phase 3b, part 1 (no choices on screen):
+// Cult bonuses, power actions and towns (no choices on screen):
 //   Archivists, Esoteric Vault: a cult step owed for each coin on a pass tile taken when passing (EsotericVault).
 //   Enlightened, Temple of Insight: power actions cost 1 more power and act twice; the 2-spade action is closed to them
 //     (InsightTimes, InsightRefusal; PowerActionCost).
@@ -34,14 +34,13 @@ namespace Core;
 //   Architects 2, Planning Office: after passing in round 6, 5 VP for each of their towns whose buildings (landscapes
 //     aside) are all dwellings, all trading houses, or all temples and the sanctuary (PlanningOffice).
 //   Atlanteans 3, Sunken Spire: joins towns as any structure (BuildingGroups); the key goes on land (FormTown).
-// Phase 3b, part 2a (choices on screen):
+// With choices on screen, or their own way of being placed or paid:
 //   Chash Dallah 2, Flocking Office: on placing, up to 4 income track steps without their coins (workers and VP as
 //     usual), each not an action, the rest given up with the tick (LandscapeOffer.IncomeSteps; PlayerState.FlockingStepsLeft;
 //     ApplyAdvanceIncomeTrackWithLandscape).
 //   Conspirators, Hall of the Covenant: on placing, a 3-step favour of a cult where their marker is on 0 (LandscapeOffer.
 //     CovenantFavour; CovenantFavours; ApplyTakeFavourWithLandscape).
 //   Goblins 2, Treasure Shrine: as their action, a treasure for a priest per 4 steps on a track (SpendTreasureAtShrine).
-// Phase 3b, part 2b (choices on screen):
 //   Djinni 2, Mirage Gallery: a priest gained with the supply empty lets them take one of theirs back from the cult
 //     board (not from a slot that returns at the end of the turn), answered whoever's turn it is, like the Riverwalkers'
 //     priest (PlayerState.MirageRecallsOwed; OwesPriestChoice; RecallPriest, Track null giving up the rest).
@@ -203,7 +202,7 @@ public static partial class Rules
         return GainVictoryPoints(state, faction, left, events, new PointsArea.Portrait(), new PointsArea.Landscape(state.LandscapeHex(faction)!.Value));
     }
 
-    // ---------- Phase 3b, part 1 ----------
+    // ---------- Cult bonuses, power actions and towns ----------
 
     // Archivists with their Esoteric Vault: a step owed for each coin on the pass tile just taken.
     private static GameState EsotericVault(GameState state, Faction faction, int coins, List<GameEvent> events)
@@ -303,7 +302,7 @@ public static partial class Rules
                 new PointsArea.Landscape(state.LandscapeHex(faction)!.Value));
     }
 
-    // ---------- Phase 3b, part 2a ----------
+    // ---------- Flocking Office, Hall of the Covenant, Treasure Shrine ----------
 
     // Chash Dallah: an income track step. With their Flocking Office's steps offered: without the coins, not an action.
     private static MoveResult ApplyAdvanceIncomeTrackWithLandscape(GameState state, AdvanceIncomeTrack move)
@@ -374,7 +373,7 @@ public static partial class Rules
         return MoveResult.Ok(next, events, warnings);
     }
 
-    // ---------- Phase 3b, part 2b ----------
+    // ---------- Mirage Gallery, Glimmering Pool, Perpetual Hourglass, the Treasurers' Safe ----------
 
     // A choice about a priest that everyone waits for: the Riverwalkers' (unlock or take), the Djinni's Mirage Gallery.
     private static bool OwesPriestChoice(PlayerState player) => player.PriestChoicesOwed > 0 || player.MirageRecallsOwed > 0;

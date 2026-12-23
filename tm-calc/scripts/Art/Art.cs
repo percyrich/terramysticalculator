@@ -39,7 +39,7 @@ public static class Art
     public static Texture2D TrackerTexture(PlayerColour colour) => CultArt.Tracker(PieceColour(colour));
     public static Texture2D PortraitTexture(Faction faction) => PortraitArt.Texture(faction);
 
-    // Drawn in code (IconArt), at the sizes the old pictures had, so layouts made for them still fit.
+    // Drawn in code (IconArt), at the sizes the layouts that show them are measured for.
     public static Texture2D WorkerTexture() => IconArt.Texture(Icon.Worker, 64);
     // Bonus actions: an orange octagon, the action's icon on top, and the crossed-out octagon over both when used.
     public const int OctagonSize = 80;
@@ -115,7 +115,7 @@ public static class Art
             Content: SafeContents(player), InCompact: true),
         _ => BookActionIcon(player.Faction) is Texture2D icon ? new BookView(Icon.BookAction, icon) : null,
     };
-    // Blank tiles; their text (or icons) are put on in code. Scaled to the old pictures' widths.
+    // Blank tiles; their text (or icons) are put on in code. Scaled to the widths the layouts are measured for.
     public static Texture2D RoundTileTexture() => IconArt.Texture(BlankTile.Round, 201f / 312f);
     public static Texture2D PassTileTexture() => IconArt.Texture(BlankTile.Pass, 128f / 120f);
     public static Texture2D FavourTexture() => IconArt.Texture(BlankTile.Favour, 173f / 220f);

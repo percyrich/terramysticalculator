@@ -475,7 +475,7 @@ public sealed partial class Converter
             EnsureActive(f, false, n);
         var form = new FormTown(f, key, KeyHex(f, Hex(n.Str("bts_id"))));
         // Older BGA tables counted the Mermaids' Coral Reef as an ordinary structure in a town, the key on land
-        // (117377020 #336, 117525907 #328). Core's ruling: a town through the Reef has its key on the Reef. If it may go
+        // (117377020 #336, 117525907 #328). In Core a town through the Reef has its key on the Reef. If it may go
         // there, it goes there, with a warning. (A key on another river hex of such a town, 129565288 and 134295961,
         // can't be rescued: BGA did not yet keep keys off river hexes other than the Reef in a town holding it.)
         if (f == Faction.Mermaids && !Rules.Apply(S, form).Accepted && S.LandscapeHex(f) is int reef && reef != form.Hex

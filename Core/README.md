@@ -25,7 +25,9 @@ never breaks anything.
 | `Factions.cs` | Each faction's board: income, costs, starting values, stronghold action |
 | `Buildings.cs` | Facts about building kinds: how many, what upgrades to what |
 | `Favours.cs`, `KeyTiles.cs`, `PassTiles.cs`, `RoundTiles.cs`, `PowerActions.cs`, `BonusActions.cs` | One file per kind of tile or action space |
-| `Landscapes.cs` | The special landscapes: names, prerequisites, numbers |
+| `Landscapes.cs` | The official special landscapes: names, prerequisites, numbers |
+| `LandscapeSets.cs` | Which landscapes a game plays with: Official or 더 IKM's revisions, and Nafghar's for the fan factions |
+| `LandscapeTexts.cs` | Every landscape in words: name, prerequisite, cost and effect (the tooltips) |
 | `Terrains.cs` | The terrain wheel and spade distances |
 | `Maps.cs`, `MapLayout.cs` | The maps, and the hex geometry (rows, neighbours) |
 
@@ -46,6 +48,7 @@ never breaks anything.
 | File | Contents |
 |---|---|
 | `Moves.cs` | Every move, grouped by when it can be made |
+| `Moves.LandscapeSets.cs` | The moves that only 더 IKM's and Nafghar's landscapes need |
 | `MoveResult.cs` | What comes back: the new position, events, and issues (notes, warnings, errors) |
 | `GameEvents.cs` | What happened, for animations and the game log. The rules never read events |
 | `Destinations.cs` | Places a piece can go, for the "where can this go?" questions |
@@ -73,7 +76,10 @@ other directly.
 | `Rules.Calculator.cs` | Calculator: the neutral opponent and the +1 panel |
 | `Rules.EditPosition.cs` | Setting up a game in progress: the Edit moves, which set values directly |
 | `Rules.PositionChecks.cs` | What a set-up position must satisfy before play goes on |
-| `Rules.Landscapes.cs` | The Special Landscapes expansion |
+| `Rules.Landscapes.cs` | The Special Landscapes expansion: placing landscapes, and the official ones' effects |
+| `Rules.LandscapeSets.cs` | What the landscape sets add to joining, placing and setting up |
+| `Rules.LandscapesIkm.cs` | Where 더 IKM's revisions differ from the official landscapes |
+| `Rules.LandscapesNafghar.cs` | Nafghar's landscapes for the fan factions |
 | `Rules.FanFactions.cs` | The fan factions, one section per faction |
 
 ## Record/
@@ -82,6 +88,7 @@ other directly.
 |---|---|
 | `History.cs` | The tree of positions: undo, redo, bookmarks, side lines |
 | `SaveGame.cs` | Save files (the moves are saved; positions are replayed from them) |
+| `SaveMigration.cs` | Converts version 1 saves (an earlier setup order) as they load |
 | `GameLog.cs` | One line of text per move |
 | `EndGame.cs`, `FinalScoring.cs` | Final scores, and Fire & Ice's final scoring tiles |
 | `GameStats.cs` | The end-of-game statistics tables |
@@ -109,9 +116,9 @@ other directly.
 
 ## Reading the comments
 
-Where the printed rules leave something open, Core plays it as Board Game Arena does. Comments mark these "as on BGA",
-often with the game that shows it: "(as on BGA: 608085870 #326)" is BGA table 608085870, move 326. Nearly every table cited
-is in `BgaConvert/samples` (the file named after it), so the move can be replayed and checked; any table can also be
+Where the printed rules leave something open, Core generally plays it as Board Game Arena does. Comments mark these "as on BGA",
+often with the game that shows it: "(as on BGA: 608085870 #326)" is BGA table 608085870, move 326. Nearly every table
+cited is in `BgaConvert/samples` (the file named after it), so the move can be replayed and checked; any table can also be
 opened on BGA at `boardgamearena.com/table?table=<number>`.
 
 ## Known tangle

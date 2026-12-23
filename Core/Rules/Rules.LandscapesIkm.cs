@@ -2,11 +2,11 @@ namespace Core;
 
 // 더 IKM's revisions of the special landscapes (GameOptions.LandscapeSet Ikm; words: LandscapeTexts.Ikm). Where IKM
 // changes what a landscape does, the official rules (Rules.Landscapes.cs and where each acts) call here, or skip their
-// own effect with !IsIkm. No prerequisites (LandscapeSets.Prerequisite). So far (phase 2a):
+// own effect with !IsIkm. No prerequisites (LandscapeSets.Prerequisite).
 //   Swarmlings: Fire 2 lowers only the first town's power (CityPowerNeeded).
 //   Alchemists: up to two spade upgrades without the priest, no shipping (LandedIkm, AnotherSpadeUpgrade).
 //   Darklings: the Camp is not a dwelling; priest spades score only next to it or within shipping of it, so none
-//     before it is placed (PriestSpadePoints; Andrew, 2026-12-22).
+//     before it is placed (PriestSpadePoints).
 //   Chaos Magicians: the Portal is placed like any landscape; another action after placing it, on top of any still
 //     owed (three in all when placed in their stronghold's double action: LandedIkm, GameState.PortalActionAdded); their
 //     stronghold directly next to it costs 1 worker and 1 coin less (PortalDiscount).
@@ -14,7 +14,6 @@ namespace Core;
 //     2 power (FlightSchoolBonus); not every flight's 2 coins.
 //   Dragonlords: a power token in bowl III when passing with their sanctuary built (PassedWithLandscape); not every
 //     round's.
-// Phase 2b:
 //   Cultists: no tie-break. Another player's build next to the Cult Palace: the Cultists' offer is always asked; taken,
 //     the builder owes a cult step (TakeCultStep); declined, the builder gains 1 power (PalaceReaction). With no offer
 //     (no power fits), nothing.
@@ -141,7 +140,7 @@ public static partial class Rules
         return state;
     }
 
-    // ---------- Phase 2b ----------
+    // ---------- Cultists, Ice Maidens, Acolytes, Shapeshifters ----------
 
     // Cultists in IKM: the offer to the Cultists comes from another player's build next to their Cult Palace.
     private static bool PalaceOffer(GameState state, PowerOffer offer) =>
