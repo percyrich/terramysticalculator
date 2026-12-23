@@ -178,7 +178,7 @@ public partial class Main : Control
         ReadyHistory(); // the arrows, the bookmark button and the bookmark map (MainHistory.cs)
         ReadyNotes();   // the map's Open notes and Quit keys (MainNotes.cs)
         ReadySaveLoad(); // saving, loading, the game line: after the bookmark map (MainSaveLoad.cs)
-        ReadyBgaImport(); // the bookmarklet and Load BGA JSON: after saving and loading (MainBgaImport.cs)
+        ReadyConvert(); // the bookmarklets and Load JSON: after saving and loading (MainConvert.cs)
 
         _map.Build(_history.Current.Layout, _history.Current.ChosenMap); // built again when the map is chosen (Render)
         FitMap(_history.Current.Layout); // a bigger custom map shrunk into the usual map's place (MainMaps.cs)

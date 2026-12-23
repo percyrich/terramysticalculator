@@ -392,7 +392,7 @@ public static partial class Rules
 
     // ---------- Nomads: the Trading Camp ----------
 
-    // A build on this hex is next to the Nomads' Trading Camp (as power offers count adjacency: their bridges too).
+    // A build on this hex is next to the Nomads' Trading Camp (as power offers count adjacency: bridges too).
     private static bool CampNextTo(GameState state, Faction faction, int hex) =>
         faction == Faction.Nomads && state.LandscapeHex(faction) is int camp && AdjacentHexes(state, faction, hex).Contains(camp);
 

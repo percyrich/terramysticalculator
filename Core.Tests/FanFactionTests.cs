@@ -275,9 +275,10 @@ public class FanFactionTests
         Assert.Null(built[Ar].ArchitectsBuildHex);
     }
 
-    // As on BGA (608085870 #326): an opponent across the builder's own bridge makes a trading post cheap.
+    // As on BGA (608085870 #326, the builder's own bridge) and Snellman (MtLHiScoreEng1 row 395, the opponent's): an
+    // opponent across a bridge, whoever's, makes a trading post cheap.
     [Fact]
-    public void An_opponent_across_their_own_bridge_makes_a_trading_post_cheap()
+    public void An_opponent_across_a_bridge_makes_a_trading_post_cheap_whoevers_bridge_it_is()
     {
         var s = Put(Play(FanSolo(Ar, 5, 112)), Ar, (17, PieceKind.Dwelling));
         s = s with { Neutral = new NeutralBoard(ValueList.Of(31), ValueList<(int, int)>.Empty, ValueList<(Track, int)>.Empty) };
@@ -285,6 +286,26 @@ public class FanFactionTests
         Assert.Equal(cost + new Cost(cost.Coins, 0), Rules.UpgradeCost(s, PieceKind.TradingPost, Ar, 17)); // 31 doesn't touch 17
         var bridged = s with { Bridges = s.Bridges.Add(new Bridge(Ar, 17, 31)) };
         Assert.Equal(cost, Rules.UpgradeCost(bridged, PieceKind.TradingPost, Ar, 17));
+        var neutral = s with { Neutral = s.Neutrals with { Bridges = ValueList.Of((17, 31)) } };
+        Assert.Equal(cost, Rules.UpgradeCost(neutral, PieceKind.TradingPost, Ar, 17));
+
+        // Witches on 31, Giants on 17: the Witches' bridge serves the Giants as well as their own.
+        var two = Put(Play(TradingPostTests.Setup), G, (17, PieceKind.Dwelling));
+        var lonely = Rules.UpgradeCost(two, PieceKind.TradingPost, G, 17);
+        foreach (var owner in new[] { W, G })
+            Assert.Equal(lonely.Coins / 2,
+                Rules.UpgradeCost(two with { Bridges = ValueList.Of(new Bridge(owner, 17, 31)) }, PieceKind.TradingPost, G, 17).Coins);
+    }
+
+    // A neutral bridge with no neutral dwelling at an end joins nothing (no reach across it).
+    [Fact]
+    public void A_neutral_bridge_joins_its_hexes_only_with_a_neutral_dwelling_at_an_end()
+    {
+        var s = Put(Play(FanSolo(Ar, 5, 112)), Ar, (17, PieceKind.Dwelling));
+        s = s with { Neutral = NeutralBoard.Empty with { Bridges = ValueList.Of((17, 31)) } };
+        Assert.DoesNotContain(31, Rules.AdjacentHexes(s, Ar, 17));
+        s = s with { Neutral = s.Neutrals with { Hexes = ValueList.Of(31) } };
+        Assert.Contains(31, Rules.AdjacentHexes(s, Ar, 17));
     }
 
     // As on BGA (661421495 #394, 738842993 #370): moving a bridge out of a town leaves the part holding

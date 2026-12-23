@@ -3,13 +3,13 @@ namespace Core;
 // Fire & Ice's final scoring tiles. One or none is chosen with the game (GameOptions.FinalScoring); at the end it is
 // scored like the largest network (EndGame: 18 / 12 / 6 by place, ties sharing, a value of 0 scoring nothing).
 // Every value can be worked out for any player at any time.
-// "Connected": in one network, as for the largest network (EndGame.Networks: touching, the owner's bridges, shipping
+// "Connected": in one network, as for the largest network (EndGame.Networks: touching, bridges, shipping
 // without the pass tile's bonus; for the Fakirs and Dwarves their carpet or tunnel reach instead of shipping).
 // Distances are as the crow flies: the fewest hex steps between two hexes, whatever is on the hexes between.
 //   StrongholdSanctuary  the distance between the stronghold and the sanctuary, if both are built and connected (else 0)
 //   Distance             the longest distance between two connected buildings
 //   Clusters             the most neighbourhoods in one network; a neighbourhood: buildings joined by touching or by
-//                        the owner's bridges (as for towns)
+//                        a bridge (as for towns)
 //   Edges                the most buildings on the map's outer edge in one network (OuterEdge)
 public static class FinalScoring
 {
@@ -99,7 +99,7 @@ public static class FinalScoring
         return (row, 2 * column + (layout.IsShifted(row) ? 1 : 0));
     }
 
-    // How many neighbourhoods (touching, or the owner's bridges) the network's buildings form.
+    // How many neighbourhoods (touching, or joined by a bridge) the network's buildings form.
     // The faction's key on an empty river hex (the Mermaids' river town) joins the settlements on either side of it
     // (as on BGA); the key itself is no settlement.
     private static int Neighbourhoods(GameState state, Faction faction, List<int> network)

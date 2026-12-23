@@ -14,8 +14,8 @@ namespace TMCalc;
 //     for Session start). Hovering a row lights its ribbon on the map (and hovering a ribbon lights its row); pressing
 //     the name jumps there. The pencil puts a text box over the name, all of it selected: Enter or a click elsewhere
 //     keeps the new name (RenameRequested), Esc puts the old one back; an empty name is not kept.
-//     Below: stone keys with words: Save, Save as, Load; BGA Bookmarklet, Load BGA JSON; Mark as game line, Back to
-//     game line; Open notes (NotesRequested: Main's notes window), Fullscreen (a toggle, FullscreenToggled: Main puts
+//     Below: stone keys with words: Save, Save as, Load, Load JSON; BGA Bookmarklet, Snellman Bookmarklet; Mark as game
+//     line, Back to game line; Open notes (NotesRequested: Main's notes window), Fullscreen (a toggle, FullscreenToggled: Main puts
 //     the game's window into fullscreen on the screen it is on, or back), Quit (QuitRequested: Main quits at once).
 //   right: the map (HistoryMapView) on a sunken section.
 // Built in code. Main sets Under (the TopPanel) and calls Open, ShowMap (after every change while open) and Close, and
@@ -55,7 +55,7 @@ public partial class HistoryOverlay : Control
     public event Action<Bookmark> DeleteRequested;
     public event Action<Bookmark, string> RenameRequested;
     public event Action SaveRequested, SaveAsRequested, LoadRequested, MarkGameLineRequested, ReturnToGameLineRequested;
-    public event Action BookmarkletRequested, LoadBgaRequested, NotesRequested, QuitRequested;
+    public event Action BgaBookmarkletRequested, SnellmanBookmarkletRequested, LoadJsonRequested, NotesRequested, QuitRequested;
     public event Action<bool> FullscreenToggled;
     // The Fullscreen key's state (set without raising FullscreenToggled).
     public bool Fullscreen { get => _fullscreen.ButtonPressed; set => _fullscreen.SetPressedNoSignal(value); }
@@ -76,8 +76,9 @@ public partial class HistoryOverlay : Control
     private readonly TopPanelTextKey _save = new() { Text = "Save", TooltipText = "Save history (Ctrl+S)" };
     private readonly TopPanelTextKey _saveAs = new() { Text = "Save as", TooltipText = "Save history under a new name (Ctrl+Shift+S)" };
     private readonly TopPanelTextKey _load = new() { Text = "Load", TooltipText = "Load a saved history (Ctrl+O)" };
-    private readonly TopPanelTextKey _bookmarklet = new() { Text = "BGA Bookmarklet", TooltipText = "Get the bookmarklet that exports a game from Board Game Arena" };
-    private readonly TopPanelTextKey _loadBga = new() { Text = "Load BGA JSON", TooltipText = "Convert a game exported from Board Game Arena and load it" };
+    private readonly TopPanelTextKey _bgaBookmarklet = new() { Text = "BGA Bookmarklet", TooltipText = "Get the bookmarklet that exports a game from Board Game Arena" };
+    private readonly TopPanelTextKey _snellmanBookmarklet = new() { Text = "Snellman Bookmarklet", TooltipText = "Get the bookmarklet that exports a game from terra.snellman.net" };
+    private readonly TopPanelTextKey _loadJson = new() { Text = "Load JSON", TooltipText = "Convert a game exported from Board Game Arena or Snellman and load it" };
     private readonly TopPanelTextKey _mark = new() { Text = "Mark as game line", TooltipText = "The line you are on becomes the game being followed" };
     private readonly TopPanelTextKey _back = new() { Text = "Back to game line", TooltipText = "Back to where you left the game line" };
     private readonly TopPanelTextKey _notes = new() { Text = "Open notes", TooltipText = "Open the message log in a new window" };
@@ -113,13 +114,14 @@ public partial class HistoryOverlay : Control
         _rows.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _rows.AddThemeConstantOverride("separation", 0);
         _scroll.AddChild(_rows);
-        foreach (TopPanelTextKey key in new[] { _save, _saveAs, _load, _bookmarklet, _loadBga, _mark, _back, _notes, _fullscreen, _quit })
+        foreach (TopPanelTextKey key in new[] { _save, _saveAs, _load, _loadJson, _bgaBookmarklet, _snellmanBookmarklet, _mark, _back, _notes, _fullscreen, _quit })
             _drawer.AddChild(key);
         _save.Pressed += () => Later(() => SaveRequested?.Invoke());
         _saveAs.Pressed += () => Later(() => SaveAsRequested?.Invoke());
         _load.Pressed += () => Later(() => LoadRequested?.Invoke());
-        _bookmarklet.Pressed += () => Later(() => BookmarkletRequested?.Invoke());
-        _loadBga.Pressed += () => Later(() => LoadBgaRequested?.Invoke());
+        _loadJson.Pressed += () => Later(() => LoadJsonRequested?.Invoke());
+        _bgaBookmarklet.Pressed += () => Later(() => BgaBookmarkletRequested?.Invoke());
+        _snellmanBookmarklet.Pressed += () => Later(() => SnellmanBookmarkletRequested?.Invoke());
         _mark.Pressed += () => Later(() => MarkGameLineRequested?.Invoke());
         _back.Pressed += () => Later(() => ReturnToGameLineRequested?.Invoke());
         _notes.Pressed += () => Later(() => NotesRequested?.Invoke());
@@ -207,17 +209,23 @@ public partial class HistoryOverlay : Control
         _scroll.Size = list.Size - new Vector2(8, 44);
 
         float ky = list.End.Y + Inset;
-        void Keys(float y, params TopPanelTextKey[] keys)
+        void Keys(float y, params TopPanelTextKey[] keys) => PlaceKeys(y, _ => 1, keys);
+        void KeysByText(float y, params TopPanelTextKey[] keys) => PlaceKeys(y, key => key.Text.Length + 6, keys); // longer words, wider key
+        void PlaceKeys(float y, Func<TopPanelTextKey, float> share, TopPanelTextKey[] keys)
         {
-            float w = (ListWidth - (keys.Length - 1) * KeyGap) / keys.Length;
-            for (var i = 0; i < keys.Length; i++)
+            float x = x0, total = 0, room = ListWidth - (keys.Length - 1) * KeyGap;
+            foreach (TopPanelTextKey key in keys)
+                total += share(key);
+            foreach (TopPanelTextKey key in keys)
             {
-                keys[i].Position = new Vector2(x0 + i * (w + KeyGap), y);
-                keys[i].Size = new Vector2(w, KeyHeight);
+                float w = room * share(key) / total;
+                key.Position = new Vector2(x, y);
+                key.Size = new Vector2(w, KeyHeight);
+                x += w + KeyGap;
             }
         }
-        Keys(ky, _save, _saveAs, _load);
-        Keys(ky + KeyHeight + KeyGap, _bookmarklet, _loadBga);
+        KeysByText(ky, _save, _saveAs, _load, _loadJson);
+        KeysByText(ky + KeyHeight + KeyGap, _bgaBookmarklet, _snellmanBookmarklet);
         Keys(ky + 2 * (KeyHeight + KeyGap), _mark, _back);
         Keys(ky + 3 * (KeyHeight + KeyGap), _notes, _fullscreen, _quit);
 

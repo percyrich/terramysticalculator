@@ -71,7 +71,7 @@ public static partial class Rules
             .Select(offset => state.TurnOrder[(start + offset) % state.TurnOrder.Count]);
         foreach (var faction in others)
         {
-            var total = OfferNeighbours(state, faction, builder, hex)
+            var total = AdjacentHexes(state, faction, hex)
                 .Where(n => state.Map[n] is { } piece && piece.Owner == faction)
                 .Sum(n => Factions.BuildingPower(faction, state.Map[n]!.Value.Kind));
             // Nomads: a build next to their Trading Camp may be answered with a coin, so it is offered even when no power fits.
@@ -84,13 +84,6 @@ public static partial class Rules
         }
         return ResolveCultists(AcceptFreeOffers(state, events), events);
     }
-
-    // The hexes next to a build for a neighbour's power: touching it, across the neighbour's own bridges (and the
-    // Wyrm's token chains: AdjacentHexes), and across the builder's bridges (as on BGA: 608085870 #326).
-    private static IEnumerable<int> OfferNeighbours(GameState state, Faction receiver, Faction builder, int hex) =>
-        AdjacentHexes(state, receiver, hex).Concat(state.Bridges
-            .Where(bridge => bridge.Owner == builder && (bridge.HexA == hex || bridge.HexB == hex))
-            .Select(bridge => bridge.HexA == hex ? bridge.HexB : bridge.HexA)).Distinct();
 
     // Once every offer from the Cultists' build is answered: a step on a track of their choice if anyone accepted
     // (CultStepsOwed, then TakeCultStep), or 1 power if everyone declined.
@@ -141,7 +134,7 @@ public static partial class Rules
         var cost = Math.Max(0, gain - 1 - WyrmOfferDiscount(state, offer)); // (the Wyrm 1 less; 2 by Nafghar's Brood Pit)
         state = GainPower(state, offer.Player, gain, PowerSource.NeighbouringBuild, events);
         // Set off by the accepting player's neighbouring building with the most power (the first, if tied).
-        var neighbour = OfferNeighbours(state, offer.Player, offer.Builder, offer.Hex)
+        var neighbour = AdjacentHexes(state, offer.Player, offer.Hex)
             .Where(n => state.Map[n] is { } piece && piece.Owner == offer.Player)
             .OrderByDescending(n => Factions.BuildingPower(offer.Player, state.Map[n]!.Value.Kind))
             .Select(n => (int?)n).FirstOrDefault() ?? offer.Hex;

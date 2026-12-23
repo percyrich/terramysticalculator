@@ -18,7 +18,7 @@ public partial class Main
     {
         if (_historyOverlay?.IsRenaming == true) // typing a bookmark's name: every key belongs to its text box
             return;
-        if (OnModalInput(@event)) // a message box is open: Esc closes it, everything else is its own (MainBgaImport.cs)
+        if (OnModalInput(@event)) // a message box is open: Esc closes it, everything else is its own (MainConvert.cs)
             return;
         if (OnLandscapeChoiceInput(@event)) // a fan faction's choice of landscape is open: the same (MainLandscapeChoice.cs)
             return;

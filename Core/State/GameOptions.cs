@@ -1,8 +1,8 @@
 namespace Core;
 
 // What a game includes, chosen with the game (ChooseGame); everything by default.
-//   VariableTurnOrder: the pass order becomes the next round's turn order. Without it the turn order stays, the first
-//     player moving to the end each round (the second becomes first).
+//   VariableTurnOrder: the pass order becomes the next round's turn order. Without it the first to
+//     pass starts the next round and the others follow in the same order round the table (the printed base rule).
 //   MiniExpansion: the shipping, 11 VP and 2 VP + 2 steps on every track key tokens, the last round tile (VP per
 //     temple) and the last pass tile (VP per shipping level) (KeyTileDefinition, RoundTileDefinition and
 //     PassTileDefinition.MiniExpansion).

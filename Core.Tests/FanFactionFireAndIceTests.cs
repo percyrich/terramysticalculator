@@ -211,6 +211,20 @@ public class FanFactionFireAndIceTests
         Assert.Equal("The Selkies' dwellings on rivers can't be upgraded.", Refusal(built, UpgradeTo(Se, PieceKind.TradingPost, 0, 15)));
     }
 
+    // A bridge makes the two structures directly adjacent for everything but this: the river hexes on either side of it
+    // still take a dwelling.
+    [Fact]
+    public void A_bridge_between_the_two_structures_does_not_stop_a_Selkies_river_dwelling()
+    {
+        var s = Put(Rich(Play(Start(Se, Terrain.Lake, new[] { 3, 89 })), Se), Se, (16, PieceKind.Dwelling), (27, PieceKind.Dwelling));
+        var bridge = s with { Bridges = ValueList.Of(new Bridge(Se, 16, 27)) };
+        Assert.Contains(27, Rules.AdjacentHexes(bridge, Se, 16));
+        var sides = s.Layout.Neighbours(16).Intersect(s.Layout.Neighbours(27)).ToList();
+        Assert.Equal(2, sides.Count);
+        foreach (var river in sides)
+            Assert.True(Rules.Apply(bridge, Build(Se, 2, river)).Accepted);
+    }
+
     [Fact]
     public void A_Selkies_town_never_takes_its_key_on_their_river_dwelling()
     {

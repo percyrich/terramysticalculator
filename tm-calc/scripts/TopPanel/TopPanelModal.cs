@@ -3,7 +3,7 @@ using Godot;
 
 namespace TMCalc;
 
-// A message box in the top panel's style (the bookmark map's "BGA Bookmarklet", and what Load BGA JSON has to say):
+// A message box in the top panel's style (the bookmark map's two bookmarklets, and what Load JSON has to say):
 // centred on the screen over a dimmed screen, the top panel's frame and stone, a title, wrapped text, optionally a
 // sunken box of selectable text (read only; Ctrl+A, Ctrl+C and the right-click menu work), optionally one stone key
 // along the bottom, and an X key at the top right. The X, Esc (Main._Input) or a click on the dimmed screen closes it.

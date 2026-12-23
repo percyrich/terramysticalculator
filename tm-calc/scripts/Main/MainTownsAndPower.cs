@@ -211,7 +211,7 @@ public partial class Main
         RenderFinalScores(state);
     }
 
-    // A ring round every town: each group of a player's buildings (joined by adjacency or their bridges) that
+    // A ring round every town: each group of a player's buildings (joined by adjacency or bridges) that
     // holds a building of one of their towns. A building added next to a town joins its group, so the ring grows.
     // A town the active player could form now (waiting for its key) has the ring too, with a bright band drifting
     // across it (no sparkles); once the key is placed it is a town like the others: its ring steady.

@@ -10,6 +10,9 @@ public class GameOptionsTests
     private static GameState ThreePlayersWith(GameOptions options) =>
         Play(Concat(new Move[] { new ChooseGame(GameKind.TerraMystica, options) }, ThreePlayerStart.Skip(1).ToArray()));
 
+    private static GameState Rich(GameState s, Faction f) =>
+        s.WithPlayer(s[f] with { Coins = 30, Workers = 30, Priests = ValueList.Of(new Piece(f, PieceKind.Priest, 6)) });
+
     [Fact]
     public void Everything_is_in_the_game_unless_left_out()
     {
@@ -21,14 +24,16 @@ public class GameOptionsTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Without_variable_turn_order_the_first_player_moves_to_the_end_each_round(bool variable)
+    public void Without_variable_turn_order_the_first_to_pass_starts_and_the_others_follow_round_the_table(bool variable)
     {
         var s = ThreePlayersWith(new GameOptions(VariableTurnOrder: variable));
         Assert.Equal(ValueList.Of(W, G, M), s.TurnOrder);
-        // Passing in turn order: the pass order is the turn order, so only the rotation tells them apart.
-        s = PlayFrom(s, PassAndEnd(W, G, M));
+        s = Rich(Rich(s, W), M);
+        // The Giants pass first, then the Witches, then the Mermaids.
+        s = PlayFrom(s, new UpgradeSpades(W), End(W), PassKeeping(G), End(G), new UpgradeSpades(M), End(M),
+            PassKeeping(W), End(W), PassKeeping(M), End(M));
         Assert.Equal(2, s.Round);
-        Assert.Equal(variable ? ValueList.Of(W, G, M) : ValueList.Of(G, M, W), s.TurnOrder);
+        Assert.Equal(variable ? ValueList.Of(G, W, M) : ValueList.Of(G, M, W), s.TurnOrder);
         Assert.Equal(s.TurnOrder[0], s.ActivePlayer);
     }
 

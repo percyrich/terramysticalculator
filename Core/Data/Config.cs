@@ -55,7 +55,7 @@ public static class Config
     public static readonly ImmutableArray<(int Step, int Power)> TrackPowerRewards =
         ImmutableArray.Create((3, 1), (5, 2), (7, 2), (10, 3));
 
-    // Towns: a group of buildings (joined by adjacency or the owner's bridges, not by shipping) with
+    // Towns: a group of buildings (joined by adjacency or bridges, not by shipping) with
     // at least this much power and this many buildings (fewer if it contains the sanctuary).
     public const int TownPower = 7;
     public const int TownBuildings = 4;

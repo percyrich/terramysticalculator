@@ -79,7 +79,7 @@ public static partial class Rules
             ? 0
             : Config.DarklingsVictoryPointsPerPriestSpade;
 
-    // Whether the land hex is next to `from` (the faction's bridges count) or across at most its shipping of rivers.
+    // Whether the land hex is next to `from` (bridges count) or across at most its shipping of rivers.
     private static bool WithinShippingOf(GameState state, Faction faction, int from, int hex)
     {
         var shipping = state.ShippingOf(faction);
@@ -146,7 +146,7 @@ public static partial class Rules
     private static bool PalaceOffer(GameState state, PowerOffer offer) =>
         IsIkm(state) && offer.Player == Faction.Cultists && offer.Builder != Faction.Cultists
         && state.LandscapeHex(Faction.Cultists) is int palace
-        && OfferNeighbours(state, offer.Player, offer.Builder, offer.Hex).Contains(palace);
+        && AdjacentHexes(state, offer.Player, offer.Hex).Contains(palace);
 
     // Cultists in IKM: the Cultists answered an offer from a build next to their Cult Palace. Taken: the builder owes a
     // cult step; declined: the builder gains 1 power.

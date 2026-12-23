@@ -3,7 +3,7 @@ namespace Core;
 // The small records a GameState is made of.
 
 // A bridge joins two land hexes across the edge between two river hexes. HexA < HexB.
-// The two hexes count as adjacent for its owner only (range, towns, power from opponents' builds).
+// The two hexes count as adjacent for everyone, whoever owns it (Rules.AdjacentHexes).
 public readonly record struct Bridge(Faction Owner, int HexA, int HexB);
 
 // Builder built on Hex, next to this player's buildings, whose power values add up to Power.
@@ -26,7 +26,7 @@ public sealed record FreePlan(Faction? EntryPlayer, bool EntryActionTaken, int E
 // Calculator: the neutral opponent's pieces (any number), standing in for the other players: dwellings on hexes (the
 // hex keeps its terrain underneath; shown in the power purple), bridges on bridge spots, priests in priest slots. They
 // only take up room: no power, towns, steps or scoring; a neutral dwelling counts as an opponent's building beside a
-// trading post (its cost).
+// trading post (its cost), and a neutral bridge with one at an end joins its two hexes (Rules.AdjacentHexes).
 public sealed record NeutralBoard(ValueList<int> Hexes, ValueList<(int HexA, int HexB)> Bridges, ValueList<(Track Track, int Slot)> Priests)
 {
     public static readonly NeutralBoard Empty = new(ValueList<int>.Empty, ValueList<(int, int)>.Empty, ValueList<(Track, int)>.Empty);

@@ -268,12 +268,12 @@ public static partial class Rules
         if (state.Round >= Config.Rounds)
             return EndGame.Finish(state with { ActivePlayer = null }, events);
 
-        // The pass order becomes the next round's turn order (without variable turn order, the first player moves to the
-        // end instead). Then this round's tile rewards positions on its track, the bank's pass tiles gain coins, and any
-        // round-end transforms are made.
+        // The pass order becomes the next round's turn order (without variable turn order: the first to pass starts it,
+        // the others follow round the table). Then this round's tile rewards positions on its track, the bank's pass
+        // tiles gain coins, and any round-end transforms are made.
         var order = state.Options.VariableTurnOrder
             ? state.PassOrder
-            : new ValueList<Faction>(state.TurnOrder.Skip(1).Append(state.TurnOrder[0]));
+            : new ValueList<Faction>(state.TurnOrder.SkipWhile(f => f != state.PassOrder[0]).Concat(state.TurnOrder.TakeWhile(f => f != state.PassOrder[0])));
         var next = state with { TurnOrder = order, PassOrder = ValueList<Faction>.Empty, ActivePlayer = null };
         next = RoundEndRewards(next, events, warnings);
         next = AddCoinsToBankPassTiles(next);

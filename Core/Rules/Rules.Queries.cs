@@ -250,7 +250,7 @@ public static partial class Rules
         ReachOf(state, faction, hex, allowSkip: true) != Reach.None;
 
     // How this faction reaches this hex from its buildings, if it can:
-    //   Adjacent: next to one of its buildings (its bridges count as touching);
+    //   Adjacent: next to one of its buildings (bridges count as touching: never a flight or tunnel to the other end);
     //   Shipping: across at most ShippingOf river hexes;
     //   Carpet (Fakirs): not adjacent, but at most CarpetRange hexes of any kind (rivers too) skipped;
     //   Tunnel (Dwarves): not adjacent, with exactly one hex of any kind skipped.

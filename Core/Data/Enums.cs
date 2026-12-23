@@ -24,7 +24,7 @@ public enum FactionKind { Base, Ice, Volcano, Variable }
 public enum PlayerColour { Red, Yellow, Brown, Black, Blue, Green, Grey, White, Orange }
 
 // How a faction reaches a hex it builds on or transforms (see Rules.ReachOf): next to one of its buildings
-// (its bridges included), across rivers by shipping, or by skipping hexes (the Fakirs' flying carpet, the
+// (bridges included), across rivers by shipping, or by skipping hexes (the Fakirs' flying carpet, the
 // Dwarves' tunnelling), which costs extra and scores.
 public enum Reach { None, Adjacent, Shipping, Carpet, Tunnel }
 

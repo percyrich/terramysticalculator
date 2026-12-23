@@ -35,7 +35,7 @@ public sealed record ScorePreview(
 //   1. resources to coins: priests to workers, workers to coins, power to coins (burning all it can first);
 //      1 VP per 3 coins (the Alchemists: per 2);
 //   2. each track: 8 / 4 / 2 VP for the highest / second / third (only players with a step on it);
-//   3. the largest connected group of buildings (adjacency, the owner's bridges, and shipping; for the
+//   3. the largest connected group of buildings (adjacency, bridges, and shipping; for the
 //      Fakirs and Dwarves, what their carpet or tunnel could reach instead of shipping):
 //      18 / 12 / 6 VP for the largest / second / third;
 //   4. Fire & Ice's final scoring tile, if one was chosen (FinalScoring): the same, by the tile's value.
@@ -192,7 +192,7 @@ public static class EndGame
         Networks(state, faction).Select(network => network.Count).DefaultIfEmpty(0).Max();
 
     // The faction's buildings in groups (networks), where two buildings are joined if one is within reach of the
-    // other: touching (or bridged, for the owner), or across at most Shipping river hexes. Each group's hexes.
+    // other: touching (or bridged), or across at most Shipping river hexes. Each group's hexes.
     public static List<List<int>> Networks(GameState state, Faction faction)
     {
         var buildings = state.HexesBuiltOnBy(faction).ToHashSet();

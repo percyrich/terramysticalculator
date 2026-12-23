@@ -1,8 +1,8 @@
 namespace Core;
 
 // Calculator: the neutral opponent's pieces (GameState.Neutral). Placed and taken away at any time once the game has
-// started (Setup included); they only take up room (see NeutralBoard). And the +1 panel (CalculatorGain), a coin taken
-// off a pass tile in the bank (TakePassTileCoin), and Calculator Strict (IsCalculatorStrict).
+// started (Setup included); they mostly just take up room (see NeutralBoard). And the +1 panel (CalculatorGain), a
+// coin taken off a pass tile in the bank (TakePassTileCoin), and Calculator Strict (IsCalculatorStrict).
 public static partial class Rules
 {
     private static MoveResult ApplyNeutral(GameState state, Move move)

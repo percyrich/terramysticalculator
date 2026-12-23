@@ -100,7 +100,7 @@ public static partial class Rules
         return MoveResult.Ok(next, events, MoveResult.NoIssues);
     }
 
-    // Nomads: a hex next to one of their buildings (their bridges count; shipping does not) becomes Desert. No
+    // Nomads: a hex next to one of their buildings (bridges count; shipping does not) becomes Desert. No
     // spades are spent, so nothing scores for spades. A dwelling may then be built there, paid (BuildOnSpadedHex),
     // or Done gives that up.
     private static MoveResult ApplyBonusSandstorm(GameState state, BonusSandstorm move)

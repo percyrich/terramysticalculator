@@ -19,7 +19,7 @@ public partial class Main
             return;
         if (_endgame is null)
         {
-            Node layer = (Node)_modal?.GetParent() ?? this; // the message boxes' layer (MainBgaImport.cs)
+            Node layer = (Node)_modal?.GetParent() ?? this; // the message boxes' layer (MainConvert.cs)
             layer.AddChild(_endgame = new EndgameScores { Name = "Endgame" });
             _endgame.Closed += () =>
             {

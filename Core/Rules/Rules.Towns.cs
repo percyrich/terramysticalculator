@@ -5,16 +5,24 @@ public static partial class Rules
 {
     // ---------- Adjacency ----------
 
-    // The hexes adjacent to this one for this faction: touching it, or joined to it by one of its bridges.
+    // The hexes adjacent to this one for this faction: touching it, or joined to it by a bridge, whoever's it is: a bridge
+    // makes the two hexes it joins directly adjacent for everyone, for every purpose but one (the Selkies' river
+    // dwellings: SelkiesRiverDwelling). What a bridge gives its owner alone (the Engineers' VP, the Architects' spades and
+    // power, the Glacial Warden) is counted where it is given.
+    // Calculator: a neutral bridge counts once a neutral dwelling stands at one end, as a real one has its owner's there.
     // Children of the Wyrm: also the land hexes joined to it by a chain of their power tokens on rivers.
     public static IEnumerable<int> AdjacentHexes(GameState state, Faction faction, int hex)
     {
         var near = state.Layout.Neighbours(hex).Concat(state.Bridges
-            .Where(bridge => bridge.Owner == faction && (bridge.HexA == hex || bridge.HexB == hex))
+            .Where(bridge => bridge.HexA == hex || bridge.HexB == hex)
             .Select(bridge => bridge.HexA == hex ? bridge.HexB : bridge.HexA));
+        if (state.Neutral is { Bridges.Count: > 0 } neutral)
+            near = near.Concat(neutral.Bridges
+                .Where(bridge => (bridge.HexA == hex || bridge.HexB == hex) && (neutral.Hexes.Contains(bridge.HexA) || neutral.Hexes.Contains(bridge.HexB)))
+                .Select(bridge => bridge.HexA == hex ? bridge.HexB : bridge.HexA));
         return faction == Faction.ChildrenOfTheWyrm && state.WyrmTokenHexes.Count > 0
             ? near.Concat(WyrmChainHexes(state, hex)).Distinct()
-            : near;
+            : near.Distinct();
     }
 
     private static bool OwnsBuildingAt(GameState state, Faction faction, int hex) =>
@@ -236,7 +244,7 @@ public static partial class Rules
         return new ValueList<RiverTown>(towns);
     }
 
-    // The faction's buildings in groups joined by adjacency (its bridges included, shipping not).
+    // The faction's buildings in groups joined by adjacency (bridges included, shipping not).
     // withoutReef: the Mermaids' Coral Reef left out (it joins a town only through their river-town choice).
     private static List<List<int>> BuildingGroups(GameState state, Faction faction, bool withoutReef = false)
     {

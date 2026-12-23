@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The game converters as a library: read a Terra Mystica game exported from Board Game Arena or terra.snellman.net (the
+       TM Export bookmarklets' files) and convert it into Core's History, move by move through Core's rules. Used by the
+       app (Load JSON) and by the console tool ConvertTool (batch runs, reports, traces). net8.0 like Core, so the
+       Godot project can reference it. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>GameConvert</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The bookmarklets the app shows (kept beside their readable sources in ConvertTool). -->
+    <EmbeddedResource Include="..\ConvertTool\bga-bookmarklet.min.txt" LogicalName="bga-bookmarklet.min.txt" />
+    <EmbeddedResource Include="..\ConvertTool\snellman-bookmarklet.min.txt" LogicalName="snellman-bookmarklet.min.txt" />
+  </ItemGroup>
+
+</Project>

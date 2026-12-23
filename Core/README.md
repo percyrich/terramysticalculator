@@ -118,8 +118,9 @@ other directly.
 
 Where the printed rules leave something open, Core generally plays it as Board Game Arena does. Comments mark these "as on BGA",
 often with the game that shows it: "(as on BGA: 608085870 #326)" is BGA table 608085870, move 326. Nearly every table
-cited is in `BgaConvert/samples` (the file named after it), so the move can be replayed and checked; any table can also be
-opened on BGA at `boardgamearena.com/table?table=<number>`.
+cited is in `GameConvert/samples` (the file named after it), so the move can be replayed and checked; any table can also be
+opened on BGA at `boardgamearena.com/table?table=<number>`. A Snellman game is cited by its name and log row:
+"Snellman: MtLHiScoreEng1 row 395".
 
 ## Known tangle
 

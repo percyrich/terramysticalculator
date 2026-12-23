@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Converts Terra Mystica games exported from Board Game Arena or terra.snellman.net into .tmcalc saves, replaying every
+       move through Core's rules and checking each step against the site's own counts. See README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- net10.0 like Core.Tests: the installed runtime. Core itself stays net8.0. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ConvertTool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\Core.csproj" />
+    <!-- The converter itself (shared with the app). -->
+    <ProjectReference Include="..\GameConvert\GameConvert.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The output folder is data, not code. -->
+    <None Remove="out\**" />
+  </ItemGroup>
+
+</Project>

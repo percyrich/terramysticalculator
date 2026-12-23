@@ -6,7 +6,7 @@ public static partial class Rules
 {
     // ---------- Towns and keys ----------
 
-    // A faction's pieces in groups for towns: its buildings joined by adjacency (its bridges included), and for the
+    // A faction's pieces in groups for towns: its buildings joined by adjacency (bridges included), and for the
     // Mermaids the river hexes holding their keys, which join the buildings around them.
     private static List<List<int>> TownGroups(GameState state, Faction faction)
     {
@@ -76,7 +76,7 @@ public static partial class Rules
             left -= Power(removable[maxRemoved]);
         maxRemoved = Math.Min(maxRemoved, buildings.Count - k * Config.TownBuildingsWithSanctuary);
 
-        var bridges = state.Bridges.Where(b => b.Owner == faction && group.Contains(b.HexA) && group.Contains(b.HexB)).ToList();
+        var bridges = state.Bridges.Where(b => group.Contains(b.HexA) && group.Contains(b.HexB)).ToList();
         var budget = 200_000;
         for (var size = 0; size <= maxRemoved; size++)
             for (var mask = 0; mask < 1 << bridges.Count; mask++)

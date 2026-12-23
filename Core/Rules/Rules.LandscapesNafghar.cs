@@ -113,7 +113,7 @@ public static partial class Rules
     private static int WyrmOfferDiscount(GameState state, PowerOffer offer) =>
         offer.Player != Faction.ChildrenOfTheWyrm ? 0
             : Plays(state, offer.Player, 1) && state.LandscapeHex(offer.Player) is int pit
-              && OfferNeighbours(state, offer.Player, offer.Builder, offer.Hex).Contains(pit)
+              && AdjacentHexes(state, offer.Player, offer.Hex).Contains(pit)
                 ? BroodPitDiscount
                 : Config.WyrmOfferVictoryPointDiscount;
 
@@ -275,7 +275,7 @@ public static partial class Rules
             : state;
 
     // Architects with their Planning Office, passing in round 6: 5 VP for each town all of one kind (landscapes aside;
-    // bridges may be part of it). A town: buildings in towns joined by adjacency (their bridges included); each key in it
+    // bridges may be part of it). A town: buildings in towns joined by adjacency (bridges included); each key in it
     // one town.
     private static GameState PlanningOffice(GameState state, Faction faction, List<GameEvent> events)
     {

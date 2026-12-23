@@ -454,9 +454,9 @@ public static partial class Rules
             .Distinct();
     }
 
-    // An opponent's structure (or a neutral dwelling) next to this hex, for this faction: touching it, or across one of
-    // the faction's own bridges (as on BGA: 608085870 #326); for the Children of the Wyrm also through
-    // their token chains. Without one, trading posts (and all the Wyrm's structures) cost double coins.
+    // An opponent's structure (or a neutral dwelling) next to this hex, for this faction: touching it, or across a
+    // bridge, anyone's (as on BGA: 608085870 #326, and Snellman: MtLHiScoreEng1 row 395); for the Children of the Wyrm
+    // also through their token chains. Without one, trading posts (and all the Wyrm's structures) cost double coins.
     private static bool OpponentNext(GameState state, Faction faction, int hex) =>
         AdjacentHexes(state, faction, hex)
             .Any(n => (state.Map[n] is { } piece && piece.Owner != faction) || state.Neutrals.Hexes.Contains(n));
@@ -549,7 +549,7 @@ public static partial class Rules
         return MoveResult.Ok(next, events, warnings);
     }
 
-    // Wisps: a trading post just built brings 1 free spade, for a hex next to it (across their bridges too), exactly 1 spade,
+    // Wisps: a trading post just built brings 1 free spade, for a hex next to it (across bridges too), exactly 1 spade,
     // nothing built there after (GameState.SpadeAnchorHex). Wasted if no hex next to it could take it.
     private static GameState WispsSpade(GameState state, Faction faction, int hex, List<GameEvent> events, List<Issue> warnings)
     {
@@ -737,6 +737,8 @@ public static partial class Rules
         return MoveResult.Ok(next, events, built.Issues);
     }
 
+    // Selkies: a dwelling on a river hex next to two of their structures that don't touch each other. A bridge joining the
+    // two doesn't stand in the way, though it makes them directly adjacent for everything else (README, Bridges).
     private static MoveResult SelkiesRiverDwelling(GameState state, Piece dwelling, int hex)
     {
         var owner = dwelling.Owner;
@@ -745,7 +747,7 @@ public static partial class Rules
         if (state.PlacedKeys.Any(key => key.Hex == hex))
             return MoveResult.Rejected(state, "A key lies on that river hex.");
         var touching = state.Layout.Neighbours(hex).Where(n => OwnsBuildingAt(state, owner, n)).ToList();
-        if (!touching.Any(a => touching.Any(b => a < b && !AdjacentHexes(state, owner, a).Contains(b))))
+        if (!touching.Any(a => touching.Any(b => a < b && !state.Layout.Neighbours(a).Contains(b))))
             return MoveResult.Rejected(state, $"The {Name(owner)} build on a river hex only next to two of their structures that don't touch each other.");
         var cost = DwellingCost(state, owner, hex) + new Cost(Coins: 0, Workers: GlacialWardenWorkers(state, owner, hex)); // (Nafghar's Glacial Warden)
         var events = new List<GameEvent>();

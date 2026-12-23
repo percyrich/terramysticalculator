@@ -157,7 +157,7 @@ public class PowerActionTests
         var bridged = s with { Bridges = ValueList.Of(new Bridge(W, 17, 31)) };
         Assert.True(WitchesOffered(bridged));
 
-        // The builder's bridge counts too (as on BGA: 608085870 #326).
+        // The builder's bridge counts the same (as on BGA: 608085870 #326).
         var giantsBridge = s with { Bridges = ValueList.Of(new Bridge(G, 17, 31)) };
         Assert.True(WitchesOffered(giantsBridge));
 

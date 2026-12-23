@@ -132,7 +132,7 @@ public partial class Main
             : $"Loaded {Path.GetFileName(path)}");
     }
 
-    // The history on screen becomes this one (Load, Load BGA JSON): the map and log closed, anything half done
+    // The history on screen becomes this one (Load, Load JSON): the map and log closed, anything half done
     // dropped, drawn at once. savePath: where Save writes from now on (null: Save asks).
     private void ReplaceHistory(History history, string savePath)
     {
@@ -147,7 +147,7 @@ public partial class Main
         Render(animate: false);
     }
 
-    // filters and folder: the saves' own unless given (Load BGA JSON: *.json, starting in Downloads).
+    // filters and folder: the saves' own unless given (Load JSON: *.json, starting in Downloads).
     private void ShowFileDialog(FileDialog.FileModeEnum mode, Action<string> chosen, string[] filters = null, string folder = null)
     {
         _fileDialog?.QueueFree();

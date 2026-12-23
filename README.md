@@ -1,13 +1,13 @@
 # Terra Mysticalculator
 
 A desktop board for **Terra Mystica**: set up any game, play it out move by move under the full rules, explore
-alternative lines, and replay real games imported from Board Game Arena. Built for analysing games, planning,
-and theorycrafting.
+alternative lines, and replay real games imported from Board Game Arena and Snellman. Built for analysing games,
+planning, and theorycrafting.
 
 Built with **Godot 4.7 (.NET / C#)** on top of a standalone, fully tested rules engine.
 
-> Unofficial fan project. Not affiliated with or endorsed by Feuerland Spiele, the publishers of Terra Mystica, or
-> Board Game Arena. Terra Mystica was designed by Jens Drögemüller and Helge Ostertag.
+> Unofficial fan project. Not affiliated with or endorsed by Feuerland Spiele, the publishers of Terra Mystica,
+> Board Game Arena or terra.snellman.net. Terra Mystica was designed by Jens Drögemüller and Helge Ostertag.
 
 ---
 
@@ -17,7 +17,7 @@ Built with **Godot 4.7 (.NET / C#)** on top of a standalone, fully tested rules 
 - [What is supported](#what-is-supported)
 - [Getting started](#getting-started)
 - [Using the app](#using-the-app)
-- [Importing games from Board Game Arena](#importing-games-from-board-game-arena)
+- [Importing games](#importing-games)
 - [File formats](#file-formats)
 - [How it is built](#how-it-is-built)
 - [Repository layout](#repository-layout)
@@ -100,8 +100,8 @@ key", "Two factions on a step 10", …). A turn-order step then sets who acts ne
 
 ### Custom maps
 
-A map editor paints a map of nine rows (13-top or 12-top) or ten (14-top): choose a terrain on the colour wheel and click or drag
-over hexes. Every terrain needs at least three hexes.
+A map editor paints a map of nine rows (13-top or 12-top) or ten (14-top): choose a terrain on the
+colour wheel and click or drag over hexes. Every terrain needs at least three hexes.
 
 - Strokes can be undone and redone.
 - Maps save and load as their own files (`.tmmap`), for reuse across games.
@@ -135,7 +135,7 @@ portrait's **score badge** previews what final scoring would give right now.
 | Special Landscapes: 더 IKM's revisions of the official set | Complete |
 | Special Landscapes: Nafghar's set for the fan factions | Complete |
 | Fan factions (the 20 played on Board Game Arena) | Complete |
-| Variable turn order (pass order becomes the next round's order) | Complete, on by default |
+| Variable turn order (pass order becomes the next round's order; without it, the first to pass starts and play goes round the table) | Complete, on by default |
 
 A game uses either the official landscapes or 더 IKM's revisions of them. Nafghar's set can be added when fan factions
 are in the game; without it, fan factions play without a landscape. The Firewalkers, Kingdom of Ember, Geologists and
@@ -166,8 +166,9 @@ Every faction's board is drawn in code from its data: costs, incomes, landscapes
 ### Where the rules are silent
 
 Where the printed rules are silent or ambiguous, Board Game Arena's behaviour has generally been followed, and checked
-against 253 recorded games. The exceptions are explained in the code, next to the rule they affect, and under
-[Conversions, power offers and rewards](#conversions-power-offers-and-rewards).
+against 253 recorded BGA games and 15 from Snellman. The exceptions are explained in the code, next to the rule they
+affect, and under [Conversions, power offers and rewards](#conversions-power-offers-and-rewards) and
+[Bridges](#bridges).
 
 ---
 
@@ -321,21 +322,24 @@ none.
 
 ---
 
-## Importing games from Board Game Arena
+## Importing games
 
-Finished games and games in progress on [Board Game Arena](https://boardgamearena.com) (BGA) can be converted into a
-save and replayed move by move. BGA has no public API, so the data is collected from the browser while logged in, with
-a **bookmarklet**: a bookmark that runs a small script on the current page.
+Finished games and games in progress on [Board Game Arena](https://boardgamearena.com) (BGA) and
+[Snellman](https://terra.snellman.net) (terra.snellman.net) can be converted into a save and replayed move by move. The
+data is collected in the browser with a **bookmarklet**: a bookmark that runs a small script on the current page. Each
+site has its own; everything after the download is the same.
 
-### 1. Install the bookmarklet (once)
+### 1. Install the bookmarklets (once each)
 
-1. In the app, open the bookmark map (**M**) and press **BGA Bookmarklet**, then **Copy to Clipboard**. The same text
-   is in [`BgaImport/bookmarklet.min.txt`](BgaImport/bookmarklet.min.txt); the readable source is
-   [`BgaImport/bookmarklet.js`](BgaImport/bookmarklet.js).
+1. In the app, open the bookmark map (**M**) and press **BGA Bookmarklet** or **Snellman Bookmarklet**, then
+   **Copy to Clipboard**. The same texts are in [`ConvertTool`](ConvertTool) (`bga-bookmarklet.min.txt`,
+   `snellman-bookmarklet.min.txt`), beside their readable sources (`.js`).
 2. In Chrome, show the bookmarks bar (Ctrl+Shift+B), right-click it, and choose **Add page…**.
-3. Name it (for example "TM export") and paste the copied text as the URL. It begins `javascript:`.
+3. Name it (for example "TM Export", "TM Export Snellman") and paste the copied text as the URL. It begins `javascript:`.
 
 ### 2. Export a game
+
+**Board Game Arena** (logged in):
 
 - **Finished game:** open the game's replay on BGA, wait for the board to appear, then click the bookmark before
   stepping through any moves.
@@ -345,37 +349,40 @@ A file named `bga-<table>.json` downloads. It holds the full move log and the ga
 
 BGA limits how many replays an account can open a day (about 100).
 
+**Snellman** (no account needed): open any page of the game, finished or in progress, and click the bookmark. "Load full
+log" needn't be pressed. A file named `snellman-<game>.json` downloads, with the whole log and the game's setup.
+
 ### 3. Load it
 
-**In the app:** bookmark map → **Load BGA JSON** → choose the file. The game is converted and opened at its last move,
-with the played moves marked as the game line, in Strict mode. A save (`bga-<table>.tmcalc`) is written beside the
-`.json`.
+**In the app:** bookmark map → **Load JSON** → choose the file, from either site. The game is converted and
+opened at its last move, with the played moves marked as the game line, in Strict mode. A save (`bga-<table>.tmcalc` or
+`snellman-<game>.tmcalc`) is written beside the `.json`.
 
-If the conversion stops part-way, or the final scores differ from BGA's, a message explains where and why. Its report
+If the conversion stops part-way, or the final scores differ from the site's, a message explains where and why. Its report
 can be copied for a bug report.
 
 **From the command line:**
 
 ```
-run-bga-import.bat bga-<table>.json
-run-bga-import-all.bat <folder>
+run-convert.bat <game>.json
+run-convert-all.bat <folder>
 ```
 
-The first converts one file; the second converts every `.json` in a folder and writes a one-line summary per game.
-The output goes to `BgaImport/out/`:
+The first converts one file; the second converts every `.json` in a folder (both sites' together) and writes a one-line
+summary per game. The output goes to `ConvertTool/out/`, named as the export (`bga-<table>` or `snellman-<game>`):
 
 | File | Contents |
 |---|---|
-| `bga-<table>.tmcalc` | The save |
-| `bga-<table>-report.txt` | The setup read from BGA, every problem and difference found, and the final scores side by side |
-| `bga-<table>-trace.txt` | Every move made, with BGA's move number and log line |
+| `<game>.tmcalc` | The save |
+| `<game>-report.txt` | The setup read from the site, every problem and difference found, and the final scores side by side |
+| `<game>-trace.txt` | Every move made, with its place in the site's log (BGA's move number, Snellman's log row) |
 | `summary.txt` | The batch tool only: OK, STOP or FAIL for each game |
 
 The exit code is 0 when the whole game converted, and 3 when the conversion stopped part-way.
 
 ### How the conversion works
 
-The converter does not trust BGA's numbers; it re-plays the game.
+The converter does not trust the site's numbers; it re-plays the game. For BGA:
 
 1. **Setup** is read from BGA's game data: options, factions, auction bids, the map (matched hex by hex against the
    known maps, or recreated as a custom map), round tiles and pass tiles, and played in the app's setup order. A
@@ -389,10 +396,15 @@ The converter does not trust BGA's numbers; it re-plays the game.
    spades, VP and cult steps. Any difference is reported when it appears.
 5. **A move the rules refuse** stops the conversion there; everything up to that point is kept.
 
+For Snellman, the same with its log: each row holds what one player did in one go ("burn 2. action ACT5. build E4") and
+their resources afterwards. Each command becomes moves, and each row is checked against those resources. Snellman logs
+the answers to a build (power taken or declined, the Cultists' step, the Shapeshifters' token) in later rows, often after
+other players' turns; here they are part of the action, so they are looked up ahead.
+
 ### Conversions, power offers and rewards
 
-Apart from the exceptions noted in the code, Core differs from BGA's implementation in one regard: when a player may convert power
-into other resources.
+Apart from the exceptions noted in the code, Core differs from BGA's implementation in one regard: when a player may
+convert power into other resources.
 
 **No conversions during an action.** Conversions cannot be made *during* an action. Factions that gain power *during*
 a Terraform and Build action (the Alchemists with their stronghold, the Prospectors with their golden spades) cannot
@@ -428,10 +440,18 @@ When more than one town is formed in a turn, the rewards for one are finished be
 **BGA is both more and less permissive** (to streamline online play): it forces a choice of reward order, yet lets
 the active player convert, and even take rewards, before the other players have answered their power offers.
 
-**Converting BGA games.** The converter moves a conversion BGA logs where Core doesn't allow it to the closest legal
+**Converting games.** The converter moves a conversion a site logs where Core doesn't allow it to the closest legal
 position: before the action, or once the power offers are answered.
 
-### Results
+### Bridges
+
+A bridge makes the two hexes it joins **directly adjacent for everyone**, not only its owner: for power offers, for a
+trading post's price, for towns and networks, and so there is never a tunnel or carpet flight to its other end. The one
+exception is the Selkies: they may place a dwelling on a river hex on either side of a bridge joining two of their
+structures, though the two are directly adjacent for everything else. In Calculator, a neutral bridge joins its
+hexes once a neutral dwelling stands at one end.
+
+### Results: Board Game Arena
 
 Against a test set of **253 recorded BGA games** across every faction, map and expansion:
 
@@ -458,7 +478,21 @@ town. In Core, a town joined through the Reef is a river town whose key goes on 
   there. BGA had not yet implemented the restriction that a key cannot go on a river hex without the Coral Reef when
   the Reef is part of that town.
 
-All 253 games are in [`BgaConvert/samples`](BgaConvert/samples).
+### Results: Snellman
+
+Against the **15 Snellman games** of the same collection:
+
+- **14** convert to the end, every one with every final score equal to Snellman's.
+- **7pInsanity1** has 7 players; no more than 5 can play here, so it stops at the setup.
+
+Known small differences on the way, none of them in a final score: where a conversion is moved to another point of the
+turn, the power bowls can differ for a while; an offer the log never answers is declined, with a note in the report.
+
+### The sample games
+
+All 268 games are in [`GameConvert/samples`](GameConvert/samples), with every player named after their faction. A file is
+named after its place in the collection "The Greatest TM Games" (UA: Unusual approach, EP: Exceptional performance, TF:
+Tournament finals, CC: Challenges and curiosities), then the BGA table or the Snellman game.
 
 ---
 
@@ -525,7 +559,7 @@ One string per row (nine, or ten for a 14-top map), one letter per hex:
 ### Design principles
 
 1. **The rules know nothing about the screen.** The rules engine (`Core`) is a plain .NET library with no Godot
-   references. It can be tested, and reused by the BGA converter, without any graphics.
+   references. It can be tested, and reused by the converters, without any graphics.
 2. **A position is a value.** The whole game at one instant is one immutable record (`GameState`). A move never
    changes a position; it produces a new one. Undo is therefore free, and comparing two positions is exact.
 3. **One door in.** Every move goes through a single function, `Rules.Apply(state, move)`. It returns the new
@@ -558,8 +592,8 @@ Queries work the same way: "where can this piece go?" is answered by trying each
 | `Core` | .NET 8 class library | The rules: data, positions, moves, rules, history, saving, the game log, statistics |
 | `Core.Tests` | xUnit test project | Tests for the rules |
 | `tm-calc` | Godot 4.7 C# project | The app: drawing, animation, input |
-| `BgaConvert` | .NET 8 class library | Converts a BGA game into a history, shared by the app and the console tool |
-| `BgaImport` | .NET console app | The command-line converter and the bookmarklet's source |
+| `GameConvert` | .NET 8 class library | Converts a BGA or Snellman game into a history, shared by the app and the console tool |
+| `ConvertTool` | .NET console app | The command-line converter and the bookmarklets' sources |
 
 ### Art
 
@@ -597,19 +631,22 @@ their pictures at run time.
 │   │   ├── TopPanel/         The top bar, log, bookmark map, message boxes, end-game scores
 │   │   ├── Parts/            Shared building blocks: icon-and-number bundles, highlights, the light animation
 │   │   └── Art/              Everything drawn in code, the faction portraits and landscape pictures included
-├── BgaConvert/               The BGA converter library, and 253 sample games in samples/
-├── BgaImport/                The command-line converter and the bookmarklet (see BgaImport/README.md)
+├── GameConvert/              The converter library
+│   ├── Bga/                  Reading Board Game Arena's log
+│   ├── Snellman/             Reading Snellman's log
+│   └── samples/              268 sample games (253 BGA, 15 Snellman)
+├── ConvertTool/              The command-line converter and the bookmarklets (see ConvertTool/README.md)
 ├── landscape-sets/           Every special landscape and its rules, and the two fan-made sources
 ├── run-tests.bat             Runs the tests and builds the app
-├── run-bga-import.bat        Converts one BGA game
-└── run-bga-import-all.bat    Converts a folder of BGA games
+├── run-convert.bat           Converts one BGA or Snellman game
+└── run-convert-all.bat       Converts a folder of them
 ```
 
 Each of the three main folders has its own README with a file-by-file map:
 
 - [`Core/README.md`](Core/README.md)
 - [`tm-calc/scripts/README.md`](tm-calc/scripts/README.md)
-- [`BgaImport/README.md`](BgaImport/README.md)
+- [`ConvertTool/README.md`](ConvertTool/README.md)
 
 ---
 
@@ -626,7 +663,7 @@ Each of the three main folders has its own README with a file-by-file map:
 - the play modes and setting up a game in progress;
 - history, saving and loading, the game log and the end-game statistics.
 
-Many tests come from cases found by the BGA conversion, where Board Game Arena and the rules engine first disagreed.
+Many tests come from cases found by converting recorded games, where the site and the rules engine first disagreed.
 
 ```
 run-tests.bat
@@ -677,7 +714,7 @@ loses its script.
 
 - **Australian/British spelling** throughout: colour, favour, centre.
 - **Comments say what and why**, in plain words, for a reader who is not a programmer.
-- **Rules that go beyond the printed ones** are noted beside the rule, with the reason or the BGA game that shows it.
+- **Rules that go beyond the printed ones** are noted beside the rule, with the reason or the recorded game that shows it.
 
 ---
 
@@ -694,7 +731,8 @@ Known gaps:
   Snapshots at bookmarks are not implemented yet.
 - **BGA import:** older versions of three fan factions (Goblins, Enlightened, Chash Dallah) are detected and reported
   but not played under their old rules.
-- **The bookmarklet** has been written for Chrome and used there only.
+- **Snellman import:** games of more than 5 players can't be played here.
+- **The bookmarklets** have been written for Chrome and used there only.
 
 ---
 
@@ -717,6 +755,8 @@ app's drawing code.
 - **Fan factions** are the work of the Terra Mystica community, as played on Board Game Arena.
 - **Board Game Arena** hosts the online games that the importer reads. The bookmarklet only reads what a logged-in
   user's own browser has already loaded.
+- **Snellman** (terra.snellman.net, by Juho Snellman) hosts the older online games. Its bookmarklet asks the site once
+  for the game on screen.
 
 ---
 

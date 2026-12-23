@@ -32,7 +32,7 @@ All files are in the namespace `TMCalc`. Folders only organise them.
 | `MainGameSelect.cs`, `MainFactions.cs`, `MainMaps.cs`, `MainCustomMap.cs` | The setup screens (the faction grid and the Archivists' pass tile overlay in `MainFactions.cs`), and the custom map editor |
 | `MainTopPanel.cs`, `MainStepButton.cs`, `MainHistory.cs`, `MainSaveLoad.cs` | The top bar, the game button, undo and bookmarks, saving |
 | `MainNotes.cs` | The notes window: every line of play, with bookmarks and jumps |
-| `MainBgaImport.cs` | Loading a game from Board Game Arena, and the bookmarklet's message box |
+| `MainConvert.cs` | Loading a game from Board Game Arena or Snellman, and the bookmarklets' message boxes |
 | `MainEndgame.cs` | The end-of-game scores and statistics |
 | `MainModes.cs`, `MainNeutral.cs`, `MainCalculatorGain.cs` | Play modes and setting up a position; Calculator's neutral opponent and +1 bar |
 | `MainSafeEditor.cs` | Setting up a game in progress: filling the Treasurers' Safe |
