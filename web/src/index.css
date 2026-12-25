@@ -1,0 +1,103 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: dark;
+  --tm-bg: #070b0f;
+  --tm-surface: #141a22;
+  --tm-border: #6b4b7a;
+  --tm-text: #f0f4f8;
+  --tm-muted: #9aa7b8;
+  --tm-accent: #fbba25;
+  --target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+html,
+body,
+#root {
+  min-block-size: 100dvh;
+  margin: 0;
+  background-color: var(--tm-bg);
+  color: var(--tm-text);
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+html {
+  scroll-padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+img,
+svg {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+:where(button, select, input:not([type='checkbox'], [type='radio']), [role='button']) {
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
+}
+
+/* Safe-area padding helper for fixed / edge-anchored bars on iOS Safari */
+.tm-safe-shell {
+  padding-top: max(1rem, env(safe-area-inset-top, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+}
+
+/* Dedicated drag handle: disables scroll/selection only on draggable game pieces */
+.tm-drag-handle {
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tm-drag-handle.is-dragging {
+  cursor: grabbing;
+}
+
+/* Accessible screen-reader live region */
+.tm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Opt-in compositor motion (respects prefers-reduced-motion without global duration hacks) */
+.tm-subtle-pulse {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 180ms ease-out;
+  }
+}

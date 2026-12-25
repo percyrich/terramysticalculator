@@ -20,3 +20,10 @@ tm-calc/tm-calc.zip
 tm-calc/TMCalc_mac.zip
 # Zip of sample files
 GameConvert/samples.zip
+# Web app build/test artifacts
+web/node_modules/
+web/dist/
+web/playwright-report/
+web/test-results/
+web/.oracle-cache/
+web/src/art/asset-manifest.ts
