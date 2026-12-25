@@ -8,6 +8,7 @@ This repository is a fork of **Terra Mysticalculator**, a desktop Terra Mystica 
 
 Start with these existing repo docs for the full architecture:
 - `README.md` — full feature list, rules notes, file formats, and design principles
+- `web/README.md` — web app executive summary, clickable architecture diagrams, C#/Godot→Web developer migration guide, and file map
 - `Core/README.md` — standalone `.NET 8` rules engine (no Godot dependency; immutable `GameState`, single entrypoint `Rules.Apply(state, move)`)
 - `tm-calc/scripts/README.md` — Godot 4.7 C# UI (all board art, icons, and SVG faction/landscape portraits are drawn in code)
 - `ConvertTool/README.md` — CLI converter for Board Game Arena / Snellman game exports (`GameConvert/samples/` contains 268 sample games)
@@ -208,3 +209,24 @@ npm.cmd --prefix web run test:e2e
 npm.cmd --prefix web run deploy:dry-run
 npm.cmd --prefix web run deploy
 ```
+
+### Post-Wave 3 Audit & Wave 4 Polish Plan
+All three swarm waves are complete and verified (`typecheck` 0 errors, `lint` 0 errors, `format:check` clean, 735/735 Vitest tests, 268/268 C#-vs-TS oracle games identical, 30/30 Playwright E2E across Desktop Chromium + iPad/iPhone WebKit). Remaining parity, architecture, and progressive-enhancement follow-ups (Wave 4):
+1. **Portrait-only full-width map layout:** In `@media (orientation: portrait)` only, give `HexMapView` 100% width (`grid-cols-1`) and move `RoundTilesColumn` down into the lower scroll container next to the other tile banks (`FavorBankGrid`, `PassTileBankRow`, `KeyBankGrid`), keeping landscape side-by-side layout unchanged.
+2. **Setup tile-flight & screen-fade choreography (`MainSetupScreens.cs` parity):** Animate map miniature flying into the map area, chosen round tiles flying from `RoundTileSelectScreen` to `RoundTilesColumn` (and back on undo), chosen pass tiles flying into `PassTileBankRow` (and back on undo), and player boards fading in once factions are confirmed — using compositor-only WAAPI honoring `prefers-reduced-motion`.
+3. **File System Access API + Safari download fix:**
+   - Replace inline `Blob`/`URL.createObjectURL` download helpers in `TopPanelBar.tsx` and `BookmarkMapOverlay.tsx` with a unified file I/O module in `web/src/storage/` that uses `window.showSaveFilePicker` / `window.showOpenFilePicker` when available (holding a `FileSystemFileHandle` so `Ctrl+S` saves in-place and `Ctrl+Shift+S` does Save As, mirroring Godot's `_savePath`), and falls back cleanly to `downloadTextFile()` (1000ms deferred `revokeObjectURL`) + `<input type="file">` on Safari/Firefox/iOS.
+   - Add global window drag-and-drop for `.tmcalc`/`.tmmap`/`.json` files, PWA `file_handlers` + `window.launchQueue` for opening `.tmcalc`/`.tmmap` on desktop Chromium/Edge, and `navigator.storage.persist()`.
+4. **Restore desktop power-user affordances alongside touch controls:** Keep all touch `±` steppers and `"i"` toggletips, while progressively enhancing desktop (`pointer: fine` / `hover: hover`) with hover-transparent map buildings (`_hoveredBuilding` to see underlying terrain) and right-click `-1` / `Shift`-click `×10` shortcuts in `SettingUp` and `Starting VP`.
+5. **Code-split the 929 kB JS bundle:** Lazy-load `@convert/*` (via `ImportJsonDialog`), `EndgameScoreboardDialog`, `BookmarkMapOverlay`, `LogOverlay`, `NotesDialog`, `BookmarkletDialog`, and `MapSelectScreen` with `React.lazy` / dynamic `import()` to eliminate Vite's `> 500 kB` chunk warning and speed up cold loads on iOS Safari cellular.
+6. **Decompose giant UI files:** Break down `web/src/ui/board/HexMapView.tsx` (2,645 LOC), `web/src/ui/panels/PlayerPanelView.tsx` (2,460 LOC), and `web/src/ui/animations/GatheringLightLayer.tsx` (1,001 LOC) into cohesive sub-modules/hooks so future edits and reviews stay surgical.
+7. **Visual & UX parity polish + pointer-drag E2E:**
+   - Auto-close `BookmarkMapOverlay.tsx` when clicking a bookmark to jump (matching Godot's `JumpToBookmark`).
+   - Brighten the shipping boat icon contrast on dark slate buttons (`PlayerPanelView.tsx`) and tighten `TopPanelBar` flex wrapping on iPad (`1194×834`) so the 2-line message/log bar doesn't truncate early.
+   - Enrich compact player panels (mini power bowls / building counts / favor badges) and render the active player's owned pass tile using the graphical `PassTileCard` instead of a plain text box.
+   - Add Playwright pointer-drag (`pointerdown`/`pointermove`/`pointerup`) E2E tests and portrait-orientation layout assertions.
+
+### Future Web-Native Platform Roadmap (Post-Wave 4 Ideas)
+- **Zero-backend shareable game links (`#g=...`) + Web Share API:** Measured across 50 real full 6-round BGA games (`161 kB` median raw `.tmcalc`), minified moves-only JSON compresses to ~3.1 KB with Brotli, and a compact binary move-stream + native browser `CompressionStream('deflate-raw')` fits an entire 600-move game in **~1.5–2.5 KB** in a `#g=...` hash fragment (never sent over HTTP, zero WASM needed, works on iOS Safari 16.4+). Pair with `navigator.share()` on iOS/Android and optional Cloudflare Workers KV short-links (`tmcalc.yourstuff.app/s/<id>`) for large multi-branch analysis trees.
+- **Cross-device syncing:** Integrate `drive-kv` (OPFS + gzip + Google Drive `appDataFolder`) for zero-backend personal game library & autosave sync across desktop/iPad/iPhone, or Cloudflare Workers + D1/R2 for multi-user shared analysis rooms / live spectator links.
+- **Tactile & visual enhancements:** `document.startViewTransition()` for setup phase transitions and panel expand/collapse, animated power-bowl token rolls and cult-track slides, optional Web Audio tabletop click/chime cues + Screen Wake Lock (`navigator.wakeLock`) for live in-person board tracking, and interactive VP-over-time / resource-delta charts in the Endgame Scoreboard.
