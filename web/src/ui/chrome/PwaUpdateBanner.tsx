@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { defaultHistoryStore, type HistoryStore } from '@store/index';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
@@ -7,6 +7,7 @@ export interface PwaUpdateBannerProps {
 }
 
 const UPDATE_CHECK_MIN_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
+const RELOAD_FALLBACK_MS = 1500;
 
 /**
  * Non-intrusive PWA update prompt (`registerType: 'prompt'`):
@@ -18,6 +19,7 @@ export function PwaUpdateBanner({ historyStore = defaultHistoryStore }: PwaUpdat
   const [updating, setUpdating] = useState(false);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const lastCheckAtRef = useRef<number>(0);
+  const reloadingRef = useRef(false);
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -29,6 +31,42 @@ export function PwaUpdateBanner({ historyStore = defaultHistoryStore }: PwaUpdat
       lastCheckAtRef.current = Date.now();
     },
   });
+
+  const activateAndReload = useCallback(() => {
+    if (reloadingRef.current) return;
+    reloadingRef.current = true;
+    setUpdating(true);
+
+    let reloaded = false;
+    const reloadOnce = () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+
+    void historyStore.flushAutosave().finally(() => {
+      const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
+      if (sw) {
+        sw.addEventListener('controllerchange', reloadOnce, { once: true });
+      }
+
+      // Ask the waiting Service Worker to skipWaiting via Workbox (and directly as a fallback),
+      // since vite-plugin-pwa's built-in reload only fires when workbox reports `isUpdate: true`
+      // and can skip reloading when a waiting SW came from another tab or prior page load.
+      void updateServiceWorker(true).catch(() => {});
+      const waiting = registrationRef.current?.waiting ?? null;
+      if (waiting) {
+        try {
+          waiting.postMessage({ type: 'SKIP_WAITING' });
+        } catch {
+          // Ignore if worker already activated
+        }
+      }
+
+      // Guarantee the page reloads even if controllerchange already fired or no waiting SW remains.
+      window.setTimeout(reloadOnce, RELOAD_FALLBACK_MS);
+    });
+  }, [historyStore, updateServiceWorker]);
 
   // Check for new deployments when returning to an already-open tab or installed PWA.
   useEffect(() => {
@@ -53,30 +91,16 @@ export function PwaUpdateBanner({ historyStore = defaultHistoryStore }: PwaUpdat
   useEffect(() => {
     const onPreloadError = (event: Event) => {
       event.preventDefault();
-      void historyStore.flushAutosave().finally(() => {
-        if (needRefresh) {
-          void updateServiceWorker(true);
-        } else {
-          window.location.reload();
-        }
-      });
+      activateAndReload();
     };
 
     window.addEventListener('vite:preloadError', onPreloadError);
     return () => {
       window.removeEventListener('vite:preloadError', onPreloadError);
     };
-  }, [historyStore, needRefresh, updateServiceWorker]);
+  }, [activateAndReload]);
 
   if (!needRefresh) return null;
-
-  const handleRefresh = () => {
-    if (updating) return;
-    setUpdating(true);
-    void historyStore.flushAutosave().finally(() => {
-      void updateServiceWorker(true);
-    });
-  };
 
   return (
     <aside
@@ -107,7 +131,7 @@ export function PwaUpdateBanner({ historyStore = defaultHistoryStore }: PwaUpdat
         </button>
         <button
           type="button"
-          onClick={handleRefresh}
+          onClick={activateAndReload}
           disabled={updating}
           className="tm-stone-key tm-glow-yellow px-2.5 py-1 text-xs text-[#f0d27a]"
         >
