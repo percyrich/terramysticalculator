@@ -26,4 +26,5 @@ web/dist/
 web/playwright-report/
 web/test-results/
 web/.oracle-cache/
+web/.cloudflare/
 web/src/art/asset-manifest.ts

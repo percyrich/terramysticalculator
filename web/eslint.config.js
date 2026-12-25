@@ -30,6 +30,7 @@ export default tseslint.config(
       'playwright-report/**',
       'test-results/**',
       '.oracle-cache/**',
+      '.cloudflare/**',
       'src/art/asset-manifest.ts',
     ],
   },

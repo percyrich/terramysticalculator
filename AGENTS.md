@@ -161,4 +161,8 @@ npm.cmd --prefix web run build
 
 # Playwright E2E across Desktop Chromium (1920x1080), iPad WebKit, and iPhone WebKit
 npm.cmd --prefix web run test:e2e
+
+# Cloudflare Workers Static Assets deploy (config in web/cloudflare.config.ts, custom domain tmcalc.apted.net)
+npm.cmd --prefix web run deploy:dry-run
+npm.cmd --prefix web run deploy
 ```
