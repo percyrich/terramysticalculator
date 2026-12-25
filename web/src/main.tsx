@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { allSharedArtUrls } from '@art/index';
+import { scheduleArtCacheWarmup } from '@storage/index';
 import { App } from '@ui/App';
 import './index.css';
 
@@ -13,3 +15,7 @@ createRoot(rootEl).render(
     <App />
   </StrictMode>,
 );
+
+if (import.meta.env.PROD) {
+  scheduleArtCacheWarmup(allSharedArtUrls());
+}

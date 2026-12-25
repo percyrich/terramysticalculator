@@ -1,4 +1,15 @@
 export {
+  scheduleArtCacheWarmup,
+  shouldWarmArtCache,
+  SVG_ART_CACHE_NAME,
+  warmArtCache,
+  type ArtCacheLike,
+  type CacheStorageLike,
+  type ScheduleArtWarmupOptions,
+  type WarmArtCacheOptions,
+  type WarmArtCacheResult,
+} from './art-warmup';
+export {
   clearAutosaveJson,
   downloadTextFile,
   loadAutosaveJson,

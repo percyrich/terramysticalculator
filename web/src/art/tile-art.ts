@@ -224,3 +224,15 @@ export function factionLandscapeUrl(
   }
   return null;
 }
+
+/**
+ * Returns every shared portrait, official landscape, and fan-faction landscape SVG URL
+ * derived from the generated `asset-manifest.ts` for polite offline PWA cache warm-up.
+ */
+export function allSharedArtUrls(): readonly string[] {
+  return [
+    ...PORTRAIT_SLUGS.map((slug) => portraitUrl(slug)),
+    ...LANDSCAPE_SLUGS.map((slug) => landscapeUrl(slug)),
+    ...FAN_LANDSCAPE_SLUGS.map((slug) => fanLandscapeUrl(slug)),
+  ];
+}
