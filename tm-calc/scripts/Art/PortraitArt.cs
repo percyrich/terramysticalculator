@@ -22,13 +22,7 @@ public static partial class PortraitArt
     public static Texture2D Texture(Faction faction) =>
         IconArt.Cached(("portrait", faction), () => IconArt.Rasterise(Document(faction), new Vector2I(Size, Size), 1f));
 
-    // The whole SVG for a faction: its drawing scaled about the middle so the ring is RingWidth across.
-    public static string Document(Faction faction)
-    {
-        float k = RingWidth / ArtRingWidth, half = ArtSize / 2f;
-        string kk = k.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture);
-        string h = half.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{Size}\" height=\"{Size}\" viewBox=\"0 0 {ArtSize} {ArtSize}\">"
-            + $"<g transform=\"translate({h} {h}) scale({kk}) translate(-{h} -{h})\">{Pictures[faction]}</g></svg>";
-    }
+    // The whole SVG for a faction, loaded from the shared assets/portraits/<faction>.svg embedded resource.
+    public static string Document(Faction faction) =>
+        SvgAssets.ReadText($"portraits/{faction.ToString().ToLowerInvariant()}.svg");
 }

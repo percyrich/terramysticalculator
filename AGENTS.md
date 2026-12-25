@@ -87,3 +87,63 @@ powershell -ExecutionPolicy Bypass -File tools\screenshot.ps1 -Out screenshots\l
 - `-GodotPath <path>`: overrides `$env:GODOT_PATH` / default `C:\Tools\...` path.
 
 > **Tip:** If you edit any C# code in `tm-calc/`, run `dotnet build tm-calc\TMCalc.csproj` before running `tools\screenshot.ps1`.
+
+---
+
+## Shared Art Assets (`assets/`)
+
+Standalone `.svg` files committed under `assets/` are the **single source of truth** shared by both Godot and the web app:
+- `assets/portraits/*.svg` (40 faction portraits, `256×256` with ring scaling baked in)
+- `assets/landscapes/*.svg` (20 official special landscapes, `94×94`)
+- `assets/fan-landscapes/*.svg` (33 Nafghar fan faction landscapes, `94×94`)
+
+- **Godot (`tm-calc`)** embeds `..\assets\**\*.svg` at build time via `<EmbeddedResource>` in `tm-calc/TMCalc.csproj` and reads them through `tm-calc/scripts/Art/SvgAssets.cs`.
+- **Web (`web/`)** serves `../assets/` at `${base}assets/` in dev/preview and copies it into `web/dist/assets/` on build via `sharedSvgAssetsPlugin` in `web/vite.config.ts`. Run `npm.cmd --prefix web run sync:assets` whenever SVGs are added or removed to refresh `web/src/art/asset-manifest.ts`.
+
+---
+
+## Web App (`web/`)
+
+### Stack & Conventions
+- **Framework & Build:** React 19 + Vite 8 + Tailwind CSS v4 + `vite-plugin-pwa` (offline SPA/PWA; `VITE_BASE` defaults to `./` for root and subpath deployment).
+- **Rendering & Animation:** Pure DOM + Native SVG + CSS + Web Animations API (**no Three.js**).
+- **TypeScript 7.1 + ESLint 10 Dual-Install:** `web/package.json` installs `"@typescript/native": "npm:typescript@^7.1.2"` (so `tsc` runs the native TS 7.1 compiler) alongside `"typescript": "npm:typescript@^6.0.0"` (so `typescript-eslint` runs without compatibility errors).
+- **Architecture Boundaries (enforced by `web/eslint.config.js`):**
+  - `web/src/core/` — pure immutable rules engine (**no React, no DOM globals, no `@ui`/`@art`/`@store`/`@storage`/`@convert`**).
+  - `web/src/convert/` — pure BGA/Snellman game converter (**depends only on `@core/*`, no React/DOM**).
+  - `web/src/store/` — zero-dependency `HistoryStore` using `useSyncExternalStore`.
+  - `web/src/storage/` — IndexedDB autosave + `.tmcalc`/`.tmmap`/`.json` file I/O.
+  - `web/src/art/` — procedural SVG builders + lazy URLs from `asset-manifest.ts`.
+  - `web/src/ui/` — React 19 components, SVG board/panels, CSS/WAAPI animations.
+- **Spelling & Save-Format Boundary:**
+  - Use **American spelling** (`color`, `favor`, `center`) throughout TypeScript identifiers and UI code.
+  - Map British property/enum names (`Favour`, `Colour`, etc.) strictly at the `.tmcalc` / `.tmmap` JSON boundary (`SaveGame`) so save files stay 100% round-trip compatible with Godot.
+- **iOS Safari & Modern Web Standards:**
+  - Run the `modern-web-guidance` skill before authoring new web UI/CSS/DOM features.
+  - Support Desktop + iPad landscape first, plus a usable iPhone layout.
+  - Use Pointer Events supporting **both** drag-and-drop and tap-to-select + tap-destination; never rely on hover-only tooltips or right-click-only actions (provide long-press / touch controls).
+  - Use `100dvh`, `env(safe-area-inset-*)`, `--target-size` (`44px` on `pointer: coarse`), `-webkit-user-select: none` + `touch-action: none` on dedicated drag handles only, and `@media (prefers-reduced-motion: no-preference)` for opt-in motion.
+
+### Web Commands (run from repo root or inside `web/`)
+
+```powershell
+# Refresh typed SVG asset manifest from repo-root assets/
+npm.cmd --prefix web run sync:assets
+
+# Typecheck (TypeScript 7.1 native compiler), lint (ESLint 10), and format check
+npm.cmd --prefix web run typecheck
+npm.cmd --prefix web run lint
+npm.cmd --prefix web run format:check
+
+# Run Vitest unit tests
+npm.cmd --prefix web run test
+
+# Run the C#-vs-TS 268-game golden oracle
+npm.cmd --prefix web run oracle
+
+# Production build (defaults to relative base `./`; override via $env:VITE_BASE='/subpath/')
+npm.cmd --prefix web run build
+
+# Playwright E2E across Desktop Chromium (1920x1080), iPad WebKit, and iPhone WebKit
+npm.cmd --prefix web run test:e2e
+```

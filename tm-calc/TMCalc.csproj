@@ -3,6 +3,11 @@
     <ProjectReference Include="..\Core\Core.csproj" />
     <ProjectReference Include="..\GameConvert\GameConvert.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\assets\portraits\*.svg" LogicalName="portraits/%(Filename).svg" />
+    <EmbeddedResource Include="..\assets\landscapes\*.svg" LogicalName="landscapes/%(Filename).svg" />
+    <EmbeddedResource Include="..\assets\fan-landscapes\*.svg" LogicalName="fan-landscapes/%(Filename).svg" />
+  </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net9.0</TargetFramework>
