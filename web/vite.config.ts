@@ -79,7 +79,7 @@ export default defineConfig({
     tailwindcss(),
     sharedSvgAssetsPlugin(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: [
         'icons/tm-icon.svg',
         'icons/tm-icon-192.png',

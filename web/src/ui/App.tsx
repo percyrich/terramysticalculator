@@ -15,7 +15,7 @@ import {
   HexMapView,
   type ColorWheelMode,
 } from '@ui/board';
-import { GlobalFileDropHandler, TopPanelBar } from '@ui/chrome';
+import { GlobalFileDropHandler, PwaUpdateBanner, TopPanelBar } from '@ui/chrome';
 import { PlayerStackView } from '@ui/panels';
 import { FactionSelectScreen } from '@ui/setup/FactionSelectScreen';
 import { GameSelectScreen } from '@ui/setup/GameSelectScreen';
@@ -315,8 +315,9 @@ export function App() {
         </div>
       )}
 
-      {/* Global file drag-and-drop, gathering light animations, terrain wheel, drag ghost & lazy overlays */}
+      {/* Global file drag-and-drop, PWA update prompt, gathering light animations, terrain wheel, drag ghost & lazy overlays */}
       <GlobalFileDropHandler />
+      <PwaUpdateBanner />
       <GatheringLightLayer />
       {panelWheel && (
         <ColorWheelOverlay
