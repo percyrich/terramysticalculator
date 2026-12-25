@@ -1,41 +1,113 @@
 import { useSyncExternalStore } from 'react';
+import { convertGameJson, type GameConversionOutcome } from '@convert/index';
 import {
-  applyMove,
+  computeGameStats,
   createInitialState,
+  describeMove,
+  History,
+  logLines as buildLogLines,
+  mapFileFromJson,
+  mapFileToJson,
+  noteLines as buildNoteLines,
+  previewEndGame,
+  saveGameFromJson,
+  saveGameToJson,
+  type Bookmark,
+  type GameLineStatus,
   type GameState,
+  type GameStats,
+  type HistoryMap,
   type Issue,
+  type LogEntry,
+  type LogLine,
+  type MapLoadResult,
   type Move,
   type MoveResult,
+  type NoteEntry,
+  type NoteLine,
+  type ScorePreview,
 } from '@core/index';
+import { loadAutosaveJson, saveAutosaveJson } from '@storage/autosave';
+
+export type AutosaveState = 'idle' | 'pending' | 'saved' | 'error';
 
 export interface HistorySnapshot {
   readonly state: GameState;
   readonly lastIssues: readonly Issue[];
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  readonly canBookmark: boolean;
+  readonly hasGameLine: boolean;
+  readonly activeLineIsGameLine: boolean;
+  readonly gameLineStatus: GameLineStatus | null;
+  readonly logEntries: readonly LogEntry[];
+  readonly logLines: readonly LogLine[];
+  readonly logIndex: number;
+  readonly historyMap: HistoryMap;
+  readonly notes: readonly NoteEntry[];
+  readonly noteLines: readonly NoteLine[];
+  readonly scorePreviews: readonly ScorePreview[];
+  readonly note: string | null;
+  readonly prompt: string | null;
+  readonly autosaveState: AutosaveState;
   readonly revision: number;
+}
+
+export interface LoadSaveOutcome {
+  readonly ok: boolean;
+  readonly error: string | null;
+  readonly warning: string | null;
+}
+
+export interface ImportGameOutcome {
+  readonly ok: boolean;
+  readonly outcome: GameConversionOutcome | null;
+  readonly error: string | null;
+}
+
+export interface HistoryStoreOptions {
+  readonly autosaveDelayMs?: number;
+  readonly defaultNoteDurationMs?: number;
+  readonly saveAutosave?: (json: string) => Promise<void>;
+  readonly loadAutosave?: () => Promise<string | null>;
 }
 
 type Listener = () => void;
 
+const DEFAULT_AUTOSAVE_DELAY_MS = 2000;
+const DEFAULT_NOTE_DURATION_MS = 5000;
+
 /**
- * Zero-dependency reactive wrapper around the mutable History timeline holding immutable GameState
- * values — mirroring Godot's `Main` + `Core.History` architecture.
+ * Zero-dependency reactive wrapper around `@core/index`'s mutable `History` timeline tree,
+ * exposing frozen snapshots for React 19's `useSyncExternalStore` and managing debounced
+ * IndexedDB autosave, `.tmcalc` / `.tmmap` / BGA & Snellman `.json` I/O, and transient notes.
  */
 export class HistoryStore {
   private readonly listeners = new Set<Listener>();
-  private past: GameState[] = [];
-  private future: GameState[] = [];
+  private readonly autosaveDelayMs: number;
+  private readonly defaultNoteDurationMs: number;
+  private readonly saveAutosaveFn: (json: string) => Promise<void>;
+  private readonly loadAutosaveFn: () => Promise<string | null>;
+
+  private history: History;
+  private lastIssues: readonly Issue[] = [];
+  private note: string | null = null;
+  private prompt: string | null = null;
+  private autosaveState: AutosaveState = 'idle';
+  private revision = 0;
+
+  private noteTimer: ReturnType<typeof setTimeout> | null = null;
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private autosaveSequence = 0;
   private snapshot: HistorySnapshot;
 
-  constructor(initialState: GameState = createInitialState()) {
-    this.snapshot = Object.freeze({
-      state: initialState,
-      lastIssues: [],
-      canUndo: false,
-      canRedo: false,
-      revision: 0,
-    });
+  constructor(initialState: GameState = createInitialState(), options: HistoryStoreOptions = {}) {
+    this.autosaveDelayMs = options.autosaveDelayMs ?? DEFAULT_AUTOSAVE_DELAY_MS;
+    this.defaultNoteDurationMs = options.defaultNoteDurationMs ?? DEFAULT_NOTE_DURATION_MS;
+    this.saveAutosaveFn = options.saveAutosave ?? saveAutosaveJson;
+    this.loadAutosaveFn = options.loadAutosave ?? loadAutosaveJson;
+    this.history = new History(initialState);
+    this.snapshot = this.buildSnapshot();
   }
 
   subscribe = (listener: Listener): (() => void) => {
@@ -47,46 +119,360 @@ export class HistoryStore {
 
   getSnapshot = (): HistorySnapshot => this.snapshot;
 
+  // ---------- Timeline & game actions ----------
+
   dispatch(move: Move): MoveResult {
-    const result = applyMove(this.snapshot.state, move);
-    if (result.accepted) {
-      this.past.push(this.snapshot.state);
-      this.future = [];
+    const result = this.history.apply(move);
+    this.lastIssues = result.issues;
+
+    if (result.issues.length > 0) {
+      const message = result.issues.map((issue) => issue.message).join('\n');
+      this.setNoteInternal(message, this.defaultNoteDurationMs);
     }
-    this.updateSnapshot(result.state, result.issues);
+
+    if (result.accepted) {
+      this.scheduleAutosave();
+    }
+
+    this.emit();
     return result;
   }
 
   undo(): boolean {
-    const previous = this.past.pop();
-    if (!previous) return false;
-    this.future.push(this.snapshot.state);
-    this.updateSnapshot(previous, []);
+    if (!this.history.undo()) return false;
+    this.lastIssues = [];
+    this.emit();
     return true;
   }
 
   redo(): boolean {
-    const next = this.future.pop();
-    if (!next) return false;
-    this.past.push(this.snapshot.state);
-    this.updateSnapshot(next, []);
+    if (!this.history.redo()) return false;
+    this.lastIssues = [];
+    this.emit();
     return true;
   }
 
-  reset(state: GameState = createInitialState()): void {
-    this.past = [];
-    this.future = [];
-    this.updateSnapshot(state, []);
+  addBookmark(): Bookmark | null {
+    const bookmark = this.history.addBookmark();
+    if (bookmark === null) return null;
+    this.scheduleAutosave();
+    this.emit();
+    return bookmark;
   }
 
-  private updateSnapshot(state: GameState, lastIssues: readonly Issue[]): void {
-    this.snapshot = Object.freeze({
+  deleteBookmark(bookmark: Bookmark): boolean {
+    if (!this.history.deleteBookmark(bookmark)) return false;
+    this.scheduleAutosave();
+    this.emit();
+    return true;
+  }
+
+  renameBookmark(bookmark: Bookmark, name: string): Bookmark | null {
+    const renamed = this.history.renameBookmark(bookmark, name);
+    if (renamed === null) return null;
+    this.scheduleAutosave();
+    this.emit();
+    return renamed;
+  }
+
+  toggleBookmark(position: number): boolean {
+    if (!this.history.toggleBookmark(position)) return false;
+    this.scheduleAutosave();
+    this.emit();
+    return true;
+  }
+
+  jumpToBookmark(bookmark: Bookmark): boolean {
+    if (!this.history.jumpTo(bookmark)) return false;
+    this.lastIssues = [];
+    this.emit();
+    return true;
+  }
+
+  jumpToPosition(position: number): boolean {
+    if (!this.history.jumpToPosition(position)) return false;
+    this.lastIssues = [];
+    this.emit();
+    return true;
+  }
+
+  markGameLine(): void {
+    this.history.markGameLine();
+    this.scheduleAutosave();
+    this.emit();
+  }
+
+  returnToGameLine(): boolean {
+    if (!this.history.returnToGameLine()) return false;
+    this.lastIssues = [];
+    this.emit();
+    return true;
+  }
+
+  reset(initialState: GameState = createInitialState()): void {
+    this.cancelAutosaveTimer();
+    this.autosaveSequence++;
+    this.history = new History(initialState);
+    this.lastIssues = [];
+    this.autosaveState = 'idle';
+    this.clearNoteTimer();
+    this.note = null;
+    this.prompt = null;
+    this.emit();
+  }
+
+  showNote(text: string | null, durationMs: number = this.defaultNoteDurationMs): void {
+    this.setNoteInternal(text, durationMs);
+    this.emit();
+  }
+
+  showPrompt(text: string | null): void {
+    this.prompt = text && text.length > 0 ? text : null;
+    this.emit();
+  }
+
+  clearNote(): void {
+    this.clearNoteTimer();
+    if (this.note === null) return;
+    this.note = null;
+    this.emit();
+  }
+
+  computeGameStats(): GameStats {
+    const played = this.snapshot.logEntries.slice(0, this.snapshot.logIndex + 1);
+    return computeGameStats(played, this.snapshot.state);
+  }
+
+  // ---------- Save / Load / Convert ----------
+
+  exportSaveJson(): string {
+    return saveGameToJson(this.history);
+  }
+
+  loadSaveJson(json: string): LoadSaveOutcome {
+    const loaded = saveGameFromJson(json);
+    if (loaded.history === null) {
+      return {
+        ok: false,
+        error: loaded.error ?? 'Not a readable Terra Mystica Calculator save.',
+        warning: null,
+      };
+    }
+
+    this.history = loaded.history;
+    this.lastIssues = [];
+    this.prompt = null;
+
+    let warning: string | null = null;
+    if (loaded.problem !== null) {
+      const desc = describeMove(
+        loaded.problem.before,
+        loaded.problem.move,
+        [],
+        loaded.problem.before,
+      );
+      warning = `Loaded save, but stopped at a move the rules refuse: ${desc} (${loaded.problem.reason})`;
+      this.setNoteInternal(warning, this.defaultNoteDurationMs);
+    }
+
+    this.scheduleAutosave();
+    this.emit();
+    return { ok: true, error: null, warning };
+  }
+
+  importGameJson(json: string): ImportGameOutcome {
+    const asSave = saveGameFromJson(json);
+    if (asSave.history !== null) {
+      this.history = asSave.history;
+      this.lastIssues = [];
+      this.prompt = null;
+      if (asSave.problem !== null) {
+        const desc = describeMove(
+          asSave.problem.before,
+          asSave.problem.move,
+          [],
+          asSave.problem.before,
+        );
+        this.setNoteInternal(
+          `Loaded save, but stopped at a move the rules refuse: ${desc} (${asSave.problem.reason})`,
+          this.defaultNoteDurationMs,
+        );
+      }
+      this.scheduleAutosave();
+      this.emit();
+      return { ok: true, outcome: null, error: null };
+    }
+
+    const outcome = convertGameJson(json);
+    if (outcome.result === null) {
+      return {
+        ok: false,
+        outcome,
+        error: outcome.error ?? 'Converter failed: incorrect JSON.',
+      };
+    }
+
+    const history = outcome.result.history;
+    if (!history.hasGameLine) {
+      history.markGameLine();
+    }
+    this.history = history;
+    this.lastIssues = [];
+    this.prompt = null;
+    this.scheduleAutosave();
+    this.emit();
+    return { ok: true, outcome, error: null };
+  }
+
+  exportCustomMapJson(_name: string): string {
+    return mapFileToJson(this.history.current.layout, this.history.current.hexTerrain);
+  }
+
+  loadCustomMapJson(json: string): MapLoadResult {
+    return mapFileFromJson(json);
+  }
+
+  async restoreAutosave(): Promise<boolean> {
+    try {
+      const json = await this.loadAutosaveFn();
+      if (json === null) return false;
+      const loaded = saveGameFromJson(json);
+      if (loaded.history === null) return false;
+      this.cancelAutosaveTimer();
+      this.autosaveSequence++;
+      this.history = loaded.history;
+      this.lastIssues = [];
+      this.prompt = null;
+      this.autosaveState = 'saved';
+      this.emit();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async flushAutosave(): Promise<void> {
+    this.cancelAutosaveTimer();
+    if (!this.history.canUndo && !this.history.canRedo) {
+      return;
+    }
+    const sequence = ++this.autosaveSequence;
+    const json = saveGameToJson(this.history);
+    try {
+      await this.saveAutosaveFn(json);
+      if (sequence === this.autosaveSequence) {
+        this.autosaveState = 'saved';
+        this.emit();
+      }
+    } catch {
+      if (sequence === this.autosaveSequence) {
+        this.autosaveState = 'error';
+        this.emit();
+      }
+    }
+  }
+
+  dispose(): void {
+    this.clearNoteTimer();
+    this.cancelAutosaveTimer();
+    this.autosaveSequence++;
+    this.listeners.clear();
+  }
+
+  // ---------- Internals ----------
+
+  private setNoteInternal(text: string | null, durationMs: number): void {
+    this.clearNoteTimer();
+    if (text === null || text.length === 0) {
+      this.note = null;
+      return;
+    }
+    this.note = text;
+    if (Number.isFinite(durationMs) && durationMs > 0) {
+      this.noteTimer = setTimeout(() => {
+        this.noteTimer = null;
+        if (this.note === text) {
+          this.note = null;
+          this.emit();
+        }
+      }, durationMs);
+    }
+  }
+
+  private clearNoteTimer(): void {
+    if (this.noteTimer !== null) {
+      clearTimeout(this.noteTimer);
+      this.noteTimer = null;
+    }
+  }
+
+  private scheduleAutosave(): void {
+    if (!this.history.canUndo && !this.history.canRedo) {
+      return;
+    }
+    this.cancelAutosaveTimer();
+    const sequence = ++this.autosaveSequence;
+    this.autosaveState = 'pending';
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null;
+      const json = saveGameToJson(this.history);
+      void this.saveAutosaveFn(json).then(
+        () => {
+          if (sequence === this.autosaveSequence) {
+            this.autosaveState = 'saved';
+            this.emit();
+          }
+        },
+        () => {
+          if (sequence === this.autosaveSequence) {
+            this.autosaveState = 'error';
+            this.emit();
+          }
+        },
+      );
+    }, this.autosaveDelayMs);
+  }
+
+  private cancelAutosaveTimer(): void {
+    if (this.autosaveTimer !== null) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+  }
+
+  private buildSnapshot(): HistorySnapshot {
+    const state = this.history.current;
+    const logEntries = this.history.log();
+    const logIndex = this.history.logIndex;
+    const currentPosition = logEntries[logIndex]?.position ?? 0;
+    const notes = this.history.notes();
+
+    return Object.freeze({
       state,
-      lastIssues,
-      canUndo: this.past.length > 0,
-      canRedo: this.future.length > 0,
-      revision: this.snapshot.revision + 1,
+      lastIssues: this.lastIssues,
+      canUndo: this.history.canUndo,
+      canRedo: this.history.canRedo,
+      canBookmark: this.history.canBookmark,
+      hasGameLine: this.history.hasGameLine,
+      activeLineIsGameLine: this.history.activeLineIsGameLine,
+      gameLineStatus: this.history.gameLineStatus,
+      logEntries,
+      logLines: buildLogLines(logEntries, logIndex + 1),
+      logIndex,
+      historyMap: this.history.map(),
+      notes,
+      noteLines: buildNoteLines(notes, currentPosition),
+      scorePreviews: previewEndGame(state),
+      note: this.note,
+      prompt: this.prompt,
+      autosaveState: this.autosaveState,
+      revision: this.revision,
     });
+  }
+
+  private emit(): void {
+    this.revision += 1;
+    this.snapshot = this.buildSnapshot();
     for (const listener of this.listeners) {
       listener();
     }

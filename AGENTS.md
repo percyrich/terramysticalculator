@@ -128,16 +128,33 @@ Standalone `.svg` files committed under `assets/` are the **single source of tru
 - **`@core/*` (`web/src/core/`):** Complete port of C# `Core/` (`data/`, `state/`, `moves/`, `rules/`, `record/`), verified by 705 ported Vitest tests (`web/src/core/__tests__/`).
   - Enums are string union types paired with `as const` ordered arrays (`FACTION_LIST`, `FACTION_INDEX`, `TRACKS`, `TERRAIN_WHEEL`, `PHASES`, etc.); `LandscapeOffer` is a numeric bitmask with `hasOffer` / `addOffer` / `removeOffer`.
   - `Move` (129 variants, discriminated on `$type`) and `GameEvent` (66 variants, discriminated on `kind`) use `camelCase` fields and American spelling (`TakeFavor`, `EditFavor`, `BonusSwapFavor`, `BonusSource` `'Favor'`, `BonusAction` `'SwapFavor'`, `PlayerColor` `'Gray'`, `LandscapeOffer.CovenantFavor`, `PowerSource` `'NeighboringBuild'`, `PointsArea` `'Favor'`; canonical faction ID `TimeTravellers` is kept exact).
-  - `web/src/core/record/` already implements the full `History` timeline tree (undo/redo, side lines, automatic & manual bookmarks, merge keys, game line, log, notes), `SaveGame` (`.tmcalc` v2 + v1 auto-migration), `MapFile` (`.tmmap`), `GameLog`, `GameStats`, `EndGame`, and `FinalScoring`. Wire `web/src/store/history-store.ts` directly around `History` rather than reimplementing timeline/bookmark state.
+  - `web/src/core/record/` implements the full `History` timeline tree (undo/redo, side lines, automatic & manual bookmarks, merge keys, game line, log, notes), `SaveGame` (`.tmcalc` v2 + v1 auto-migration), `MapFile` (`.tmmap`), `GameLog`, `GameStats`, `EndGame`, and `FinalScoring`.
   - `web/src/core/rules/index.ts` exports both standalone functions (`applyMove`, `legalDestinations`, `bonusOptions`, `transformChoices`, `spadeTargets`, etc.) and the `Rules` namespace object. Note: `rules/power.ts`'s `gainPower` is re-exported at `@core/index` as `gainPlayerPower` to avoid colliding with `state/power.ts`'s `gainPower`.
   - Bidirectional American TS ↔ British `.tmcalc`/`.tmmap` JSON wire mappings live in `web/src/core/moves/wire-mapping.ts` — update it if any new move, field, or enum value differs from C# wire names.
 - **`@convert/*` (`web/src/convert/`):** Complete DOM-free, browser-safe port of `GameConvert/` (`bga/`, `snellman/`, `GameConversion`, `Bookmarklets`), matching C# `ConvertTool` identically across all 268 sample games (BGA 247/253, Snellman 14/15) with bidirectional `.tmcalc` round-trip compatibility.
 
+### Web UI, Art & Store Contracts (Wave 2 Complete)
+- **`@art/*` (`web/src/art/`):** Pure `.ts` modules only (`web/eslint.config.js` lints `src/art/**/*.ts`, no `.tsx`). Exports Godot palette & shading (`palette.ts`), pointy-topped hex + 64-pattern sand-banked river + bridge geometry (`hex-geometry.ts`), memoized 3D-projected isometric piece polygons (`pieces.ts`), 60 declarative `SvgShape` icon specs (`icons.ts`, rendered via `<IconSvg>` with zero `dangerouslySetInnerHTML`), board/tile metrics & `factionPortraitUrl`/`factionLandscapeUrl` (`tile-art.ts`), and auto-generated `asset-manifest.ts`.
+- **`@store/*` & `@storage/*` (`web/src/store/`, `web/src/storage/`):**
+  - `HistoryStore` (`history-store.ts`, `useSyncExternalStore`) wraps Core's `History` directly with 2s debounced IndexedDB autosave (`autosave.ts`), `.tmcalc`/`.tmmap`/BGA & Snellman `.json` import/export, 5s auto-clearing notes, and `computeGameStats()`.
+  - `InteractionStore` (`interaction-store.ts`) isolates ephemeral client state (unified drag-and-drop & tap-to-select `selection`/`drag`, color wheel `pendingHexMenu`, `inspectedFaction`, `priestZonesExpanded`, `activeOverlay`, `setupDraft`, `mobileTab`).
+  - `instructions.ts` ports Godot's top-line prompt (`getInstruction`), stack order (`getPanelStackOrder`), and step/player button modes.
+- **`@ui/*` (`web/src/ui/`):** Shared contracts live in `contracts.ts` and shared SVG wrappers in `primitives/` (`IconSvg`, `PieceSvg`, `ResourceBadge`). Feature modules live in `setup/`, `board/`, `tiles/`, `panels/`, `chrome/`, `overlays/`, and `App.tsx`.
+  - Desktop/iPad layout mirrors `tm-calc/scenes/main.tscn`: Player panels / setup pickers on the **left** (~47%), TopPanel + HexMap + RoundTiles + PowerActions + Cults/PriestZones + Favor/Pass/Key banks on the **right** (~53%); below `861px` (iPhone) switches to a `Board & Map` / `Players` tab toggle.
+  - Blocking modals (`NotesDialog`, `EndgameScoreboardDialog`, `ImportJsonDialog`, `BookmarkletDialog`) share `ModalDialog.tsx` using native `<dialog>` + `showModal()`, `closedby="any"` + Safari pointer outside-rect fallback, and `overscroll-behavior: contain` on `dialog:modal` & `::backdrop`.
+
 ### Web Gotchas & Workflow Tips
 - **Always invoke Vitest/Prettier/ESLint via `npm.cmd --prefix web` (never bare `npx vitest` from repo root):** Running Vitest from the repository root creates a stray untracked `node_modules/.vite/vitest/` folder at repo root (`.gitignore` only ignores `web/node_modules/`).
+- **Prettier path resolution & LF endings on Windows:** `npm.cmd --prefix web exec prettier -- --write <paths>` resolves `<paths>` against your current working directory (repo root), not `web/` — use `Push-Location web; npx.cmd prettier --write src/...; Pop-Location` or pass `web/src/...`. Because `.prettierrc.json` enforces `"endOfLine": "lf"`, always run `npm.cmd --prefix web run format:check` after creating new files on Windows.
 - **ESLint & TS 7.1 rules:** Relative imports must omit `.ts`/`.tsx`/`.js` extensions, type-only imports must use `import type`, and `tsconfig.json` enforces `strict: true` + `noUncheckedIndexedAccess: true`.
+- **Playwright E2E (`test:e2e`) tips:**
+  - `App.tsx` restores IndexedDB autosave on mount unless `?fresh=1` is in the URL — navigate to `/?fresh=1` in E2E tests for deterministic initial state.
+  - `playwright.config.ts` serves the built bundle via `vite preview`, so run `npm.cmd --prefix web run build` before `test:e2e` (and use `BypassSandbox: true` on Windows for local port binding + browser launch).
+  - Test against all 3 configured projects (`desktop-chromium`, `ipad-webkit`, `iphone-webkit`); `smoke.spec.ts` and `app-flow.spec.ts` currently cover 9 E2E checks total.
+- **WebKit / iOS Safari bounded-drawer layout gotcha:** Inside a `max-h-[88dvh] overflow-hidden` overlay, `grid-cols-1` with `min-h-0` can let WebKit collapse row 1 so row 2 overlaps row 1's buttons. Use `flex flex-col` with `shrink-0` sections on mobile and switch to `md:grid md:overflow-hidden` at desktop breakpoints (see `BookmarkMapOverlay.tsx`).
+- **Visual parity & readability:** Reserve heavy dimming (`opacity-30`) for empty (`count === 0`) bank stacks rather than non-pickable stacks (`FavorTileCard`, `KeyTileCard`), use `frameEdgeColor` (`#d6d0c8`) for dark/black faction rings (e.g. Darklings) on dark slate panels, and show faction-specific spade costs (`1p` Darklings, `4c` Prospectors).
 - **Oracle flags & sandbox:** `npm.cmd --prefix web run oracle` requires `BypassSandbox: true` on Windows (runs `dotnet` for C# `ConvertTool` and caches baseline artifacts under gitignored `web/.oracle-cache/`). Use `-- --sample "<pattern>"` for fast single-game checks and `-- --refresh-csharp` after any C# change.
-- **Parallel / swarm work on Windows:** Because `web/node_modules` is gitignored, parallel workers sharing `workspace: "inherit"` should keep strictly disjoint file ownership, lock shared contracts/interfaces before fanning out, and run Prettier only on their owned paths (`npm.cmd --prefix web exec prettier -- --write <paths>`) instead of global `prettier --write .`.
+- **Parallel / swarm work on Windows:** Because `web/node_modules` is gitignored, parallel workers sharing `workspace: "inherit"` should keep strictly disjoint file ownership, lock shared contracts/interfaces (and tiny shared primitives like `ui/primitives/`) before fanning out, and run Prettier only on their owned paths instead of global `prettier --write .`.
 
 ### Web Commands (run from repo root or inside `web/`)
 
@@ -150,7 +167,7 @@ npm.cmd --prefix web run typecheck
 npm.cmd --prefix web run lint
 npm.cmd --prefix web run format:check
 
-# Run Vitest unit tests (713 tests incl. all 705 ported Core.Tests)
+# Run Vitest unit tests (730 tests incl. all 705 ported Core.Tests + art & store suites)
 npm.cmd --prefix web run test
 
 # Run the C#-vs-TS 268-game golden oracle (needs BypassSandbox: true; supports -- --sample / --refresh-csharp)
@@ -159,10 +176,10 @@ npm.cmd --prefix web run oracle
 # Production build (defaults to relative base `./`; override via $env:VITE_BASE='/subpath/')
 npm.cmd --prefix web run build
 
-# Playwright E2E across Desktop Chromium (1920x1080), iPad WebKit, and iPhone WebKit
+# Playwright E2E across Desktop Chromium (1920x1080), iPad WebKit, and iPhone WebKit (build first; needs BypassSandbox: true)
 npm.cmd --prefix web run test:e2e
 
-# Cloudflare Workers Static Assets deploy (config in web/cloudflare.config.ts, custom domain tmcalc.apted.net)
+# Cloudflare Workers Static Assets deploy (config in web/cloudflare.config.ts, custom domain tmcalc.yourstuff.app)
 npm.cmd --prefix web run deploy:dry-run
 npm.cmd --prefix web run deploy
 ```

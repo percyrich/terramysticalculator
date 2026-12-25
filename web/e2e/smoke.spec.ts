@@ -1,29 +1,29 @@
 import { expect, test } from '@playwright/test';
 
-test('renders scaffold shell and lazy-loaded shared SVG art cleanly', async ({ page }) => {
+test('renders ChoosingGame start screen and TopPanelBar without errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text());
   });
 
-  await page.goto('/');
+  await page.goto('/?fresh=1');
 
-  await expect(page.getByRole('heading', { name: 'Terra Mysticalculator' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Select Terra Mystica' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Game options' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start / Confirm' })).toBeEnabled();
 
-  const portrait = page.getByRole('img', { name: 'Auren faction portrait' });
-  await expect(portrait).toBeVisible();
-  const portraitLoaded = await portrait.evaluate(
-    (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Redo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bookmark Map' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import game or save' })).toBeVisible();
+
+  const rulesGroup = page.getByRole('group', { name: 'Rules strictness' });
+  await expect(rulesGroup).toBeVisible();
+  await expect(rulesGroup.getByRole('button', { name: 'Lenient' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
   );
-  expect(portraitLoaded).toBe(true);
-
-  const landscape = page.getByRole('img', { name: 'Auren Tree of Serenity landscape' });
-  await expect(landscape).toBeVisible();
-  const landscapeLoaded = await landscape.evaluate(
-    (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
-  );
-  expect(landscapeLoaded).toBe(true);
 
   expect(errors).toEqual([]);
 });

@@ -1,66 +1,209 @@
+import { useEffect, useRef } from 'react';
 import {
-  FAN_LANDSCAPE_SLUGS,
-  LANDSCAPE_SLUGS,
-  PORTRAIT_SLUGS,
-  landscapeUrl,
-  portraitUrl,
-} from '@art/index';
-import { useHistoryStore } from '@store/history-store';
+  defaultHistoryStore,
+  defaultInteractionStore,
+  useHistoryStore,
+  useInteractionStore,
+} from '@store/index';
+import { CultBoardView, DragGhost, HexMapView } from '@ui/board';
+import { TopPanelBar } from '@ui/chrome';
+import {
+  BookmarkletDialog,
+  BookmarkMapOverlay,
+  EndgameScoreboardDialog,
+  ImportJsonDialog,
+  LogOverlay,
+  NotesDialog,
+} from '@ui/overlays';
+import { PlayerStackView } from '@ui/panels';
+import {
+  FactionSelectScreen,
+  GameSelectScreen,
+  MapSelectScreen,
+  PassTileSelectScreen,
+  RoundTileSelectScreen,
+} from '@ui/setup';
+import {
+  FavorBankGrid,
+  KeyBankGrid,
+  PassTileBankRow,
+  PowerActionsRow,
+  RoundTilesColumn,
+} from '@ui/tiles';
 
 export function App() {
-  const { state } = useHistoryStore();
+  const history = useHistoryStore(defaultHistoryStore);
+  const interaction = useInteractionStore(defaultInteractionStore);
+  const { state } = history;
+  const prevPhaseRef = useRef(state.phase);
+  const prevRevisionRef = useRef(history.revision);
+
+  // Restore IndexedDB autosave on first mount (unless ?fresh=1 is present).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('fresh') === '1') return;
+    void defaultHistoryStore.restoreAutosave();
+  }, []);
+
+  // Clear transient drag/selection/menu state whenever game state revision advances.
+  useEffect(() => {
+    if (prevRevisionRef.current !== history.revision) {
+      prevRevisionRef.current = history.revision;
+      defaultInteractionStore.clearTransient();
+    }
+  }, [history.revision]);
+
+  // Auto-open Endgame Scoreboard when transitioning into Finished phase.
+  useEffect(() => {
+    const wasFinished = prevPhaseRef.current === 'Finished';
+    prevPhaseRef.current = state.phase;
+    if (state.phase === 'Finished' && !wasFinished) {
+      defaultInteractionStore.setEndgameDismissed(false);
+      defaultInteractionStore.setOverlay('endgame');
+    } else if (state.phase !== 'Finished' && interaction.activeOverlay === 'endgame') {
+      defaultInteractionStore.setOverlay('none');
+    }
+  }, [state.phase, interaction.activeOverlay]);
+
+  const isFullScreenSetup = state.phase === 'ChoosingGame' || state.phase === 'ChoosingMap';
+  const showPlayerPanels =
+    state.players.length > 0 &&
+    state.phase !== 'ChoosingGame' &&
+    state.phase !== 'ChoosingMap' &&
+    state.phase !== 'ChoosingRoundTiles' &&
+    state.phase !== 'ChoosingPassTiles' &&
+    state.phase !== 'ChoosingFactions' &&
+    state.phase !== 'ChoosingSpecialTerrain';
+
+  const renderLeftColumn = () => {
+    switch (state.phase) {
+      case 'ChoosingRoundTiles':
+        return <RoundTileSelectScreen />;
+      case 'ChoosingPassTiles':
+        return <PassTileSelectScreen />;
+      case 'ChoosingFactions':
+      case 'ChoosingSpecialTerrain':
+        return <FactionSelectScreen />;
+      default:
+        return showPlayerPanels ? <PlayerStackView /> : null;
+    }
+  };
 
   return (
-    <main className="tm-safe-shell flex min-h-dvh flex-col items-center justify-center gap-6">
-      <header className="flex flex-col items-center gap-3 text-center">
-        <img
-          src={`${import.meta.env.BASE_URL}icons/tm-icon.svg`}
-          alt="Terra Mysticalculator emblem"
-          width={80}
-          height={80}
-          className="h-20 w-20 rounded-2xl border border-(--tm-border) bg-(--tm-surface) p-2"
-        />
-        <h1 className="text-2xl font-semibold tracking-tight text-(--tm-text)">
-          Terra Mysticalculator
-        </h1>
-        <p className="max-w-md text-sm text-(--tm-muted)">
-          Web scaffold ready — Phase: <code className="text-(--tm-accent)">{state.phase}</code> ·
-          Mode: <code className="text-(--tm-accent)">{state.mode}</code>
-        </p>
-      </header>
+    <div className="tm-safe-shell flex min-h-dvh flex-col bg-(--tm-bg) text-(--tm-text)">
+      {/* Full-screen setup phases (ChoosingGame / ChoosingMap): TopPanel centered over setup */}
+      {isFullScreenSetup ? (
+        <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-3">
+          <header className="mx-auto w-full max-w-[1040px]">
+            <TopPanelBar />
+          </header>
+          <main className="flex flex-1 flex-col items-center justify-center py-2">
+            {state.phase === 'ChoosingGame' ? <GameSelectScreen /> : <MapSelectScreen />}
+          </main>
+        </div>
+      ) : (
+        <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-2">
+          {/* Mobile switcher for narrow iPhone screens */}
+          {showPlayerPanels && (
+            <nav
+              aria-label="Workspace view"
+              className="flex items-center gap-1.5 min-[861px]:hidden"
+            >
+              <button
+                type="button"
+                aria-pressed={interaction.mobileTab === 'board'}
+                onClick={() => defaultInteractionStore.setMobileTab('board')}
+                className={`tm-stone-key flex-1 py-1.5 text-xs ${
+                  interaction.mobileTab === 'board' ? 'tm-glow-yellow' : 'opacity-75'
+                }`}
+              >
+                Board &amp; Map
+              </button>
+              <button
+                type="button"
+                aria-pressed={interaction.mobileTab === 'players'}
+                onClick={() => defaultInteractionStore.setMobileTab('players')}
+                className={`tm-stone-key flex-1 py-1.5 text-xs ${
+                  interaction.mobileTab === 'players' ? 'tm-glow-yellow' : 'opacity-75'
+                }`}
+              >
+                Players ({state.players.length})
+              </button>
+            </nav>
+          )}
 
-      <section
-        aria-label="Shared SVG asset pipeline verification"
-        className="flex flex-wrap items-center justify-center gap-6 rounded-2xl border border-(--tm-border)/60 bg-(--tm-surface) px-6 py-4"
-      >
-        <figure className="flex flex-col items-center gap-2">
-          <img
-            src={portraitUrl('auren')}
-            alt="Auren faction portrait"
-            width={96}
-            height={96}
-            className="tm-subtle-pulse h-24 w-24"
-          />
-          <figcaption className="text-xs text-(--tm-muted)">
-            {PORTRAIT_SLUGS.length} portraits synced
-          </figcaption>
-        </figure>
+          {/* Godot 1920x1080 two-column layout: Left = Setup / Player Panels, Right = TopPanel + Board */}
+          <main className="tm-workspace-grid flex-1">
+            {/* LEFT COLUMN: Setup pickers or Player Panel stack */}
+            <div
+              className={
+                showPlayerPanels && interaction.mobileTab === 'board'
+                  ? 'hidden min-[861px]:block'
+                  : 'block'
+              }
+            >
+              {renderLeftColumn()}
+            </div>
 
-        <figure className="flex flex-col items-center gap-2">
-          <img
-            src={landscapeUrl('auren')}
-            alt="Auren Tree of Serenity landscape"
-            width={96}
-            height={96}
-            className="tm-subtle-pulse h-24 w-24 rounded-full bg-[#2f7d3b] p-1"
-          />
-          <figcaption className="text-xs text-(--tm-muted)">
-            {LANDSCAPE_SLUGS.length} official + {FAN_LANDSCAPE_SLUGS.length} fan landscapes synced
-          </figcaption>
-        </figure>
-      </section>
+            {/* RIGHT COLUMN: TopPanel over Map + Round Tiles + Power Actions + Cults + Banks */}
+            <div
+              className={
+                showPlayerPanels && interaction.mobileTab === 'players'
+                  ? 'hidden flex-col gap-2 min-[861px]:flex'
+                  : 'flex flex-col gap-2'
+              }
+            >
+              <header>
+                <TopPanelBar />
+              </header>
 
-      <div className="tm-sr-only" aria-live="polite" />
-    </main>
+              {/* Map + Vertical Round Tiles column */}
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                <section aria-label="Game map" className="min-w-0">
+                  <HexMapView />
+                </section>
+                <aside aria-label="Round tiles" className="shrink-0">
+                  <RoundTilesColumn />
+                </aside>
+              </div>
+
+              {/* Power Actions horizontal strip */}
+              <section aria-label="Power actions">
+                <PowerActionsRow />
+              </section>
+
+              {/* Lower shared board: Cult Tracks + Priest Zones | Favor Bank + Pass Tiles | Key Bank */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start">
+                <section aria-label="Cult tracks and priest zones">
+                  <CultBoardView />
+                </section>
+
+                <div className="flex min-w-0 flex-col gap-2">
+                  <section aria-label="Favor tile bank">
+                    <FavorBankGrid />
+                  </section>
+                  <section aria-label="Pass tile bank">
+                    <PassTileBankRow />
+                  </section>
+                </div>
+
+                <aside aria-label="Town key bank" className="shrink-0">
+                  <KeyBankGrid />
+                </aside>
+              </div>
+            </div>
+          </main>
+        </div>
+      )}
+
+      {/* Drag ghost & global overlays / native dialogs */}
+      <DragGhost />
+      <LogOverlay />
+      <BookmarkMapOverlay />
+      <NotesDialog />
+      <EndgameScoreboardDialog />
+      <ImportJsonDialog />
+      <BookmarkletDialog />
+    </div>
   );
 }
