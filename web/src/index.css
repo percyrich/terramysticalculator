@@ -336,6 +336,89 @@ dialog::backdrop {
   }
 }
 
+/* Right-side board grid: side-by-side map + vertical round tiles in landscape;
+   full-width map with wrapped horizontal round tiles below in portrait. */
+.tm-board-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'map rounds'
+    'power power'
+    'banks banks';
+  gap: 0.5rem;
+  align-items: start;
+}
+
+.tm-board-map {
+  grid-area: map;
+  min-width: 0;
+}
+
+.tm-board-rounds {
+  grid-area: rounds;
+  min-width: 0;
+}
+
+.tm-board-power {
+  grid-area: power;
+  min-width: 0;
+}
+
+.tm-board-banks {
+  grid-area: banks;
+  min-width: 0;
+}
+
+.tm-round-tiles-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+@media (orientation: portrait) {
+  .tm-board-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'map'
+      'power'
+      'rounds'
+      'banks';
+  }
+
+  .tm-round-tiles-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.375rem;
+  }
+
+  .tm-round-tiles-list > [data-anim-anchor^='round-tile:'] {
+    width: 9rem;
+    height: 2.75rem;
+  }
+}
+
+/* Desktop hover-transparent buildings (never triggers sticky hover on touch devices) */
+@media (hover: hover) {
+  .tm-map-building {
+    transition: opacity 120ms ease-out;
+  }
+
+  html:not(.tm-dragging-active) .tm-map-building:hover,
+  html:not(.tm-dragging-active) .tm-map-building[data-hex-hovered='true'] {
+    opacity: 0.32;
+  }
+
+  .tm-bank-building {
+    transition: opacity 120ms ease-out;
+  }
+
+  html:not(.tm-dragging-active) .tm-bank-building:hover {
+    opacity: 0.35;
+  }
+}
+
 /* Opt-in compositor motion (respects prefers-reduced-motion) */
 @keyframes tm-dot-pulse {
   0%,

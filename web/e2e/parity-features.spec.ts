@@ -318,6 +318,7 @@ test('Geologists wheel & rocks and Kingdom of Ember setup', async ({ page }) => 
     .click();
   await pickRoundAndPassTiles(page, 5);
 
+  await expect(page.getByRole('heading', { name: /Choose Factions/i })).toBeVisible();
   await page.getByRole('button', { name: /^Geologists/i }).click();
   const geoWheel = page.getByRole('dialog', { name: /Geologists: Choose Starting Terrain/i });
   await expect(geoWheel).toBeVisible();

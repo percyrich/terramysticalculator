@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -149,8 +150,10 @@ test('imports BGA JSON game, navigates bookmarks, overlays, notes, and endgame s
   const importDialog = page.locator('dialog[open]');
   await expect(importDialog).toBeVisible();
 
-  // Upload BGA sample JSON directly
-  await importDialog.locator('input[type="file"]').setInputFiles(BGA_SAMPLE_JSON);
+  // Paste BGA sample JSON directly into ImportJsonDialog and click Import & Load
+  const sampleJson = fs.readFileSync(BGA_SAMPLE_JSON, 'utf8');
+  await importDialog.getByLabel('Paste JSON').fill(sampleJson);
+  await importDialog.getByRole('button', { name: 'Import & Load' }).click();
 
   // If conversion reported score differences, click Continue to Board
   const continueBtn = importDialog.getByRole('button', { name: 'Continue to Board' });
@@ -187,11 +190,10 @@ test('imports BGA JSON game, navigates bookmarks, overlays, notes, and endgame s
   await endgameDialog.getByRole('button', { name: /Close/i }).click();
   await expect(endgameDialog).toBeHidden();
 
-  // Jump to R3_start via Bookmark Map (M)
+  // Jump to R3_start via Bookmark Map (M) — jumping auto-closes the Bookmark Map
   await page.keyboard.press('m');
   await expect(bookmarkMap).toBeVisible();
   await bookmarkMap.getByRole('button', { name: 'R3_start', exact: true }).click();
-  await bookmarkMap.getByRole('button', { name: /Close/i }).click();
   await expect(bookmarkMap).toBeHidden();
 
   // Verify mid-game board has map pieces

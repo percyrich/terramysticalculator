@@ -6,6 +6,7 @@ export {
   type HistorySnapshot,
   type HistoryStoreOptions,
   type ImportGameOutcome,
+  type LoadSaveOptions,
   type LoadSaveOutcome,
 } from './history-store';
 export {

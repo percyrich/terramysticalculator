@@ -4,8 +4,10 @@ import {
   defaultHistoryStore,
   defaultInteractionStore,
   draftToGameOptions,
+  useHistoryStore,
   useInteractionStore,
 } from '@store/index';
+import { animAnchorSetupScreen } from '@ui/anim-anchors';
 import { IconSvg } from '@ui/primitives';
 
 export interface GameSelectScreenProps {
@@ -22,6 +24,7 @@ const FINAL_SCORING_META: Readonly<
 };
 
 export function GameSelectScreen({ className = '' }: GameSelectScreenProps) {
+  const { state } = useHistoryStore();
   const { setupDraft: draft } = useInteractionStore();
 
   const update = (patch: Partial<typeof draft>) => {
@@ -40,6 +43,7 @@ export function GameSelectScreen({ className = '' }: GameSelectScreenProps) {
 
   return (
     <div
+      data-anim-anchor={animAnchorSetupScreen(state.phase)}
       className={`mx-auto flex w-full max-w-xl flex-col items-center gap-5 px-4 py-6 ${className}`}
     >
       {/* Centered Terra Mystica emblem toggle */}

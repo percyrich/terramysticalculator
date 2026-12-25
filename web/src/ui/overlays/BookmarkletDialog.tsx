@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BGA_BOOKMARKLET, SNELLMAN_BOOKMARKLET } from '@convert/index';
+import { BGA_BOOKMARKLET, SNELLMAN_BOOKMARKLET } from '@convert/bookmarklets';
 import {
   defaultHistoryStore,
   defaultInteractionStore,

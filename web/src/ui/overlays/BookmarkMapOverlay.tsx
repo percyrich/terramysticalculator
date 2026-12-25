@@ -1,6 +1,13 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useState } from 'react';
 import { BOOKMARK_GOLD, UI_STONE_LIGHT } from '@art/index';
 import type { MapVertex } from '@core/index';
+import {
+  defaultSaveFileName,
+  openLocalFile,
+  saveAsLocalFile,
+  saveLocalFile,
+  TMCALC_FILE_TYPES,
+} from '@storage/index';
 import {
   defaultHistoryStore,
   defaultInteractionStore,
@@ -69,7 +76,6 @@ export function BookmarkMapOverlay({
 }: BookmarkMapOverlayProps) {
   const history = useHistoryStore(historyStore);
   const interaction = useInteractionStore(interactionStore);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [hoveredPos, setHoveredPos] = useState<number | null>(null);
   const [editingPos, setEditingPos] = useState<number | null>(null);
@@ -81,30 +87,48 @@ export function BookmarkMapOverlay({
   const layout = buildGraphLayout(historyMap.vertices);
   const close = () => interactionStore.setOverlay('none');
 
-  const handleSave = () => {
+  const handleSave = async (saveAs: boolean) => {
     const json = historyStore.exportSaveJson();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `terra-mystica-${new Date().toISOString().slice(0, 10)}.tmcalc`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    const suggestedName = historyStore.getSnapshot().activeFileName ?? defaultSaveFileName();
+    const saved = saveAs
+      ? await saveAsLocalFile(json, {
+          suggestedName,
+          types: TMCALC_FILE_TYPES,
+        })
+      : await saveLocalFile(json, {
+          suggestedName,
+          types: TMCALC_FILE_TYPES,
+          existingHandle: historyStore.getActiveFileHandle(),
+        });
+    if (saved) {
+      historyStore.setActiveFileHandle(saved.handle, saved.name);
+      historyStore.showNote(`Saved ${saved.name}`);
+    }
   };
 
-  const handleLoadFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    const text = await file.text();
-    const result = historyStore.loadSaveJson(text);
+  const handleLoad = async () => {
+    const opened = await openLocalFile({
+      accept: '.tmcalc,.json,application/json',
+      types: TMCALC_FILE_TYPES,
+    });
+    if (!opened) return;
+    const result = historyStore.loadSaveJson(opened.text, {
+      handle: opened.handle,
+      fileName: opened.name,
+    });
     if (!result.ok && result.error) {
       historyStore.showNote(result.error);
     } else {
       interactionStore.clearTransient();
-      close();
+      if (!result.warning) {
+        historyStore.showNote(`Loaded ${opened.name}`);
+      }
+      if (
+        historyStore.getSnapshot().state.phase !== 'Finished' &&
+        interactionStore.getSnapshot().activeOverlay === 'map'
+      ) {
+        close();
+      }
     }
   };
 
@@ -115,6 +139,7 @@ export function BookmarkMapOverlay({
       historyStore.jumpToPosition(vertex.position);
     }
     interactionStore.clearTransient();
+    close();
   };
 
   const commitRename = (vertex: MapVertex) => {
@@ -262,7 +287,12 @@ export function BookmarkMapOverlay({
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={handleSave}
+                onClick={() => void handleSave(false)}
+                title={
+                  history.activeFileName
+                    ? `Save to ${history.activeFileName} (Ctrl+S)`
+                    : 'Save (.tmcalc) (Ctrl+S)'
+                }
                 className="tm-stone-key px-2.5 py-1 text-xs"
               >
                 Save (.tmcalc)
@@ -270,18 +300,21 @@ export function BookmarkMapOverlay({
 
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => void handleSave(true)}
+                title="Save As (.tmcalc) (Ctrl+Shift+S)"
+                className="tm-stone-key px-2.5 py-1 text-xs"
+              >
+                Save As…
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleLoad()}
+                title="Load (.tmcalc) (Ctrl+O)"
                 className="tm-stone-key px-2.5 py-1 text-xs"
               >
                 Load (.tmcalc)
               </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".tmcalc,.json,application/json"
-                className="hidden"
-                onChange={(e) => void handleLoadFile(e)}
-              />
 
               <button
                 type="button"
@@ -321,6 +354,7 @@ export function BookmarkMapOverlay({
                 onClick={() => {
                   historyStore.returnToGameLine();
                   interactionStore.clearTransient();
+                  close();
                 }}
                 disabled={!hasGameLine || activeLineIsGameLine}
                 className="tm-stone-key px-2.5 py-1 text-xs"

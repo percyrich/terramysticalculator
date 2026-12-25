@@ -23,6 +23,7 @@ import {
   useHistoryStore,
   useInteractionStore,
 } from '@store/index';
+import { animAnchorSetupScreen } from '@ui/anim-anchors';
 import { ColorWheelOverlay } from '@ui/board';
 import { ModalDialog } from '@ui/overlays/ModalDialog';
 import { FavorBankGrid, PassTileCard } from '@ui/tiles';
@@ -113,6 +114,7 @@ export function FactionSelectScreen({ className = '' }: FactionSelectScreenProps
 
   return (
     <div
+      data-anim-anchor={animAnchorSetupScreen(state.phase)}
       className={`mx-auto flex w-full max-w-4xl flex-col items-center gap-4 px-4 py-5 ${className}`}
     >
       <div className="flex w-full items-center justify-between gap-2">

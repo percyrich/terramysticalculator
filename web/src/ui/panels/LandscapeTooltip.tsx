@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   hasLandscape,
   landscapeText,
@@ -251,49 +252,52 @@ export function LandscapeTooltip({ state, faction, side, children }: LandscapeTo
         </button>
       </div>
 
-      {isOpen && (
-        <div
-          ref={panelRef}
-          id={tooltipId}
-          role="dialog"
-          aria-label={text.name}
-          onPointerEnter={() => {
-            if (closeTimerRef.current !== null) {
-              window.clearTimeout(closeTimerRef.current);
-              closeTimerRef.current = null;
-            }
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === 'mouse') scheduleHoverClose();
-          }}
-          className="tm-stone-frame fixed z-50 w-[min(20rem,calc(100vw-16px))] p-2.5 text-left text-xs text-[#f2f6f9]"
-          style={{ left: '-9999px', top: '-9999px', visibility: 'hidden' }}
-        >
-          <div className="mb-1.5 flex items-start justify-between gap-2 border-b border-[#3f5567] pb-1">
-            <span className="font-bold text-[#f0d27a]">{text.name}</span>
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                dismiss();
-              }}
-              aria-label={`Close ${text.name} details`}
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#22303b] text-[11px] font-bold text-[#c7d4e2] hover:bg-[#3a4f63]"
-              style={{ minHeight: '20px', minWidth: '20px' }}
-            >
-              ×
-            </button>
-          </div>
-          <dl className="m-0 flex flex-col gap-1">
-            {rows.map((row) => (
-              <div key={row.label} className="grid grid-cols-[auto_1fr] gap-x-2">
-                <dt className="font-semibold text-[#a9b9c8]">{row.label}:</dt>
-                <dd className="m-0 text-[#f2f6f9]">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={panelRef}
+            id={tooltipId}
+            role="dialog"
+            aria-label={text.name}
+            onPointerEnter={() => {
+              if (closeTimerRef.current !== null) {
+                window.clearTimeout(closeTimerRef.current);
+                closeTimerRef.current = null;
+              }
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType === 'mouse') scheduleHoverClose();
+            }}
+            className="tm-stone-frame fixed z-50 w-[min(20rem,calc(100vw-16px))] p-2.5 text-left text-xs text-[#f2f6f9]"
+            style={{ left: '-9999px', top: '-9999px', visibility: 'hidden' }}
+          >
+            <div className="mb-1.5 flex items-start justify-between gap-2 border-b border-[#3f5567] pb-1">
+              <span className="font-bold text-[#f0d27a]">{text.name}</span>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  dismiss();
+                }}
+                aria-label={`Close ${text.name} details`}
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#22303b] text-[11px] font-bold text-[#c7d4e2] hover:bg-[#3a4f63]"
+                style={{ minHeight: '20px', minWidth: '20px' }}
+              >
+                ×
+              </button>
+            </div>
+            <dl className="m-0 flex flex-col gap-1">
+              {rows.map((row) => (
+                <div key={row.label} className="grid grid-cols-[auto_1fr] gap-x-2">
+                  <dt className="font-semibold text-[#a9b9c8]">{row.label}:</dt>
+                  <dd className="m-0 text-[#f2f6f9]">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

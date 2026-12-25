@@ -75,7 +75,7 @@ export function RoundTilesColumn({ compact = false, className = '' }: RoundTiles
   const rounds = Array.from({ length: CONFIG.rounds }, (_, i) => CONFIG.rounds - i);
 
   return (
-    <div className={`flex flex-col items-center gap-1.5 ${className}`} aria-label="Round tiles">
+    <div className={`tm-round-tiles-list ${className}`} aria-label="Round tiles">
       {scoring !== null && (
         <div
           data-anim-anchor={animAnchorFinalTile()}

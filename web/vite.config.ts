@@ -98,6 +98,14 @@ export default defineConfig({
         background_color: '#070b0f',
         display: 'standalone',
         orientation: 'any',
+        file_handlers: [
+          {
+            action: './',
+            accept: {
+              'application/json': ['.tmcalc', '.tmmap'],
+            },
+          },
+        ],
         icons: [
           {
             src: 'icons/tm-icon-192.png',
@@ -153,6 +161,26 @@ export default defineConfig({
       '@store': path.resolve(__dirname, 'src/store'),
       '@storage': path.resolve(__dirname, 'src/storage'),
       '@ui': path.resolve(__dirname, 'src/ui'),
+    },
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'core-engine',
+              test: /[\\/]src[\\/]core[\\/]/,
+              priority: 10,
+            },
+          ],
+        },
+      },
     },
   },
   server: {

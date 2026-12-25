@@ -7,6 +7,7 @@ import {
   PASS_TILES,
 } from '@core/index';
 import { defaultHistoryStore, defaultInteractionStore, useHistoryStore } from '@store/index';
+import { animAnchorSetupPassChoice, animAnchorSetupScreen } from '@ui/anim-anchors';
 import { PassTileCard } from '@ui/tiles';
 
 export interface PassTileSelectScreenProps {
@@ -40,6 +41,7 @@ export function PassTileSelectScreen({ className = '' }: PassTileSelectScreenPro
 
   return (
     <div
+      data-anim-anchor={animAnchorSetupScreen(state.phase)}
       className={`mx-auto flex w-full max-w-4xl flex-col items-center gap-5 px-4 py-6 ${className}`}
     >
       <div className="flex flex-col items-center gap-1 text-center">
@@ -64,6 +66,7 @@ export function PassTileSelectScreen({ className = '' }: PassTileSelectScreenPro
               selected={isChosen}
               orderBadge={isChosen ? orderIdx + 1 : undefined}
               disabled={isChosen || chosen.length >= MOST_PASS_TILES}
+              animAnchor={animAnchorSetupPassChoice(id)}
               onClick={() => handlePick(id)}
             />
           );

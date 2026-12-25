@@ -261,7 +261,7 @@ describe('HistoryStore', () => {
     store.dispose();
   });
 
-  it('exports and loads .tmcalc saves, custom maps, and imports JSON', () => {
+  it('exports and loads .tmcalc saves, custom maps, and imports JSON', async () => {
     const store = new HistoryStore(createInitialState(), {
       saveAutosave: vi.fn().mockResolvedValue(undefined),
     });
@@ -279,12 +279,12 @@ describe('HistoryStore', () => {
     expect(other.getSnapshot().state.players).toHaveLength(2);
 
     // importGameJson recognizes .tmcalc saves directly
-    const importSaveRes = other.importGameJson(saveJson);
+    const importSaveRes = await other.importGameJson(saveJson);
     expect(importSaveRes.ok).toBe(true);
     expect(importSaveRes.outcome).toBeNull();
 
     // importGameJson rejects non-game JSON cleanly
-    const badImport = other.importGameJson('{"hello":"world"}');
+    const badImport = await other.importGameJson('{"hello":"world"}');
     expect(badImport.ok).toBe(false);
     expect(badImport.error).not.toBeNull();
 
@@ -303,11 +303,25 @@ describe('HistoryStore', () => {
       factions: { halflings: { player: 'Alice' } },
       options: {},
     });
-    const snellmanImport = other.importGameJson(minimalSnellman);
+    const snellmanImport = await other.importGameJson(minimalSnellman);
     expect(snellmanImport.outcome).not.toBeNull();
     if (snellmanImport.ok) {
       expect(other.getSnapshot().hasGameLine).toBe(true);
     }
+
+    // Active file handle tracking resets on reset()
+    const fakeHandle = {
+      name: 'match.tmcalc',
+      getFile: vi.fn(),
+      createWritable: vi.fn(),
+    };
+    other.setActiveFileHandle(fakeHandle);
+    expect(other.getSnapshot().hasFileHandle).toBe(true);
+    expect(other.getSnapshot().activeFileName).toBe('match.tmcalc');
+    expect(other.getActiveFileHandle()).toBe(fakeHandle);
+    other.reset();
+    expect(other.getSnapshot().hasFileHandle).toBe(false);
+    expect(other.getSnapshot().activeFileName).toBeNull();
 
     // Custom map export/load round-trip
     const mapJson = store.exportCustomMapJson('MyMap');

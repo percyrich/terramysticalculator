@@ -11,11 +11,15 @@ import {
 } from '@art/index';
 import {
   applyMove,
+  customLayout,
   customShapeOf,
   gameOptionsOf,
   hasPassed,
   isInGame,
+  layoutHexCount,
   LOG_SEPARATOR,
+  mapFileFromJson,
+  mapFileToJson,
   PLAY_MODES,
   playerColor,
   playerOf,
@@ -26,6 +30,15 @@ import {
   type Move,
   type PlayMode,
 } from '@core/index';
+import {
+  ALL_GAME_FILE_TYPES,
+  defaultSaveFileName,
+  openLocalFile,
+  saveAsLocalFile,
+  saveLocalFile,
+  TMCALC_FILE_TYPES,
+  TMMAP_FILE_TYPES,
+} from '@storage/index';
 import {
   defaultHistoryStore,
   defaultInteractionStore,
@@ -58,19 +71,6 @@ function partColor(state: GameState, part: LogPart): string {
     return LOG_NOBODY_COLOR;
   }
   return LOG_PLAYER_COLORS[playerColor(playerOf(state, part.faction))];
-}
-
-function triggerSaveDownload(historyStore: HistoryStore): void {
-  const json = historyStore.exportSaveJson();
-  const blob = new Blob([json], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `terra-mystica-${new Date().toISOString().slice(0, 10)}.tmcalc`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 /**
@@ -272,6 +272,102 @@ export function TopPanelBar({
     interactionStore.setOverlay(interaction.activeOverlay === target ? 'none' : target);
   };
 
+  const handleSave = useCallback(
+    async (saveAs: boolean) => {
+      const curState = historyStore.getSnapshot().state;
+      const curInteraction = interactionStore.getSnapshot();
+      if (curState.phase === 'ChoosingMap' && curInteraction.customMapEditor.open) {
+        const ed = curInteraction.customMapEditor;
+        const layout = customLayout(ed.shape);
+        const json = mapFileToJson(layout, ed.terrains.slice(0, layoutHexCount(layout)));
+        const saved = await saveAsLocalFile(json, {
+          suggestedName: ed.fileName ?? 'custom-map.tmmap',
+          types: TMMAP_FILE_TYPES,
+        });
+        if (saved) {
+          historyStore.showNote(`Saved ${saved.name}`);
+        }
+        return;
+      }
+
+      const json = historyStore.exportSaveJson();
+      const suggestedName = historyStore.getSnapshot().activeFileName ?? defaultSaveFileName();
+      const saved = saveAs
+        ? await saveAsLocalFile(json, {
+            suggestedName,
+            types: TMCALC_FILE_TYPES,
+          })
+        : await saveLocalFile(json, {
+            suggestedName,
+            types: TMCALC_FILE_TYPES,
+            existingHandle: historyStore.getActiveFileHandle(),
+          });
+      if (saved) {
+        historyStore.setActiveFileHandle(saved.handle, saved.name);
+        historyStore.showNote(`Saved ${saved.name}`);
+      }
+    },
+    [historyStore, interactionStore],
+  );
+
+  const handleOpenLocal = useCallback(async () => {
+    const opened = await openLocalFile({
+      accept: '.tmcalc,.json,.tmmap,application/json',
+      types: ALL_GAME_FILE_TYPES,
+    });
+    if (!opened) return;
+
+    const lowerName = opened.name.toLowerCase();
+    if (lowerName.endsWith('.tmmap')) {
+      const loaded = mapFileFromJson(opened.text);
+      if (loaded.map === null) {
+        historyStore.showNote(loaded.error ?? 'Could not read .tmmap file.');
+        return;
+      }
+      if (historyStore.getSnapshot().state.phase === 'ChoosingMap') {
+        interactionStore.replaceCustomMap(loaded.shape, loaded.map.hexTerrain, {
+          open: true,
+          fileName: opened.name,
+          pushUndo: true,
+        });
+        interactionStore.setOverlay('none');
+        historyStore.showNote(`Loaded map ${opened.name}`);
+      } else {
+        historyStore.showNote('Start a new game and choose Custom Map to load a .tmmap file.');
+      }
+      return;
+    }
+
+    const isTmcalc = lowerName.endsWith('.tmcalc');
+    const imported = await historyStore.importGameJson(opened.text, {
+      handle: isTmcalc ? opened.handle : null,
+      fileName: isTmcalc ? opened.name : null,
+    });
+    if (!imported.ok) {
+      historyStore.showNote(imported.error ?? `Could not open ${opened.name}.`);
+      return;
+    }
+
+    interactionStore.clearTransient();
+    const conv = imported.outcome?.result ?? null;
+    if (conv !== null && (!conv.completed || conv.scoreDifferences.length > 0)) {
+      historyStore.showNote(
+        `${conv.gameName}: ${conv.completed ? 'score differences found' : 'stopped early'}`,
+      );
+      interactionStore.setOverlay('import');
+    } else {
+      if (
+        historyStore.getSnapshot().state.phase !== 'Finished' &&
+        interactionStore.getSnapshot().activeOverlay !== 'endgame'
+      ) {
+        interactionStore.setOverlay('none');
+      }
+      if (historyStore.getSnapshot().note === null) {
+        historyStore.showNote(`Loaded ${opened.name}`);
+      }
+    }
+  }, [historyStore, interactionStore]);
+
   // Global keyboard shortcuts (safely ignoring editable inputs)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -292,12 +388,12 @@ export function TopPanelBar({
       }
       if (mod && key === 's') {
         event.preventDefault();
-        triggerSaveDownload(historyStore);
+        void handleSave(event.shiftKey);
         return;
       }
       if (mod && key === 'o') {
         event.preventDefault();
-        interactionStore.setOverlay('import');
+        void handleOpenLocal();
         return;
       }
       if (mod || event.altKey) return;
@@ -333,7 +429,7 @@ export function TopPanelBar({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRedo, handleUndo, historyStore, interactionStore]);
+  }, [handleOpenLocal, handleRedo, handleSave, handleUndo, historyStore, interactionStore]);
 
   const purpleEdge = frameEdgeColor(POWER_PURPLE);
   const purpleTop = shadeColor(POWER_PURPLE, 0.22);
@@ -341,7 +437,7 @@ export function TopPanelBar({
 
   return (
     <header
-      className={`tm-stone-frame flex flex-wrap items-center gap-1.5 px-2 py-1.5 sm:gap-2 sm:px-2.5 ${className}`}
+      className={`tm-stone-frame flex flex-wrap items-center gap-1.5 px-2 py-1 xl:gap-2 xl:px-2.5 xl:py-1.5 ${className}`}
     >
       {/* Left circular sunken socket with purple PlayerButton */}
       <div className="tm-sunken flex h-12 w-12 shrink-0 items-center justify-center rounded-full p-1">
@@ -404,11 +500,11 @@ export function TopPanelBar({
       </div>
 
       {/* Sunken 2-line display (Instruction + Latest Log Line) + Log Button */}
-      <div className="tm-sunken flex min-w-[180px] flex-1 items-center gap-1.5 px-2 py-1 sm:gap-2 sm:px-2.5">
+      <div className="tm-sunken flex min-w-[180px] flex-1 items-center gap-1.5 px-2 py-1 sm:min-w-[240px] xl:gap-2 xl:px-2.5">
         <div className="min-w-0 flex-1">
           <div
             aria-live="polite"
-            className={`line-clamp-2 text-xs leading-snug font-semibold sm:truncate sm:text-sm ${
+            className={`line-clamp-2 text-xs leading-snug font-semibold sm:truncate sm:text-[13px] xl:text-sm ${
               isItalicMessage ? 'text-[#f0d27a] italic' : ''
             }`}
             style={{ color: isItalicMessage ? undefined : TOP_PANEL_MESSAGE_COLOR }}
@@ -439,13 +535,13 @@ export function TopPanelBar({
           type="button"
           onClick={() => toggleOverlay('log')}
           aria-pressed={interaction.activeOverlay === 'log'}
-          className={`tm-stone-key shrink-0 px-2 py-1 text-xs ${
+          className={`tm-stone-key shrink-0 px-1.5 py-1 text-xs xl:px-2 ${
             interaction.activeOverlay === 'log' ? 'tm-glow-yellow' : ''
           }`}
           title="Game Log (L)"
         >
           <IconSvg id="log" size={18} />
-          <span className="hidden sm:inline">Log</span>
+          <span className="hidden xl:inline">Log</span>
         </button>
       </div>
 
@@ -455,7 +551,7 @@ export function TopPanelBar({
           type="button"
           onClick={handleUndo}
           disabled={!canUndo}
-          className="tm-stone-key px-2 py-1"
+          className="tm-stone-key px-1.5 py-1 xl:px-2"
           aria-label="Undo"
           title="Undo (Ctrl+Z)"
         >
@@ -466,7 +562,7 @@ export function TopPanelBar({
           type="button"
           onClick={handleRedo}
           disabled={!canRedo}
-          className="tm-stone-key px-2 py-1"
+          className="tm-stone-key px-1.5 py-1 xl:px-2"
           aria-label="Redo"
           title="Redo (Ctrl+Y)"
         >
@@ -481,7 +577,7 @@ export function TopPanelBar({
             }
           }}
           disabled={!history.canBookmark && !isBookmarked}
-          className="tm-stone-key px-2 py-1"
+          className="tm-stone-key px-1.5 py-1 xl:px-2"
           aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
           aria-pressed={isBookmarked}
           title={isBookmarked ? 'Remove bookmark (B)' : 'Bookmark position (B)'}
@@ -494,7 +590,7 @@ export function TopPanelBar({
           type="button"
           onClick={() => toggleOverlay('map')}
           aria-pressed={interaction.activeOverlay === 'map'}
-          className={`tm-stone-key px-2 py-1 ${
+          className={`tm-stone-key px-1.5 py-1 xl:px-2 ${
             interaction.activeOverlay === 'map' ? 'tm-glow-yellow' : ''
           }`}
           aria-label="Bookmark Map"
@@ -506,9 +602,9 @@ export function TopPanelBar({
         <button
           type="button"
           onClick={() => interactionStore.setOverlay('import')}
-          className="tm-stone-key px-2 py-1 text-xs"
+          className="tm-stone-key px-1.5 py-1 text-xs xl:px-2"
           aria-label="Import game or save"
-          title="Import BGA/Snellman JSON or .tmcalc save (Ctrl+O)"
+          title="Import BGA/Snellman JSON or .tmcalc save (Ctrl+O to open file directly)"
         >
           <span className="hidden md:inline">Import</span>
           <span className="md:hidden">IO</span>
@@ -530,7 +626,7 @@ export function TopPanelBar({
                 type="button"
                 onClick={() => handleModeChange(mode)}
                 aria-pressed={selected}
-                className={`rounded px-2 py-1 text-xs font-bold transition-colors ${
+                className={`rounded px-1.5 py-1 text-xs font-bold transition-colors xl:px-2 ${
                   selected
                     ? 'bg-[#566f86] text-[#f2f6f9] shadow-inner ring-1 ring-[#f0d27a]/70'
                     : 'bg-transparent text-[#9eb1c4] hover:text-[#f2f6f9]'

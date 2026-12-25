@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { findPlayer, hasOffer, isInGame, LandscapeOffer, type Faction } from '@core/index';
 import {
   defaultHistoryStore,
@@ -6,7 +6,8 @@ import {
   useHistoryStore,
   useInteractionStore,
 } from '@store/index';
-import { GatheringLightLayer, usePieceSlides } from '@ui/animations';
+import { animAnchorMapArea } from '@ui/anim-anchors';
+import { GatheringLightLayer, usePieceSlides, useSetupChoreography } from '@ui/animations';
 import {
   ColorWheelOverlay,
   CultBoardView,
@@ -14,23 +15,12 @@ import {
   HexMapView,
   type ColorWheelMode,
 } from '@ui/board';
-import { TopPanelBar } from '@ui/chrome';
-import {
-  BookmarkletDialog,
-  BookmarkMapOverlay,
-  EndgameScoreboardDialog,
-  ImportJsonDialog,
-  LogOverlay,
-  NotesDialog,
-} from '@ui/overlays';
+import { GlobalFileDropHandler, TopPanelBar } from '@ui/chrome';
 import { PlayerStackView } from '@ui/panels';
-import {
-  FactionSelectScreen,
-  GameSelectScreen,
-  MapSelectScreen,
-  PassTileSelectScreen,
-  RoundTileSelectScreen,
-} from '@ui/setup';
+import { FactionSelectScreen } from '@ui/setup/FactionSelectScreen';
+import { GameSelectScreen } from '@ui/setup/GameSelectScreen';
+import { PassTileSelectScreen } from '@ui/setup/PassTileSelectScreen';
+import { RoundTileSelectScreen } from '@ui/setup/RoundTileSelectScreen';
 import {
   FavorBankGrid,
   KeyBankGrid,
@@ -38,6 +28,30 @@ import {
   PowerActionsRow,
   RoundTilesColumn,
 } from '@ui/tiles';
+
+const MapSelectScreen = lazy(() =>
+  import('@ui/setup/MapSelectScreen').then((m) => ({ default: m.MapSelectScreen })),
+);
+const ImportJsonDialog = lazy(() =>
+  import('@ui/overlays/ImportJsonDialog').then((m) => ({ default: m.ImportJsonDialog })),
+);
+const EndgameScoreboardDialog = lazy(() =>
+  import('@ui/overlays/EndgameScoreboardDialog').then((m) => ({
+    default: m.EndgameScoreboardDialog,
+  })),
+);
+const BookmarkMapOverlay = lazy(() =>
+  import('@ui/overlays/BookmarkMapOverlay').then((m) => ({ default: m.BookmarkMapOverlay })),
+);
+const LogOverlay = lazy(() =>
+  import('@ui/overlays/LogOverlay').then((m) => ({ default: m.LogOverlay })),
+);
+const NotesDialog = lazy(() =>
+  import('@ui/overlays/NotesDialog').then((m) => ({ default: m.NotesDialog })),
+);
+const BookmarkletDialog = lazy(() =>
+  import('@ui/overlays/BookmarkletDialog').then((m) => ({ default: m.BookmarkletDialog })),
+);
 
 export function App() {
   const history = useHistoryStore(defaultHistoryStore);
@@ -47,8 +61,9 @@ export function App() {
   const prevRevisionRef = useRef(history.revision);
   const isDragging = interaction.drag?.isDragging === true;
 
-  // Smooth FLIP slides for moved pieces and bridges.
+  // Smooth FLIP slides for moved pieces and bridges, plus setup tile-flight & screen fades.
   usePieceSlides();
+  useSetupChoreography();
 
   // Restore IndexedDB autosave on first mount (unless ?fresh=1 is present).
   useEffect(() => {
@@ -191,7 +206,13 @@ export function App() {
             <TopPanelBar />
           </header>
           <main className="flex min-w-0 flex-1 flex-col items-center justify-center py-2">
-            {state.phase === 'ChoosingGame' ? <GameSelectScreen /> : <MapSelectScreen />}
+            {state.phase === 'ChoosingGame' ? (
+              <GameSelectScreen />
+            ) : (
+              <Suspense fallback={null}>
+                <MapSelectScreen />
+              </Suspense>
+            )}
           </main>
         </div>
       ) : (
@@ -250,46 +271,52 @@ export function App() {
                 <TopPanelBar />
               </header>
 
-              {/* Map + Vertical Round Tiles column */}
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
-                <section aria-label="Game map" className="min-w-0">
+              {/* CSS Grid board layout: side-by-side map + vertical rounds in landscape;
+                  full-width map + wrapped horizontal rounds below in portrait. */}
+              <div className="tm-board-layout">
+                <section
+                  aria-label="Game map"
+                  data-anim-anchor={animAnchorMapArea()}
+                  className="tm-board-map"
+                >
                   <HexMapView />
                 </section>
-                <aside aria-label="Round tiles" className="shrink-0">
+
+                <aside aria-label="Round tiles" className="tm-board-rounds shrink-0">
                   <RoundTilesColumn />
                 </aside>
-              </div>
 
-              {/* Power Actions horizontal strip */}
-              <section aria-label="Power actions">
-                <PowerActionsRow />
-              </section>
-
-              {/* Lower shared board: Cult Tracks + Priest Zones | Favor Bank + Pass Tiles | Key Bank */}
-              <div className="grid grid-cols-1 gap-2 2xl:grid-cols-[auto_minmax(0,1fr)_auto] 2xl:items-start">
-                <section aria-label="Cult tracks and priest zones">
-                  <CultBoardView />
+                <section aria-label="Power actions" className="tm-board-power">
+                  <PowerActionsRow />
                 </section>
 
-                <div className="flex min-w-0 flex-col gap-2">
-                  <section aria-label="Favor tile bank">
-                    <FavorBankGrid />
+                {/* Lower shared board: Cult Tracks + Priest Zones | Favor Bank + Pass Tiles | Key Bank */}
+                <div className="tm-board-banks grid grid-cols-1 gap-2 2xl:grid-cols-[auto_minmax(0,1fr)_auto] 2xl:items-start">
+                  <section aria-label="Cult tracks and priest zones">
+                    <CultBoardView />
                   </section>
-                  <section aria-label="Pass tile bank">
-                    <PassTileBankRow />
-                  </section>
-                </div>
 
-                <aside aria-label="Town key bank" className="shrink-0">
-                  <KeyBankGrid />
-                </aside>
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <section aria-label="Favor tile bank">
+                      <FavorBankGrid />
+                    </section>
+                    <section aria-label="Pass tile bank">
+                      <PassTileBankRow />
+                    </section>
+                  </div>
+
+                  <aside aria-label="Town key bank" className="shrink-0">
+                    <KeyBankGrid />
+                  </aside>
+                </div>
               </div>
             </div>
           </main>
         </div>
       )}
 
-      {/* Gathering light animations, terrain wheel, drag ghost & global overlays / native dialogs */}
+      {/* Global file drag-and-drop, gathering light animations, terrain wheel, drag ghost & lazy overlays */}
+      <GlobalFileDropHandler />
       <GatheringLightLayer />
       {panelWheel && (
         <ColorWheelOverlay
@@ -299,12 +326,14 @@ export function App() {
         />
       )}
       <DragGhost />
-      <LogOverlay />
-      <BookmarkMapOverlay />
-      <NotesDialog />
-      <EndgameScoreboardDialog />
-      <ImportJsonDialog />
-      <BookmarkletDialog />
+      <Suspense fallback={null}>
+        {interaction.activeOverlay === 'log' && <LogOverlay />}
+        {interaction.activeOverlay === 'map' && <BookmarkMapOverlay />}
+        {interaction.activeOverlay === 'notes' && <NotesDialog />}
+        {interaction.activeOverlay === 'endgame' && <EndgameScoreboardDialog />}
+        {interaction.activeOverlay === 'import' && <ImportJsonDialog />}
+        {interaction.activeOverlay === 'bookmarklet' && <BookmarkletDialog />}
+      </Suspense>
     </div>
   );
 }

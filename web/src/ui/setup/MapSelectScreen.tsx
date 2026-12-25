@@ -25,8 +25,9 @@ import {
   type MapId,
   type Terrain,
 } from '@core/index';
+import { openLocalFile, saveAsLocalFile, TMMAP_FILE_TYPES } from '@storage/index';
 import { defaultHistoryStore, defaultInteractionStore, useInteractionStore } from '@store/index';
-import { animAnchorHex } from '@ui/anim-anchors';
+import { animAnchorHex, animAnchorSetupMap } from '@ui/anim-anchors';
 
 export interface MapSelectScreenProps {
   readonly className?: string;
@@ -132,31 +133,33 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
     });
   };
 
-  const handleExportMap = () => {
+  const handleExportMap = async () => {
     const json = mapFileToJson(layout, terrains.slice(0, hexCount));
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName ?? 'custom-map.tmmap';
-    a.click();
-    URL.revokeObjectURL(url);
+    const saved = await saveAsLocalFile(json, {
+      suggestedName: fileName ?? 'custom-map.tmmap',
+      types: TMMAP_FILE_TYPES,
+    });
+    if (saved) {
+      defaultHistoryStore.showNote(`Saved ${saved.name}`);
+    }
   };
 
-  const handleImportFile = (file: File | undefined) => {
-    if (!file) return;
+  const handleImportMap = async () => {
     setImportError(null);
-    void file.text().then((text) => {
-      const loaded = mapFileFromJson(text);
-      if (loaded.map === null) {
-        setImportError(loaded.error ?? 'Could not read .tmmap file.');
-        return;
-      }
-      defaultInteractionStore.replaceCustomMap(loaded.shape, loaded.map.hexTerrain, {
-        open: true,
-        fileName: file.name,
-        pushUndo: true,
-      });
+    const opened = await openLocalFile({
+      accept: '.tmmap,.json,application/json',
+      types: TMMAP_FILE_TYPES,
+    });
+    if (!opened) return;
+    const loaded = mapFileFromJson(opened.text);
+    if (loaded.map === null) {
+      setImportError(loaded.error ?? 'Could not read .tmmap file.');
+      return;
+    }
+    defaultInteractionStore.replaceCustomMap(loaded.shape, loaded.map.hexTerrain, {
+      open: true,
+      fileName: opened.name,
+      pushUndo: true,
     });
   };
 
@@ -209,6 +212,7 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
               <button
                 key={id}
                 type="button"
+                data-anim-anchor={animAnchorSetupMap(id)}
                 onClick={() => handlePickPremade(id)}
                 className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-slate-600/80 p-3 shadow-lg transition hover:border-amber-400 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
                 style={{
@@ -286,23 +290,16 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
               >
                 Reset
               </button>
-              <label
-                className={`inline-flex cursor-pointer items-center rounded bg-slate-800 text-slate-200 hover:bg-slate-700 ${btnTouchClass}`}
-              >
-                Import .tmmap
-                <input
-                  type="file"
-                  accept=".tmmap,.json,application/json"
-                  className="sr-only"
-                  onChange={(e) => {
-                    handleImportFile(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
               <button
                 type="button"
-                onClick={handleExportMap}
+                onClick={() => void handleImportMap()}
+                className={`cursor-pointer rounded bg-slate-800 text-slate-200 hover:bg-slate-700 ${btnTouchClass}`}
+              >
+                Import .tmmap
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExportMap()}
                 className={`cursor-pointer rounded bg-slate-800 text-slate-200 hover:bg-slate-700 ${btnTouchClass}`}
               >
                 Export .tmmap
@@ -337,7 +334,10 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
           {importError && <p className="text-xs font-semibold text-red-300">{importError}</p>}
 
           {/* Editable SVG hex map (click or drag to paint) */}
-          <div className="w-full overflow-hidden rounded-lg bg-slate-950/60 p-2">
+          <div
+            data-anim-anchor={animAnchorSetupMap('Custom')}
+            className="w-full overflow-hidden rounded-lg bg-slate-950/60 p-2"
+          >
             <svg
               viewBox={editorBounds.viewBox}
               className="h-auto w-full select-none"

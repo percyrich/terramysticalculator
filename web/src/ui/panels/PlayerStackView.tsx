@@ -9,6 +9,7 @@ import {
   type HistoryStore,
   type InteractionStore,
 } from '@store/index';
+import { animAnchorPlayerBoardStack } from '@ui/anim-anchors';
 import { CalculatorGainBar } from './CalculatorGainBar';
 import { LandscapeChoiceDialog } from './LandscapeChoiceDialog';
 import { NeutralBankPanel } from './NeutralBankPanel';
@@ -74,7 +75,11 @@ export function PlayerStackView({
   };
 
   return (
-    <section aria-label="Player boards" className={`flex flex-col gap-2 ${className}`}>
+    <section
+      aria-label="Player boards"
+      data-anim-anchor={animAnchorPlayerBoardStack()}
+      className={`flex flex-col gap-2 ${className}`}
+    >
       {order.map((faction) => {
         const player = playerOf(state, faction);
         const isInspected = interaction.inspectedFaction === faction;

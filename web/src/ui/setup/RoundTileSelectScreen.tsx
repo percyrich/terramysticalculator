@@ -1,5 +1,6 @@
 import { applyMove, CONFIG, gameOptionsOf, ROUND_TILES } from '@core/index';
 import { defaultHistoryStore, defaultInteractionStore, useHistoryStore } from '@store/index';
+import { animAnchorSetupRoundChoice, animAnchorSetupScreen } from '@ui/anim-anchors';
 import { RoundTileCard } from '@ui/tiles';
 
 export interface RoundTileSelectScreenProps {
@@ -44,6 +45,7 @@ export function RoundTileSelectScreen({ className = '' }: RoundTileSelectScreenP
 
   return (
     <div
+      data-anim-anchor={animAnchorSetupScreen(state.phase)}
       className={`mx-auto flex w-full max-w-2xl flex-col items-center gap-5 px-4 py-6 ${className}`}
     >
       <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -73,6 +75,7 @@ export function RoundTileSelectScreen({ className = '' }: RoundTileSelectScreenP
               selected={isChosen}
               isPast={isChosen}
               orderBadge={isChosen ? orderIdx + 1 : undefined}
+              animAnchor={animAnchorSetupRoundChoice(id)}
               onClick={() => handlePick(id)}
             />
           );

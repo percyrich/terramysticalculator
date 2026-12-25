@@ -1,5 +1,6 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useState } from 'react';
 import { factionName } from '@core/index';
+import { ALL_GAME_FILE_TYPES, openLocalFile, type FileSystemFileHandleLike } from '@storage/index';
 import {
   defaultHistoryStore,
   defaultInteractionStore,
@@ -24,7 +25,6 @@ export function ImportJsonDialog({
   interactionStore = defaultInteractionStore,
 }: ImportJsonDialogProps) {
   const interaction = useInteractionStore(interactionStore);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [rawText, setRawText] = useState('');
   const [result, setResult] = useState<ImportGameOutcome | null>(null);
 
@@ -33,13 +33,19 @@ export function ImportJsonDialog({
     interactionStore.setOverlay('none');
   };
 
-  const runImport = (text: string) => {
+  const runImport = async (
+    text: string,
+    options?: {
+      readonly handle?: FileSystemFileHandleLike | null;
+      readonly fileName?: string | null;
+    },
+  ) => {
     const trimmed = text.trim();
     if (!trimmed) {
       setResult({ ok: false, outcome: null, error: 'Please paste JSON or choose a file first.' });
       return;
     }
-    const imported = historyStore.importGameJson(trimmed);
+    const imported = await historyStore.importGameJson(trimmed, options);
     setResult(imported);
     if (imported.ok) {
       interactionStore.clearTransient();
@@ -47,18 +53,28 @@ export function ImportJsonDialog({
       const conv = imported.outcome?.result ?? null;
       if (conv === null || (conv.completed && conv.scoreDifferences.length === 0)) {
         setRawText('');
-        close();
+        if (
+          historyStore.getSnapshot().state.phase !== 'Finished' &&
+          interactionStore.getSnapshot().activeOverlay === 'import'
+        ) {
+          close();
+        }
       }
     }
   };
 
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    const text = await file.text();
-    setRawText(text);
-    runImport(text);
+  const handleChooseFile = async () => {
+    const opened = await openLocalFile({
+      accept: '.json,.tmcalc,application/json',
+      types: ALL_GAME_FILE_TYPES,
+    });
+    if (!opened) return;
+    setRawText(opened.text);
+    const isTmcalc = opened.name.toLowerCase().endsWith('.tmcalc');
+    await runImport(opened.text, {
+      handle: isTmcalc ? opened.handle : null,
+      fileName: isTmcalc ? opened.name : null,
+    });
   };
 
   const convResult = result?.outcome?.result ?? null;
@@ -79,18 +95,11 @@ export function ImportJsonDialog({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => void handleChooseFile()}
             className="tm-stone-key px-3 py-1.5 text-xs"
           >
             Choose .json / .tmcalc File
           </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,.tmcalc,application/json"
-            className="hidden"
-            onChange={(e) => void handleFileChange(e)}
-          />
 
           <button
             type="button"
@@ -132,7 +141,7 @@ export function ImportJsonDialog({
           </button>
           <button
             type="button"
-            onClick={() => runImport(rawText)}
+            onClick={() => void runImport(rawText)}
             className="tm-stone-key px-4 py-1.5 text-xs text-[#f0d27a]"
           >
             Import &amp; Load

@@ -12,6 +12,7 @@ export interface PassTileCardProps {
   readonly compact?: boolean;
   readonly selected?: boolean;
   readonly orderBadge?: number;
+  readonly animAnchor?: string;
   readonly onClick?: () => void;
   readonly onContextMenu?: (event: React.MouseEvent<HTMLElement>) => void;
   readonly className?: string;
@@ -33,6 +34,7 @@ export function PassTileCard({
   compact = false,
   selected = false,
   orderBadge,
+  animAnchor,
   onClick,
   onContextMenu,
   className = '',
@@ -40,7 +42,7 @@ export function PassTileCard({
   const tile = PASS_TILES[tileId];
   if (!tile) return null;
 
-  const anchor = animAnchorPassTile(tileId);
+  const anchor = animAnchor ?? animAnchorPassTile(tileId);
   const iconSize = compact ? 22 : 26;
   const borderColor = highlighted || selected ? '#fbba25' : PARCHMENT_EDGE;
   const ringClass =

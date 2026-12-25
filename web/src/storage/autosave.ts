@@ -9,6 +9,24 @@ const DB_VERSION = 1;
 const STORE_NAME = 'autosaves';
 const LATEST_KEY = 'latest';
 
+let persistentStorageAsked = false;
+
+function ensurePersistentStorage(): void {
+  if (persistentStorageAsked) return;
+  persistentStorageAsked = true;
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.storage &&
+      typeof navigator.storage.persist === 'function'
+    ) {
+      void navigator.storage.persist().catch(() => {});
+    }
+  } catch {
+    // Ignore unsupported / restricted storage persistence requests
+  }
+}
+
 function hasIndexedDb(): boolean {
   return typeof indexedDB !== 'undefined' && indexedDB !== null;
 }
@@ -49,6 +67,7 @@ function openDatabase(): Promise<IDBDatabase | null> {
 }
 
 export async function saveAutosaveJson(json: string): Promise<void> {
+  ensurePersistentStorage();
   const db = await openDatabase();
   if (!db) return;
   try {

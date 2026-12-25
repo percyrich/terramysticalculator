@@ -1,6 +1,30 @@
-import type { Faction, PieceKind, Terrain, Track } from '@core/index';
+import type { Faction, MapId, PieceKind, Terrain, Track } from '@core/index';
 
 export type InFlightResourceKind = 'vp' | 'coin' | 'worker' | 'spade' | 'treasure';
+
+export function animAnchorMapArea(): string {
+  return 'map-area';
+}
+
+export function animAnchorSetupMap(mapId: MapId | 'Custom'): string {
+  return `setup-map:${mapId}`;
+}
+
+export function animAnchorSetupRoundChoice(tileId: number): string {
+  return `setup-round-choice:${tileId}`;
+}
+
+export function animAnchorSetupPassChoice(tileId: number): string {
+  return `setup-pass-choice:${tileId}`;
+}
+
+export function animAnchorPlayerBoardStack(): string {
+  return 'player-board-stack';
+}
+
+export function animAnchorSetupScreen(phase: string): string {
+  return `setup-screen:${phase}`;
+}
 
 export function inFlightKey(faction: Faction, kind: InFlightResourceKind): string {
   return `${faction}:${kind}`;

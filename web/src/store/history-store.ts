@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { convertGameJson, type GameConversionOutcome } from '@convert/index';
+import type { GameConversionOutcome } from '@convert/index';
 import {
   computeGameStats,
   createInitialState,
@@ -28,7 +28,7 @@ import {
   type NoteLine,
   type ScorePreview,
 } from '@core/index';
-import { loadAutosaveJson, saveAutosaveJson } from '@storage/autosave';
+import { loadAutosaveJson, saveAutosaveJson, type FileSystemFileHandleLike } from '@storage/index';
 import type { HistoryTransition, TransitionKind } from '@ui/contracts';
 
 export type AutosaveState = 'idle' | 'pending' | 'saved' | 'error';
@@ -52,8 +52,15 @@ export interface HistorySnapshot {
   readonly note: string | null;
   readonly prompt: string | null;
   readonly autosaveState: AutosaveState;
+  readonly activeFileName: string | null;
+  readonly hasFileHandle: boolean;
   readonly revision: number;
   readonly lastTransition: HistoryTransition | null;
+}
+
+export interface LoadSaveOptions {
+  readonly handle?: FileSystemFileHandleLike | null;
+  readonly fileName?: string | null;
 }
 
 export interface LoadSaveOutcome {
@@ -97,6 +104,8 @@ export class HistoryStore {
   private note: string | null = null;
   private prompt: string | null = null;
   private autosaveState: AutosaveState = 'idle';
+  private activeFileHandle: FileSystemFileHandleLike | null = null;
+  private activeFileName: string | null = null;
   private revision = 0;
   private lastTransition: HistoryTransition | null = null;
 
@@ -240,6 +249,8 @@ export class HistoryStore {
     this.history = new History(initialState);
     this.lastIssues = [];
     this.autosaveState = 'idle';
+    this.activeFileHandle = null;
+    this.activeFileName = null;
     this.clearNoteTimer();
     this.note = null;
     this.prompt = null;
@@ -271,11 +282,28 @@ export class HistoryStore {
 
   // ---------- Save / Load / Convert ----------
 
+  getActiveFileHandle(): FileSystemFileHandleLike | null {
+    return this.activeFileHandle;
+  }
+
+  setActiveFileHandle(handle: FileSystemFileHandleLike | null, fileName?: string | null): void {
+    this.activeFileHandle = handle;
+    this.activeFileName = fileName ?? handle?.name ?? null;
+    this.emit();
+  }
+
+  clearActiveFileHandle(): void {
+    if (this.activeFileHandle === null && this.activeFileName === null) return;
+    this.activeFileHandle = null;
+    this.activeFileName = null;
+    this.emit();
+  }
+
   exportSaveJson(): string {
     return saveGameToJson(this.history);
   }
 
-  loadSaveJson(json: string): LoadSaveOutcome {
+  loadSaveJson(json: string, options: LoadSaveOptions = {}): LoadSaveOutcome {
     const loaded = saveGameFromJson(json);
     if (loaded.history === null) {
       return {
@@ -289,6 +317,8 @@ export class HistoryStore {
     this.history = loaded.history;
     this.lastIssues = [];
     this.prompt = null;
+    this.activeFileHandle = options.handle ?? null;
+    this.activeFileName = options.fileName ?? options.handle?.name ?? null;
     this.recordTransition('load', before, this.history.current, null, []);
 
     let warning: string | null = null;
@@ -308,13 +338,15 @@ export class HistoryStore {
     return { ok: true, error: null, warning };
   }
 
-  importGameJson(json: string): ImportGameOutcome {
+  async importGameJson(json: string, options: LoadSaveOptions = {}): Promise<ImportGameOutcome> {
     const asSave = saveGameFromJson(json);
     if (asSave.history !== null) {
       const before = this.history.current;
       this.history = asSave.history;
       this.lastIssues = [];
       this.prompt = null;
+      this.activeFileHandle = options.handle ?? null;
+      this.activeFileName = options.fileName ?? options.handle?.name ?? null;
       this.recordTransition('load', before, this.history.current, null, []);
       if (asSave.problem !== null) {
         const desc = describeMove(
@@ -333,6 +365,7 @@ export class HistoryStore {
       return { ok: true, outcome: null, error: null };
     }
 
+    const { convertGameJson } = await import('@convert/index');
     const outcome = convertGameJson(json);
     if (outcome.result === null) {
       return {
@@ -350,6 +383,9 @@ export class HistoryStore {
     this.history = history;
     this.lastIssues = [];
     this.prompt = null;
+    // Imported BGA/Snellman JSON does not become an in-place .tmcalc save path.
+    this.activeFileHandle = null;
+    this.activeFileName = null;
     this.recordTransition('load', before, this.history.current, null, []);
     this.scheduleAutosave();
     this.emit();
@@ -517,6 +553,8 @@ export class HistoryStore {
       note: this.note,
       prompt: this.prompt,
       autosaveState: this.autosaveState,
+      activeFileName: this.activeFileName,
+      hasFileHandle: this.activeFileHandle !== null,
       revision: this.revision,
       lastTransition: this.lastTransition,
     });

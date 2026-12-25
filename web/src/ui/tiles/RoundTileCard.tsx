@@ -19,6 +19,7 @@ export interface RoundTileCardProps {
   readonly selected?: boolean;
   readonly orderBadge?: number;
   readonly compact?: boolean;
+  readonly animAnchor?: string;
   readonly onClick?: () => void;
   readonly className?: string;
 }
@@ -44,12 +45,14 @@ export function RoundTileCard({
   selected = false,
   orderBadge,
   compact = false,
+  animAnchor,
   onClick,
   className = '',
 }: RoundTileCardProps) {
   const tile = tileId !== null ? (ROUND_TILES[tileId] ?? null) : null;
   const iconSize = compact ? 22 : 28;
-  const anchor = roundNumber !== undefined ? animAnchorRoundTile(roundNumber) : undefined;
+  const anchor =
+    animAnchor ?? (roundNumber !== undefined ? animAnchorRoundTile(roundNumber) : undefined);
 
   const borderColor = isCurrent || selected ? '#fbba25' : PARCHMENT_EDGE;
   const ringClass =
