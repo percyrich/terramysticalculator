@@ -1,11 +1,19 @@
 import { useEffect, useRef } from 'react';
+import { findPlayer, hasOffer, isInGame, LandscapeOffer, type Faction } from '@core/index';
 import {
   defaultHistoryStore,
   defaultInteractionStore,
   useHistoryStore,
   useInteractionStore,
 } from '@store/index';
-import { CultBoardView, DragGhost, HexMapView } from '@ui/board';
+import { GatheringLightLayer, usePieceSlides } from '@ui/animations';
+import {
+  ColorWheelOverlay,
+  CultBoardView,
+  DragGhost,
+  HexMapView,
+  type ColorWheelMode,
+} from '@ui/board';
 import { TopPanelBar } from '@ui/chrome';
 import {
   BookmarkletDialog,
@@ -37,6 +45,10 @@ export function App() {
   const { state } = history;
   const prevPhaseRef = useRef(state.phase);
   const prevRevisionRef = useRef(history.revision);
+  const isDragging = interaction.drag?.isDragging === true;
+
+  // Smooth FLIP slides for moved pieces and bridges.
+  usePieceSlides();
 
   // Restore IndexedDB autosave on first mount (unless ?fresh=1 is present).
   useEffect(() => {
@@ -44,6 +56,23 @@ export function App() {
     if (params.get('fresh') === '1') return;
     void defaultHistoryStore.restoreAutosave();
   }, []);
+
+  // Prevent iOS Safari rubber-band scrolling ONLY while a piece drag is actively in progress.
+  useEffect(() => {
+    if (!isDragging) return;
+    const rootEl = document.documentElement;
+    rootEl.classList.add('tm-dragging-active');
+    const preventTouchScroll = (event: TouchEvent) => {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('touchmove', preventTouchScroll, { passive: false });
+    return () => {
+      rootEl.classList.remove('tm-dragging-active');
+      window.removeEventListener('touchmove', preventTouchScroll);
+    };
+  }, [isDragging]);
 
   // Clear transient drag/selection/menu state whenever game state revision advances.
   useEffect(() => {
@@ -89,25 +118,89 @@ export function App() {
     }
   };
 
+  // Panel terrain wheel overlay (Geologists rocks, Shapeshifters shift, Riverwalkers unlock)
+  const panelWheel: { readonly faction: Faction; readonly mode: ColorWheelMode } | null = (() => {
+    if (!showPlayerPanels || interaction.pendingHexMenu !== null) return null;
+
+    if (interaction.lookWheelFaction !== null && isInGame(state, interaction.lookWheelFaction)) {
+      const f = interaction.lookWheelFaction;
+      const mode: ColorWheelMode =
+        f === 'Geologists'
+          ? 'geologistsRock'
+          : f === 'Shapeshifters'
+            ? 'shapeshift'
+            : 'riverwalkersUnlock';
+      return { faction: f, mode };
+    }
+
+    if (state.phase === 'Playing' || state.phase === 'RoundEndSpades') {
+      const riverwalkers = findPlayer(state, 'Riverwalkers');
+      if (riverwalkers && riverwalkers.priestChoicesOwed > 0 && state.treasuryOffer === null) {
+        return { faction: 'Riverwalkers', mode: 'riverwalkersUnlock' };
+      }
+
+      const active = state.activePlayer ? findPlayer(state, state.activePlayer) : undefined;
+      if (active) {
+        if (
+          active.faction === 'Geologists' &&
+          (active.rockMovesOwed > 0 ||
+            (interaction.selection?.kind === 'bonus' &&
+              interaction.selection.faction === 'Geologists' &&
+              interaction.selection.bonus.action === 'MoveRock'))
+        ) {
+          return { faction: 'Geologists', mode: 'geologistsRock' };
+        }
+
+        if (
+          active.faction === 'Shapeshifters' &&
+          (hasOffer(active.landscapeOffers, LandscapeOffer.Shapeshift) ||
+            (interaction.selection?.kind === 'bonus' &&
+              interaction.selection.faction === 'Shapeshifters' &&
+              interaction.selection.bonus.action === 'Shapeshift'))
+        ) {
+          return { faction: 'Shapeshifters', mode: 'shapeshift' };
+        }
+      }
+    }
+
+    return null;
+  })();
+
+  const handleClosePanelWheel = () => {
+    defaultInteractionStore.setLookWheelFaction(null);
+    defaultInteractionStore.setShapeshiftTarget(null);
+    if (
+      interaction.selection?.kind === 'bonus' &&
+      (interaction.selection.bonus.action === 'Shapeshift' ||
+        interaction.selection.bonus.action === 'MoveRock')
+    ) {
+      defaultInteractionStore.clearSelection();
+    }
+  };
+
   return (
-    <div className="tm-safe-shell flex min-h-dvh flex-col bg-(--tm-bg) text-(--tm-text)">
+    <div
+      className={`tm-safe-shell flex min-h-dvh flex-col bg-(--tm-bg) text-(--tm-text) ${
+        isDragging ? 'tm-dragging-active' : ''
+      }`}
+    >
       {/* Full-screen setup phases (ChoosingGame / ChoosingMap): TopPanel centered over setup */}
       {isFullScreenSetup ? (
-        <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-3">
+        <div className="mx-auto flex w-full max-w-[1920px] min-w-0 flex-1 flex-col gap-3">
           <header className="mx-auto w-full max-w-[1040px]">
             <TopPanelBar />
           </header>
-          <main className="flex flex-1 flex-col items-center justify-center py-2">
+          <main className="flex min-w-0 flex-1 flex-col items-center justify-center py-2">
             {state.phase === 'ChoosingGame' ? <GameSelectScreen /> : <MapSelectScreen />}
           </main>
         </div>
       ) : (
-        <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-2">
-          {/* Mobile switcher for narrow iPhone screens */}
+        <div className="mx-auto flex w-full max-w-[1920px] min-w-0 flex-1 flex-col gap-2">
+          {/* Sticky mobile switcher for narrow iPhone screens */}
           {showPlayerPanels && (
             <nav
               aria-label="Workspace view"
-              className="flex items-center gap-1.5 min-[861px]:hidden"
+              className="tm-mobile-nav sticky top-0 z-20 flex items-center gap-1.5 bg-(--tm-bg)/95 py-1 backdrop-blur-xs min-[861px]:hidden"
             >
               <button
                 type="button"
@@ -133,13 +226,13 @@ export function App() {
           )}
 
           {/* Godot 1920x1080 two-column layout: Left = Setup / Player Panels, Right = TopPanel + Board */}
-          <main className="tm-workspace-grid flex-1">
+          <main className="tm-workspace-grid min-w-0 flex-1">
             {/* LEFT COLUMN: Setup pickers or Player Panel stack */}
             <div
               className={
                 showPlayerPanels && interaction.mobileTab === 'board'
-                  ? 'hidden min-[861px]:block'
-                  : 'block'
+                  ? 'hidden min-w-0 min-[861px]:block'
+                  : 'block min-w-0'
               }
             >
               {renderLeftColumn()}
@@ -149,8 +242,8 @@ export function App() {
             <div
               className={
                 showPlayerPanels && interaction.mobileTab === 'players'
-                  ? 'hidden flex-col gap-2 min-[861px]:flex'
-                  : 'flex flex-col gap-2'
+                  ? 'hidden min-w-0 flex-col gap-2 min-[861px]:flex'
+                  : 'flex min-w-0 flex-col gap-2'
               }
             >
               <header>
@@ -173,7 +266,7 @@ export function App() {
               </section>
 
               {/* Lower shared board: Cult Tracks + Priest Zones | Favor Bank + Pass Tiles | Key Bank */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start">
+              <div className="grid grid-cols-1 gap-2 2xl:grid-cols-[auto_minmax(0,1fr)_auto] 2xl:items-start">
                 <section aria-label="Cult tracks and priest zones">
                   <CultBoardView />
                 </section>
@@ -196,7 +289,15 @@ export function App() {
         </div>
       )}
 
-      {/* Drag ghost & global overlays / native dialogs */}
+      {/* Gathering light animations, terrain wheel, drag ghost & global overlays / native dialogs */}
+      <GatheringLightLayer />
+      {panelWheel && (
+        <ColorWheelOverlay
+          mode={panelWheel.mode}
+          faction={panelWheel.faction}
+          onClose={handleClosePanelWheel}
+        />
+      )}
       <DragGhost />
       <LogOverlay />
       <BookmarkMapOverlay />

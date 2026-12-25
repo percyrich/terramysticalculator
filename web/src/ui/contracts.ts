@@ -1,10 +1,18 @@
 import type {
   BonusActionId,
+  Bridge,
+  CustomShape,
   Faction,
   FinalScoringTile,
+  GameEvent,
+  GameState,
   LandscapeSet,
+  LandscapeSide,
+  Move,
   Piece,
   PlayMode,
+  Terrain,
+  Track,
 } from '@core/index';
 
 export type ActiveOverlay = 'none' | 'log' | 'map' | 'notes' | 'endgame' | 'import' | 'bookmarklet';
@@ -13,13 +21,31 @@ export type BookmarkletKind = 'bga' | 'snellman';
 
 export type PlayerButtonMode = 'hidden' | 'blank' | 'waiting' | 'confirm';
 
+export type NeutralPieceKind = 'Dwelling' | 'Bridge' | 'Priest';
+
 export type SelectionTarget =
   | { readonly kind: 'piece'; readonly piece: Piece }
-  | { readonly kind: 'bridge'; readonly faction: Faction }
+  | {
+      readonly kind: 'bridge';
+      readonly faction: Faction;
+      readonly fromEdge?: readonly [number, number];
+    }
   | { readonly kind: 'townKey'; readonly tileId: number }
   | { readonly kind: 'worker'; readonly faction: Faction }
   | { readonly kind: 'coin'; readonly faction: Faction }
-  | { readonly kind: 'bonus'; readonly faction: Faction; readonly bonus: BonusActionId };
+  | { readonly kind: 'bonus'; readonly faction: Faction; readonly bonus: BonusActionId }
+  | {
+      readonly kind: 'neutral';
+      readonly piece: NeutralPieceKind;
+      readonly fromHex?: number;
+      readonly fromEdge?: readonly [number, number];
+      readonly fromPriestSlot?: readonly [Track, number];
+    }
+  | {
+      readonly kind: 'powerToken';
+      readonly faction: Faction;
+      readonly fromBowl: 1 | 2 | 3;
+    };
 
 export interface DragSession {
   readonly target: SelectionTarget;
@@ -33,7 +59,44 @@ export interface DragSession {
 
 export interface PendingHexMenu {
   readonly hex: number;
-  readonly kind: 'transform' | 'upgrade';
+  readonly kind: 'transform' | 'upgrade' | 'setupReplace';
+}
+
+export interface EmberFlowState {
+  readonly from: number;
+  readonly path: readonly number[];
+  readonly bridging: boolean;
+  readonly bridge: readonly [number, number] | null;
+}
+
+export interface ChangelingReturnChoice {
+  readonly hex: number;
+  readonly building: Piece;
+}
+
+export interface SafeTakeOutChoice {
+  readonly coins: number;
+  readonly workers: number;
+}
+
+export interface CustomMapEditorState {
+  readonly open: boolean;
+  readonly shape: CustomShape;
+  readonly terrains: readonly Terrain[];
+  readonly undoStack: readonly (readonly Terrain[])[];
+  readonly redoStack: readonly (readonly Terrain[])[];
+  readonly fileName: string | null;
+}
+
+export type TransitionKind = 'dispatch' | 'undo' | 'redo' | 'jump' | 'load' | 'reset';
+
+export interface HistoryTransition {
+  readonly revision: number;
+  readonly kind: TransitionKind;
+  readonly before: GameState;
+  readonly after: GameState;
+  readonly move: Move | null;
+  readonly events: readonly GameEvent[];
 }
 
 export interface GameSetupDraft {
@@ -67,3 +130,5 @@ export const DEFAULT_GAME_SETUP_DRAFT: GameSetupDraft = Object.freeze({
   calculatorStrict: false,
   startingMode: 'Lenient',
 });
+
+export type { Bridge, LandscapeSide };

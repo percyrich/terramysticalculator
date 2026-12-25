@@ -1,6 +1,7 @@
 import {
   applyMove,
   CONFIG,
+  customLayout,
   factionName,
   FEWEST_PASS_TILES,
   formableTowns,
@@ -18,7 +19,9 @@ import {
   LandscapeOffer,
   landscapeHex,
   lateTerrainChooser,
+  layoutHexCount,
   layoutNeighbors,
+  mapShortfall,
   MOST_PASS_TILES,
   officialLandscapeName,
   playerKind,
@@ -41,6 +44,7 @@ import {
   type GameSetupDraft,
   type PlayerButtonMode,
 } from '@ui/contracts';
+import type { InteractionSnapshot } from './interaction-store';
 
 function who(faction: Faction | null): string {
   return faction !== null ? factionName(faction) : 'nobody';
@@ -149,10 +153,11 @@ function winnerText(winners: readonly Faction[]): string {
   return `Tie between the ${winners.map((winner) => who(winner)).join(' and the ')}.`;
 }
 
-function nafgharFanInstruction(state: GameState): string | null {
+function nafgharFanInstruction(state: GameState, interaction?: InteractionSnapshot): string | null {
   if (state.safeTakeOut !== null) {
     const most = state.safeTakeOut;
-    return `${who('Treasurers')} may take up to ${most.coins} coin(s) and ${most.workers} worker(s) out of their Safe, doubled (${landscapeName(state, 'Treasurers')}): click the coin or worker under the Safe, then click confirm`;
+    const chosen = interaction?.safeTakeOut ?? { coins: most.coins, workers: most.workers };
+    return `${who('Treasurers')} may take up to ${most.coins} coin(s) and ${most.workers} worker(s) out of their Safe, doubled (${landscapeName(state, 'Treasurers')}): taking ${chosen.coins} and ${chosen.workers} — adjust under the Safe, then click confirm`;
   }
   const djinni = mirageOwing(state);
   if (djinni !== null) {
@@ -172,16 +177,18 @@ function nafgharFanInstruction(state: GameState): string | null {
   return null;
 }
 
-function fanInstruction(state: GameState): string | null {
+function fanInstruction(state: GameState, interaction?: InteractionSnapshot): string | null {
   if (lateTerrainChooser(state) === 'Changelings') {
-    return `${who('Changelings')} must choose their B and C terrains: click B on the wheel`;
+    return interaction?.changelingB
+      ? `${who('Changelings')} must choose their C terrain: click it on the wheel (${interaction.changelingB} again to unchoose)`
+      : `${who('Changelings')} must choose their B and C terrains: click B on the wheel`;
   }
   if (state.treasuryOffer !== null && isInGame(state, 'Treasurers')) {
     return playerStrongholdBuilt(playerOf(state, 'Treasurers'))
       ? `${who('Treasurers')} may put what they just received in their Safe (convert first if wanted): click it above the Safe, then click confirm`
       : `${who('Treasurers')} may put what they just received in their Safe: click it above the Safe, then click confirm`;
   }
-  const nafghar = nafgharFanInstruction(state);
+  const nafghar = nafgharFanInstruction(state, interaction);
   if (nafghar !== null) return nafghar;
 
   if (isStartingStepsTurn(state) && state.activePlayer !== null) {
@@ -201,6 +208,11 @@ function fanInstruction(state: GameState): string | null {
   }
   const active = state.activePlayer;
   const me = playerOf(state, active);
+  if (interaction?.emberFlow) {
+    return interaction.emberFlow.bridging
+      ? `${who(active)} may take a free bridge: click a lit spot, then click confirm`
+      : `${who(active)}: click lit hexes for the lava's path, then click confirm (click the last hex again to take it back)`;
+  }
   if (me.lavaOwed + me.lavaOwedAny > 0) {
     return `${who(active)} must place ${me.lavaOwed + me.lavaOwedAny} lava: click a lit structure`;
   }
@@ -219,13 +231,19 @@ function fanInstruction(state: GameState): string | null {
   return null;
 }
 
-function landscapeInstruction(state: GameState, me: PlayerState): string | null {
+function landscapeInstruction(
+  state: GameState,
+  me: PlayerState,
+  interaction?: InteractionSnapshot,
+): string | null {
   const actor = who(me.faction);
   const name = landscapeName(state, me.faction);
   const offers = me.landscapeOffers;
 
   if (me.witchesTownBonusHex !== null) {
-    return `${actor} must choose their town bonus: click ${CONFIG.witchesTownVictoryPoints} VP or ${LANDSCAPES_CONFIG.witchesTownSteps} cult steps over the key`;
+    return interaction?.witchesTownStepsChosen
+      ? `${actor}: click a lit track for ${LANDSCAPES_CONFIG.witchesTownSteps} steps (anywhere else: back)`
+      : `${actor} must choose their town bonus: click ${CONFIG.witchesTownVictoryPoints} VP or ${LANDSCAPES_CONFIG.witchesTownSteps} cult steps over the key`;
   }
   if (hasOffer(offers, LandscapeOffer.Portal)) {
     return `${actor} may place their ${name} on any free Wasteland: click a lit hex (or click confirm to skip)`;
@@ -254,7 +272,11 @@ function landscapeInstruction(state: GameState, me: PlayerState): string | null 
   return null;
 }
 
-function baseInstruction(state: GameState, draft: GameSetupDraft): string {
+function baseInstruction(
+  state: GameState,
+  draft: GameSetupDraft,
+  interaction?: InteractionSnapshot,
+): string {
   const options = gameOptionsOf(state);
   const me =
     state.activePlayer !== null && isInGame(state, state.activePlayer)
@@ -262,8 +284,18 @@ function baseInstruction(state: GameState, draft: GameSetupDraft): string {
       : null;
   const round = `Round ${state.round} of ${CONFIG.rounds}`;
 
+  if (state.phase === 'ChoosingMap' && interaction?.customMapEditor.open) {
+    const count = layoutHexCount(customLayout(interaction.customMapEditor.shape));
+    const missing = mapShortfall(interaction.customMapEditor.terrains.slice(0, count));
+    const still =
+      missing.length === 0
+        ? 'ready: click Proceed'
+        : `still needed: ${missing.map((m) => `${m.missing} ${m.terrain}`).join(', ')}`;
+    return `Custom map: choose a terrain brush, then click or drag over hexes · ${still}`;
+  }
+
   if (options.fanFactions) {
-    const fan = fanInstruction(state);
+    const fan = fanInstruction(state, interaction);
     if (fan !== null) return fan;
   }
 
@@ -351,7 +383,7 @@ function baseInstruction(state: GameState, draft: GameSetupDraft): string {
   if (me.cultStepsToPay > 0) {
     return `${who(me.faction)} must pay ${me.cultStepsToPay} steps for the Volcano: click a lit track`;
   }
-  const landscape = landscapeInstruction(state, me);
+  const landscape = landscapeInstruction(state, me, interaction);
   if (landscape !== null) return landscape;
 
   if (spadesPending(state) && me.spadesOwed > 0) {
@@ -432,6 +464,7 @@ export function draftToGameOptions(draft: GameSetupDraft): GameOptions {
 export function getInstruction(
   state: GameState,
   draft: GameSetupDraft = DEFAULT_GAME_SETUP_DRAFT,
+  interaction?: InteractionSnapshot,
 ): string {
   if (state.phase === 'SettingUp') {
     return `Setting up: ${who(state.activePlayer)} selected`;
@@ -439,7 +472,7 @@ export function getInstruction(
   if (state.phase === 'OrderingTurns') {
     return `Round ${state.round} of ${CONFIG.rounds}: click the boards in turn order, first to act first`;
   }
-  const line = baseInstruction(state, draft);
+  const line = baseInstruction(state, draft, interaction);
   if (!isPlanning(state) || state.phase !== 'Playing' || gameOptionsOf(state).calculator) {
     return line;
   }
@@ -456,6 +489,9 @@ export function getOpenFaction(state: GameState): Faction | null {
     isInGame(state, 'Treasurers')
   ) {
     return 'Treasurers';
+  }
+  if (state.players.some((p) => p.priestChoicesOwed > 0) && state.treasuryOffer === null) {
+    return state.players.find((p) => p.priestChoicesOwed > 0)!.faction;
   }
   return state.activePlayer;
 }
@@ -502,6 +538,7 @@ export function getPlayerButtonMode(
   state: GameState,
   faction: Faction,
   choosingBonus: boolean,
+  interaction?: InteractionSnapshot,
 ): PlayerButtonMode {
   const options = gameOptionsOf(state);
 
@@ -518,9 +555,20 @@ export function getPlayerButtonMode(
     }
     if (state.phase === 'Playing' && state.activePlayer === faction && isInGame(state, faction)) {
       const player = playerOf(state, faction);
+      if (interaction?.emberFlow && faction === 'KingdomOfEmber') {
+        return 'confirm';
+      }
+      if (
+        interaction?.selection?.kind === 'bonus' &&
+        interaction.selection.faction === faction &&
+        interaction.selection.bonus.action === 'RiverTokens'
+      ) {
+        return 'confirm';
+      }
       if (
         player.lakeDwellingOwed ||
-        (player.iceMassesOwed !== null && player.iceMassesOwed.length > 0)
+        (player.iceMassesOwed !== null && player.iceMassesOwed.length > 0) ||
+        player.rockMovesOwed > 0
       ) {
         return 'confirm';
       }
@@ -556,11 +604,55 @@ export function getPlayerButtonMode(
   return state.actionTaken || choosingBonus || isMidAction(state, faction) ? 'waiting' : 'blank';
 }
 
-function playStepMove(state: GameState): Move | null {
+function playStepMove(state: GameState, interaction?: InteractionSnapshot): Move | null {
+  if (state.safeTakeOut !== null && isInGame(state, 'Treasurers')) {
+    const chosen = interaction?.safeTakeOut ?? {
+      coins: state.safeTakeOut.coins,
+      workers: state.safeTakeOut.workers,
+    };
+    return {
+      $type: 'TakeFromSafe',
+      player: 'Treasurers',
+      coins: chosen.coins,
+      workers: chosen.workers,
+    };
+  }
+  const mirage = mirageOwing(state);
+  if (mirage !== null) {
+    return { $type: 'RecallPriest', player: mirage.faction };
+  }
+  if (state.treasuryOffer !== null && isInGame(state, 'Treasurers')) {
+    const chosen = state.treasuryChosen ?? { coins: 0, workers: 0, priests: 0, power: 0 };
+    return {
+      $type: 'StoreInTreasury',
+      player: 'Treasurers',
+      coins: chosen.coins,
+      workers: chosen.workers,
+      priests: chosen.priests,
+    };
+  }
   if (state.activePlayer === null || !isInGame(state, state.activePlayer)) return null;
   const active = state.activePlayer;
   const player = playerOf(state, active);
 
+  if (
+    interaction?.selection?.kind === 'bonus' &&
+    interaction.selection.faction === active &&
+    interaction.selection.bonus.action === 'RiverTokens'
+  ) {
+    return {
+      $type: 'BonusRiverTokens',
+      player: active,
+      source: interaction.selection.bonus.source,
+      hexA: interaction.wyrmRiverFirst,
+    };
+  }
+  if (
+    player.lakeDwellingOwed ||
+    (player.iceMassesOwed !== null && player.iceMassesOwed.length > 0)
+  ) {
+    return { $type: 'SkipFreeDwelling', player: active };
+  }
   if (player.bridgesOptional && player.bridgesOwed > 0) {
     return { $type: 'SkipBridges', player: active };
   }
@@ -598,6 +690,7 @@ function playStepMove(state: GameState): Move | null {
 export function getTopStepAction(
   state: GameState,
   draft: GameSetupDraft = DEFAULT_GAME_SETUP_DRAFT,
+  interaction?: InteractionSnapshot,
 ): Move | 'openEndgame' | null {
   switch (state.phase) {
     case 'ChoosingGame': {
@@ -632,7 +725,7 @@ export function getTopStepAction(
     }
     case 'Playing':
     case 'RoundEndSpades': {
-      const move = playStepMove(state);
+      const move = playStepMove(state, interaction);
       return move !== null && applyMove(state, move).accepted ? move : null;
     }
     case 'Finished':
@@ -649,6 +742,7 @@ export function getTopStepButtonMode(
   state: GameState,
   draft: GameSetupDraft = DEFAULT_GAME_SETUP_DRAFT,
   endgameOpen = false,
+  interaction?: InteractionSnapshot,
 ): PlayerButtonMode {
   switch (state.phase) {
     case 'ChoosingGame':
@@ -656,7 +750,7 @@ export function getTopStepButtonMode(
     case 'ChoosingRoundTiles':
     case 'ChoosingPassTiles':
     case 'ChoosingFactions':
-      return getTopStepAction(state, draft) !== null ? 'confirm' : 'waiting';
+      return getTopStepAction(state, draft, interaction) !== null ? 'confirm' : 'waiting';
     case 'SettingStartingVictoryPoints':
       return 'confirm';
     case 'ChoosingSpecialTerrain':
@@ -669,7 +763,7 @@ export function getTopStepButtonMode(
       return setupIssues(state).length === 0 ? 'confirm' : 'waiting';
     case 'Playing':
     case 'RoundEndSpades': {
-      const action = getTopStepAction(state, draft);
+      const action = getTopStepAction(state, draft, interaction);
       if (action !== null && action !== 'openEndgame') {
         return 'confirm';
       }

@@ -1,4 +1,4 @@
-import { playerOf, type Faction } from '@core/index';
+import { isPlanning, playerOf, type Faction } from '@core/index';
 import {
   defaultHistoryStore,
   defaultInteractionStore,
@@ -9,6 +9,9 @@ import {
   type HistoryStore,
   type InteractionStore,
 } from '@store/index';
+import { CalculatorGainBar } from './CalculatorGainBar';
+import { LandscapeChoiceDialog } from './LandscapeChoiceDialog';
+import { NeutralBankPanel } from './NeutralBankPanel';
 import { PlayerPanelView } from './PlayerPanelView';
 
 export interface PlayerStackViewProps {
@@ -18,9 +21,10 @@ export interface PlayerStackViewProps {
 }
 
 /**
- * Renders all player panels in `getPanelStackOrder(state)` order.
- * Active/open player sits on top in full size, others stack compactly;
- * clicking any compact panel inspects it in full size.
+ * Renders all player panels in `getPanelStackOrder(state)` order, plus:
+ * - `CalculatorGainBar` directly above the open/active player panel in Calculator mode
+ * - `NeutralBankPanel` in Calculator mode
+ * - `LandscapeChoiceDialog` for Nafghar landscape selection / setup editing
  */
 export function PlayerStackView({
   historyStore = defaultHistoryStore,
@@ -32,18 +36,41 @@ export function PlayerStackView({
   const { state, scorePreviews } = history;
 
   if (state.players.length === 0) {
-    return null;
+    return (
+      <LandscapeChoiceDialog
+        state={state}
+        historyStore={historyStore}
+        interactionStore={interactionStore}
+      />
+    );
   }
 
   const order = getPanelStackOrder(state);
   const openFaction = getOpenFaction(state);
   const allCompactByPhase =
-    state.phase === 'SettingStartingVictoryPoints' || state.phase === 'Finished';
+    state.phase === 'SettingStartingVictoryPoints' ||
+    state.phase === 'OrderingTurns' ||
+    state.phase === 'Finished';
 
   const previewByFaction = new Map(scorePreviews.map((p) => [p.faction, p]));
+  const gainBarFaction = openFaction ?? order[0] ?? null;
 
-  const toggleInspect = (faction: Faction) => {
-    interactionStore.inspectFaction(interaction.inspectedFaction === faction ? null : faction);
+  const handlePanelHeaderClick = (faction: Faction, isInspected: boolean) => {
+    if (state.phase === 'OrderingTurns') {
+      const chosen = state.startOrder?.includes(faction) ?? false;
+      historyStore.dispatch(
+        chosen ? { $type: 'UnchooseTurnOrder', faction } : { $type: 'ChooseTurnOrder', faction },
+      );
+      return;
+    }
+
+    if ((state.phase === 'SettingUp' || isPlanning(state)) && !isInspected) {
+      historyStore.dispatch({ $type: 'SelectFaction', faction });
+      interactionStore.inspectFaction(null);
+      return;
+    }
+
+    interactionStore.inspectFaction(isInspected ? null : faction);
   };
 
   return (
@@ -59,18 +86,34 @@ export function PlayerStackView({
             : 'compact';
 
         return (
-          <PlayerPanelView
-            key={faction}
-            player={player}
-            state={state}
-            mode={mode}
-            scorePreview={previewByFaction.get(faction)}
-            onInspectToggle={() => toggleInspect(faction)}
-            historyStore={historyStore}
-            interactionStore={interactionStore}
-          />
+          <div key={faction} className="flex flex-col gap-1.5">
+            {gainBarFaction === faction && (
+              <CalculatorGainBar state={state} faction={faction} historyStore={historyStore} />
+            )}
+            <PlayerPanelView
+              player={player}
+              state={state}
+              mode={mode}
+              scorePreview={previewByFaction.get(faction)}
+              onInspectToggle={() => handlePanelHeaderClick(faction, isInspected)}
+              historyStore={historyStore}
+              interactionStore={interactionStore}
+            />
+          </div>
         );
       })}
+
+      <NeutralBankPanel
+        state={state}
+        historyStore={historyStore}
+        interactionStore={interactionStore}
+      />
+
+      <LandscapeChoiceDialog
+        state={state}
+        historyStore={historyStore}
+        interactionStore={interactionStore}
+      />
     </section>
   );
 }

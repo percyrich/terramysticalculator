@@ -1,5 +1,6 @@
 import { POWER_PURPLE, UI_STONE_DARK, UI_STONE_LIGHT } from '@art/index';
 import { describePowerAction, POWER_ACTIONS } from '@core/index';
+import { animAnchorPowerAction } from '@ui/anim-anchors';
 import { IconSvg } from '@ui/primitives';
 
 export interface PowerActionCardProps {
@@ -7,6 +8,7 @@ export interface PowerActionCardProps {
   readonly cost?: number;
   readonly taken?: boolean;
   readonly highlighted?: boolean;
+  readonly selected?: boolean;
   readonly disabled?: boolean;
   readonly compact?: boolean;
   readonly onClick?: () => void;
@@ -18,6 +20,7 @@ export function PowerActionCard({
   cost,
   taken = false,
   highlighted = false,
+  selected = false,
   disabled = false,
   compact = false,
   onClick,
@@ -28,6 +31,8 @@ export function PowerActionCard({
 
   const displayCost = cost ?? action.cost;
   const iconSize = compact ? 22 : 26;
+  const isLit = highlighted || selected;
+  const anchor = animAnchorPowerAction(actionId);
 
   const rewardIcon =
     action.bridges > 0 ? (
@@ -51,7 +56,7 @@ export function PowerActionCard({
       className="relative flex h-full w-full items-center justify-between gap-1 rounded-lg border-2 px-1.5 py-1"
       style={{
         background: `linear-gradient(180deg, ${UI_STONE_LIGHT} 0%, ${UI_STONE_DARK} 100%)`,
-        borderColor: highlighted ? '#fbba25' : POWER_PURPLE,
+        borderColor: isLit ? '#fbba25' : POWER_PURPLE,
       }}
     >
       {/* Purple power cost badge */}
@@ -78,7 +83,7 @@ export function PowerActionCard({
   );
 
   const sizeClass = compact ? 'h-11 w-20' : 'h-13 w-26';
-  const ringClass = highlighted
+  const ringClass = isLit
     ? 'ring-2 ring-amber-400 shadow-[0_0_12px_rgba(251,186,37,0.45)]'
     : 'hover:brightness-110';
   const label = `${describePowerAction(actionId)}${taken ? ' (taken)' : ''}`;
@@ -89,8 +94,10 @@ export function PowerActionCard({
         type="button"
         onClick={onClick}
         disabled={disabled}
+        data-anim-anchor={anchor}
         title={label}
         aria-label={label}
+        aria-pressed={selected || undefined}
         className={`relative block rounded-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${sizeClass} ${
           disabled ? 'cursor-not-allowed opacity-45' : `${ringClass} cursor-pointer`
         } ${className}`}
@@ -102,6 +109,7 @@ export function PowerActionCard({
 
   return (
     <div
+      data-anim-anchor={anchor}
       title={label}
       aria-label={label}
       className={`relative block ${sizeClass} ${disabled ? 'opacity-45' : ''} ${className}`}

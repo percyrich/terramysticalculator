@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { factionPortraitUrl, TERRAIN_COLORS } from '@art/index';
 import {
   applyMove,
@@ -8,7 +7,9 @@ import {
   factionName,
   gameOptionsOf,
   isFanFaction,
+  isTwoSidedIdea,
   landscapeIdeas,
+  landscapeIdeaText,
   lateTerrainChooser,
   playerKind,
   TERRAIN_WHEEL,
@@ -16,8 +17,14 @@ import {
   type Faction,
   type Terrain,
 } from '@core/index';
-import { defaultHistoryStore, defaultInteractionStore, useHistoryStore } from '@store/index';
+import {
+  defaultHistoryStore,
+  defaultInteractionStore,
+  useHistoryStore,
+  useInteractionStore,
+} from '@store/index';
 import { ColorWheelOverlay } from '@ui/board';
+import { ModalDialog } from '@ui/overlays/ModalDialog';
 import { FavorBankGrid, PassTileCard } from '@ui/tiles';
 
 export interface FactionSelectScreenProps {
@@ -32,8 +39,8 @@ interface FactionGroup {
 
 export function FactionSelectScreen({ className = '' }: FactionSelectScreenProps) {
   const { state } = useHistoryStore();
+  const { landscapePickerFaction, changelingB } = useInteractionStore();
   const options = gameOptionsOf(state);
-  const [landscapePickFaction, setLandscapePickFaction] = useState<Faction | null>(null);
 
   const canConfirm = applyMove(state, { $type: 'ConfirmFactions' }).accepted;
 
@@ -65,7 +72,7 @@ export function FactionSelectScreen({ className = '' }: FactionSelectScreenProps
     );
   }
 
-  // Starting terrain chooser (Fire & Ice Ice/Variable during ChoosingFactions, or Volcano in ChoosingSpecialTerrain)
+  // Starting terrain chooser (Fire & Ice Ice/Variable during ChoosingFactions, or Volcano / Changelings B&C in ChoosingSpecialTerrain)
   const terrainChooser =
     state.phase === 'ChoosingFactions'
       ? (state.players.find((p) => {
@@ -86,7 +93,7 @@ export function FactionSelectScreen({ className = '' }: FactionSelectScreenProps
     const ideas = landscapeIdeas(state, faction);
     if (ideas.length > 1) {
       if (applyMove(state, { $type: 'AddPlayer', faction, landscapeIdea: 1 }).accepted) {
-        setLandscapePickFaction(faction);
+        defaultInteractionStore.openLandscapePicker(faction);
       }
       return;
     }
@@ -101,6 +108,8 @@ export function FactionSelectScreen({ className = '' }: FactionSelectScreenProps
   };
 
   const colClass = options.fanFactions ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2';
+  const pickerIdeas =
+    landscapePickerFaction !== null ? landscapeIdeas(state, landscapePickerFaction) : [];
 
   return (
     <div
@@ -114,7 +123,7 @@ export function FactionSelectScreen({ className = '' }: FactionSelectScreenProps
           type="button"
           disabled={!canConfirm}
           onClick={handleConfirm}
-          className={`rounded-xl border-2 px-5 py-2 text-xs font-extrabold transition ${
+          className={`min-h-[var(--target-size,36px)] rounded-xl border-2 px-5 py-2 text-xs font-extrabold transition ${
             canConfirm
               ? 'cursor-pointer border-amber-300 bg-amber-500 text-slate-950 shadow hover:bg-amber-400'
               : 'cursor-not-allowed border-slate-700 bg-slate-800 text-slate-500'
@@ -206,15 +215,33 @@ export function FactionSelectScreen({ className = '' }: FactionSelectScreenProps
                         {factionName(faction)}
                       </div>
                       {chosenPlayer?.startingTerrain && (
-                        <span
-                          className="mt-0.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
-                          style={{
-                            backgroundColor:
-                              TERRAIN_COLORS[chosenPlayer.startingTerrain as Terrain],
-                          }}
-                        >
-                          {chosenPlayer.startingTerrain}
-                        </span>
+                        <div className="mt-0.5 flex flex-wrap gap-1">
+                          <span
+                            className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
+                            style={{
+                              backgroundColor:
+                                TERRAIN_COLORS[chosenPlayer.startingTerrain as Terrain],
+                            }}
+                          >
+                            {chosenPlayer.startingTerrain}
+                          </span>
+                          {chosenPlayer.terrainB && (
+                            <span
+                              className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
+                              style={{ backgroundColor: TERRAIN_COLORS[chosenPlayer.terrainB] }}
+                            >
+                              B: {chosenPlayer.terrainB}
+                            </span>
+                          )}
+                          {chosenPlayer.terrainC && (
+                            <span
+                              className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
+                              style={{ backgroundColor: TERRAIN_COLORS[chosenPlayer.terrainC] }}
+                            >
+                              C: {chosenPlayer.terrainC}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
 
@@ -231,63 +258,102 @@ export function FactionSelectScreen({ className = '' }: FactionSelectScreenProps
         ))}
       </div>
 
-      {/* Landscape idea picker modal for fan factions with multiple landscapes */}
-      {landscapePickFaction !== null && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Choose landscape for ${factionName(landscapePickFaction)}`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setLandscapePickFaction(null);
-          }}
-        >
-          <div className="flex w-full max-w-md flex-col gap-3 rounded-xl border-2 border-amber-400 bg-slate-900 p-4 shadow-2xl">
-            <h3 className="text-sm font-extrabold text-slate-100">
-              Choose Landscape for {factionName(landscapePickFaction)}
-            </h3>
-            <div className="flex flex-col gap-2">
-              {landscapeIdeas(state, landscapePickFaction).map((idea, idx) => (
-                <button
-                  key={idea.name}
-                  type="button"
-                  onClick={() => {
-                    defaultHistoryStore.dispatch({
-                      $type: 'AddPlayer',
-                      faction: landscapePickFaction,
-                      landscapeIdea: idx + 1,
-                    });
-                    setLandscapePickFaction(null);
-                  }}
-                  className="flex cursor-pointer flex-col items-start gap-0.5 rounded-lg border border-slate-600 bg-slate-800 p-2.5 text-left hover:border-amber-400 hover:bg-slate-700"
-                >
-                  <span className="text-xs font-extrabold text-amber-300">{idea.name}</span>
-                  <span className="text-[11px] text-slate-300">{idea.effect}</span>
-                </button>
-              ))}
+      {/* Nafghar fan faction landscape picker modal */}
+      <ModalDialog
+        open={landscapePickerFaction !== null}
+        title={
+          landscapePickerFaction !== null
+            ? `The ${factionName(landscapePickerFaction)}' landscape`
+            : 'Choose landscape'
+        }
+        onClose={() => defaultInteractionStore.openLandscapePicker(null)}
+        widthClass="w-[min(94vw,36rem)]"
+      >
+        {landscapePickerFaction !== null && (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-slate-300">
+              Choose which of Nafghar&apos;s landscapes the {factionName(landscapePickerFaction)}{' '}
+              play with.
+            </p>
+            <div className="flex flex-col gap-2.5">
+              {pickerIdeas.map((idea, idx) => {
+                const textA = landscapeIdeaText(idea, 'A');
+                const twoSided = isTwoSidedIdea(idea);
+                const textB = twoSided ? landscapeIdeaText(idea, 'B') : null;
+                return (
+                  <button
+                    key={idea.name}
+                    type="button"
+                    onClick={() => {
+                      const res = defaultHistoryStore.dispatch({
+                        $type: 'AddPlayer',
+                        faction: landscapePickerFaction,
+                        landscapeIdea: idx + 1,
+                      });
+                      if (res.accepted) {
+                        defaultInteractionStore.openLandscapePicker(null);
+                      }
+                    }}
+                    className="flex min-h-[var(--target-size,44px)] cursor-pointer flex-col items-start gap-1.5 rounded-lg border-2 border-slate-600 bg-slate-800/90 p-3 text-left transition hover:border-amber-400 hover:bg-slate-700/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                  >
+                    <div className="flex w-full flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-sm font-extrabold text-amber-300">{idea.name}</span>
+                      <span className="text-[11px] font-semibold text-slate-300">
+                        Cost: {textA.cost}
+                        {textA.power !== null ? ` · Power: ${textA.power}` : ''}
+                      </span>
+                    </div>
+                    {twoSided && textB !== null ? (
+                      <div className="flex flex-col gap-1 text-xs text-slate-200">
+                        <div>
+                          <span className="font-bold text-amber-200">
+                            Side A ({idea.sideA ?? 'A'}):
+                          </span>{' '}
+                          {textA.effect}
+                        </div>
+                        <div>
+                          <span className="font-bold text-sky-200">
+                            Side B ({idea.sideB ?? 'B'}):
+                          </span>{' '}
+                          {textB.effect}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-200">{textA.effect}</p>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            <button
-              type="button"
-              onClick={() => setLandscapePickFaction(null)}
-              className="self-end rounded bg-slate-800 px-3 py-1 text-xs font-bold text-slate-300 hover:bg-slate-700"
-            >
-              Cancel
-            </button>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
-      {/* Fire & Ice starting terrain wheel overlay */}
-      {terrainChooser !== null && (
-        <ColorWheelOverlay
-          mode="startingTerrain"
-          faction={terrainChooser}
-          title={`${factionName(terrainChooser)}: Choose Starting Terrain`}
-          onClose={() => {
-            // Required choice; stays open until picked unless undone
-          }}
-        />
-      )}
+      {/* Fire & Ice starting terrain wheel OR Changelings B & C terrain wheel */}
+      {terrainChooser !== null &&
+        (terrainChooser === 'Changelings' && state.phase === 'ChoosingSpecialTerrain' ? (
+          <ColorWheelOverlay
+            mode="changelingBC"
+            faction="Changelings"
+            title={
+              changelingB === null
+                ? 'Changelings: Choose Terrain B'
+                : `Changelings: Choose Terrain C (B = ${changelingB}; click B again to unchoose)`
+            }
+            onClose={() => {
+              // Required choice; stays open until picked unless undone
+            }}
+          />
+        ) : (
+          <ColorWheelOverlay
+            mode="startingTerrain"
+            faction={terrainChooser}
+            title={`${factionName(terrainChooser)}: Choose Starting Terrain`}
+            onClose={() => {
+              // Required choice; stays open until picked unless undone
+            }}
+          />
+        ))}
     </div>
   );
 }

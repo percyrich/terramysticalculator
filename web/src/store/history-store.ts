@@ -13,6 +13,7 @@ import {
   saveGameFromJson,
   saveGameToJson,
   type Bookmark,
+  type GameEvent,
   type GameLineStatus,
   type GameState,
   type GameStats,
@@ -28,6 +29,7 @@ import {
   type ScorePreview,
 } from '@core/index';
 import { loadAutosaveJson, saveAutosaveJson } from '@storage/autosave';
+import type { HistoryTransition, TransitionKind } from '@ui/contracts';
 
 export type AutosaveState = 'idle' | 'pending' | 'saved' | 'error';
 
@@ -51,6 +53,7 @@ export interface HistorySnapshot {
   readonly prompt: string | null;
   readonly autosaveState: AutosaveState;
   readonly revision: number;
+  readonly lastTransition: HistoryTransition | null;
 }
 
 export interface LoadSaveOutcome {
@@ -95,6 +98,7 @@ export class HistoryStore {
   private prompt: string | null = null;
   private autosaveState: AutosaveState = 'idle';
   private revision = 0;
+  private lastTransition: HistoryTransition | null = null;
 
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -122,6 +126,7 @@ export class HistoryStore {
   // ---------- Timeline & game actions ----------
 
   dispatch(move: Move): MoveResult {
+    const before = this.history.current;
     const result = this.history.apply(move);
     this.lastIssues = result.issues;
 
@@ -132,6 +137,7 @@ export class HistoryStore {
 
     if (result.accepted) {
       this.scheduleAutosave();
+      this.recordTransition('dispatch', before, this.history.current, move, result.events);
     }
 
     this.emit();
@@ -139,15 +145,27 @@ export class HistoryStore {
   }
 
   undo(): boolean {
+    const before = this.history.current;
+    const undoneMove = this.history.currentMove;
+    const undoneEvents = this.history.currentEvents;
     if (!this.history.undo()) return false;
     this.lastIssues = [];
+    this.recordTransition('undo', before, this.history.current, undoneMove, undoneEvents);
     this.emit();
     return true;
   }
 
   redo(): boolean {
+    const before = this.history.current;
     if (!this.history.redo()) return false;
     this.lastIssues = [];
+    this.recordTransition(
+      'redo',
+      before,
+      this.history.current,
+      this.history.currentMove,
+      this.history.currentEvents,
+    );
     this.emit();
     return true;
   }
@@ -183,15 +201,19 @@ export class HistoryStore {
   }
 
   jumpToBookmark(bookmark: Bookmark): boolean {
+    const before = this.history.current;
     if (!this.history.jumpTo(bookmark)) return false;
     this.lastIssues = [];
+    this.recordTransition('jump', before, this.history.current, null, []);
     this.emit();
     return true;
   }
 
   jumpToPosition(position: number): boolean {
+    const before = this.history.current;
     if (!this.history.jumpToPosition(position)) return false;
     this.lastIssues = [];
+    this.recordTransition('jump', before, this.history.current, null, []);
     this.emit();
     return true;
   }
@@ -203,13 +225,16 @@ export class HistoryStore {
   }
 
   returnToGameLine(): boolean {
+    const before = this.history.current;
     if (!this.history.returnToGameLine()) return false;
     this.lastIssues = [];
+    this.recordTransition('jump', before, this.history.current, null, []);
     this.emit();
     return true;
   }
 
   reset(initialState: GameState = createInitialState()): void {
+    const before = this.history.current;
     this.cancelAutosaveTimer();
     this.autosaveSequence++;
     this.history = new History(initialState);
@@ -218,6 +243,7 @@ export class HistoryStore {
     this.clearNoteTimer();
     this.note = null;
     this.prompt = null;
+    this.recordTransition('reset', before, this.history.current, null, []);
     this.emit();
   }
 
@@ -259,9 +285,11 @@ export class HistoryStore {
       };
     }
 
+    const before = this.history.current;
     this.history = loaded.history;
     this.lastIssues = [];
     this.prompt = null;
+    this.recordTransition('load', before, this.history.current, null, []);
 
     let warning: string | null = null;
     if (loaded.problem !== null) {
@@ -283,9 +311,11 @@ export class HistoryStore {
   importGameJson(json: string): ImportGameOutcome {
     const asSave = saveGameFromJson(json);
     if (asSave.history !== null) {
+      const before = this.history.current;
       this.history = asSave.history;
       this.lastIssues = [];
       this.prompt = null;
+      this.recordTransition('load', before, this.history.current, null, []);
       if (asSave.problem !== null) {
         const desc = describeMove(
           asSave.problem.before,
@@ -316,9 +346,11 @@ export class HistoryStore {
     if (!history.hasGameLine) {
       history.markGameLine();
     }
+    const before = this.history.current;
     this.history = history;
     this.lastIssues = [];
     this.prompt = null;
+    this.recordTransition('load', before, this.history.current, null, []);
     this.scheduleAutosave();
     this.emit();
     return { ok: true, outcome, error: null };
@@ -338,12 +370,14 @@ export class HistoryStore {
       if (json === null) return false;
       const loaded = saveGameFromJson(json);
       if (loaded.history === null) return false;
+      const before = this.history.current;
       this.cancelAutosaveTimer();
       this.autosaveSequence++;
       this.history = loaded.history;
       this.lastIssues = [];
       this.prompt = null;
       this.autosaveState = 'saved';
+      this.recordTransition('load', before, this.history.current, null, []);
       this.emit();
       return true;
     } catch {
@@ -440,6 +474,23 @@ export class HistoryStore {
     }
   }
 
+  private recordTransition(
+    kind: TransitionKind,
+    before: GameState,
+    after: GameState,
+    move: Move | null,
+    events: readonly GameEvent[],
+  ): void {
+    this.lastTransition = Object.freeze({
+      revision: this.revision + 1,
+      kind,
+      before,
+      after,
+      move,
+      events,
+    });
+  }
+
   private buildSnapshot(): HistorySnapshot {
     const state = this.history.current;
     const logEntries = this.history.log();
@@ -467,6 +518,7 @@ export class HistoryStore {
       prompt: this.prompt,
       autosaveState: this.autosaveState,
       revision: this.revision,
+      lastTransition: this.lastTransition,
     });
   }
 

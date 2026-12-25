@@ -1,5 +1,7 @@
+import type React from 'react';
 import { PARCHMENT_BOTTOM, PARCHMENT_EDGE, PARCHMENT_TOP, type IconId } from '@art/index';
 import { describePassTile, PASS_TILES } from '@core/index';
+import { animAnchorPassTile } from '@ui/anim-anchors';
 import { IconSvg } from '@ui/primitives';
 
 export interface PassTileCardProps {
@@ -11,6 +13,7 @@ export interface PassTileCardProps {
   readonly selected?: boolean;
   readonly orderBadge?: number;
   readonly onClick?: () => void;
+  readonly onContextMenu?: (event: React.MouseEvent<HTMLElement>) => void;
   readonly className?: string;
 }
 
@@ -31,11 +34,13 @@ export function PassTileCard({
   selected = false,
   orderBadge,
   onClick,
+  onContextMenu,
   className = '',
 }: PassTileCardProps) {
   const tile = PASS_TILES[tileId];
   if (!tile) return null;
 
+  const anchor = animAnchorPassTile(tileId);
   const iconSize = compact ? 22 : 26;
   const borderColor = highlighted || selected ? '#fbba25' : PARCHMENT_EDGE;
   const ringClass =
@@ -123,7 +128,9 @@ export function PassTileCard({
       <button
         type="button"
         onClick={onClick}
+        onContextMenu={onContextMenu}
         disabled={disabled}
+        data-anim-anchor={anchor}
         title={describePassTile(tileId)}
         aria-label={label}
         aria-pressed={selected || undefined}
@@ -136,6 +143,8 @@ export function PassTileCard({
 
   return (
     <div
+      onContextMenu={onContextMenu}
+      data-anim-anchor={anchor}
       title={describePassTile(tileId)}
       aria-label={label}
       className={`relative block ${sizeClass} ${disabled ? 'opacity-40' : ''} ${className}`}

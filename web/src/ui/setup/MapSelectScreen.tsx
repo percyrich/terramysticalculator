@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   HEX_OUTLINE,
   hexCenter,
@@ -25,7 +25,8 @@ import {
   type MapId,
   type Terrain,
 } from '@core/index';
-import { defaultHistoryStore, defaultInteractionStore } from '@store/index';
+import { defaultHistoryStore, defaultInteractionStore, useInteractionStore } from '@store/index';
+import { animAnchorHex } from '@ui/anim-anchors';
 
 export interface MapSelectScreenProps {
   readonly className?: string;
@@ -60,36 +61,75 @@ function MiniMapSvg({ mapDef }: { readonly mapDef: MapDefinition }) {
 }
 
 export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
-  const [customOpen, setCustomOpen] = useState(false);
-  const [shape, setShape] = useState<CustomShape>('ThirteenTop');
+  const { customMapEditor } = useInteractionStore();
+  const { open: customOpen, shape, terrains, undoStack, redoStack, fileName } = customMapEditor;
+
   const [brush, setBrush] = useState<Terrain>('River');
-  const [terrains, setTerrains] = useState<Terrain[]>(() => [...mapById('Original').hexTerrain]);
   const [importError, setImportError] = useState<string | null>(null);
+
+  const paintingRef = useRef<{ active: boolean; pointerId: number | null; pushedUndo: boolean }>({
+    active: false,
+    pointerId: null,
+    pushedUndo: false,
+  });
 
   const layout = useMemo(() => customLayout(shape), [shape]);
   const editorBounds = useMemo(() => layoutSvgBounds(layout, EDITOR_RADIUS, 6), [layout]);
   const hexCount = layoutHexCount(layout);
 
+  // Stop brush stroke when pointer is released anywhere
+  useEffect(() => {
+    const endStroke = (e: PointerEvent) => {
+      if (paintingRef.current.active && paintingRef.current.pointerId === e.pointerId) {
+        paintingRef.current = { active: false, pointerId: null, pushedUndo: false };
+      }
+    };
+    window.addEventListener('pointerup', endStroke);
+    window.addEventListener('pointercancel', endStroke);
+    return () => {
+      window.removeEventListener('pointerup', endStroke);
+      window.removeEventListener('pointercancel', endStroke);
+    };
+  }, []);
+
+  const paintHexInStroke = (hex: number) => {
+    const cur = defaultInteractionStore.getSnapshot().customMapEditor;
+    if (hex < 0 || hex >= cur.terrains.length || cur.terrains[hex] === brush) return;
+    const shouldPush = !paintingRef.current.pushedUndo;
+    defaultInteractionStore.paintCustomMapHex(hex, brush, shouldPush);
+    if (shouldPush) {
+      paintingRef.current.pushedUndo = true;
+    }
+  };
+
   const handleShapeChange = (nextShape: CustomShape) => {
-    setShape(nextShape);
-    const nextLayout = customLayout(nextShape);
-    const nextCount = layoutHexCount(nextLayout);
-    setTerrains((prev) => Array.from({ length: nextCount }, (_, i) => prev[i] ?? 'River'));
+    defaultInteractionStore.setCustomMapShape(nextShape);
   };
 
   const handlePickPremade = (id: MapId) => {
+    defaultInteractionStore.closeCustomMapEditor();
     defaultHistoryStore.dispatch({ $type: 'ChooseMap', map: id });
     defaultInteractionStore.clearTransient();
   };
 
   const shortfall = useMemo(() => mapShortfall(terrains.slice(0, hexCount)), [terrains, hexCount]);
 
-  const handleUseCustom = () => {
+  const handleProceed = () => {
     const rows = mapRows(layout, terrains.slice(0, hexCount));
     const res = defaultHistoryStore.dispatch({ $type: 'ChooseCustomMap', rows });
     if (res.accepted) {
+      defaultInteractionStore.closeCustomMapEditor();
       defaultInteractionStore.clearTransient();
     }
+  };
+
+  const handleResetMap = () => {
+    setImportError(null);
+    const original = mapById('Original');
+    defaultInteractionStore.replaceCustomMap(shape, original.hexTerrain, {
+      fileName: null,
+      pushUndo: true,
+    });
   };
 
   const handleExportMap = () => {
@@ -98,7 +138,7 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'custom-map.tmmap';
+    a.download = fileName ?? 'custom-map.tmmap';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -112,23 +152,50 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
         setImportError(loaded.error ?? 'Could not read .tmmap file.');
         return;
       }
-      setShape(loaded.shape);
-      setTerrains([...loaded.map.hexTerrain]);
+      defaultInteractionStore.replaceCustomMap(loaded.shape, loaded.map.hexTerrain, {
+        open: true,
+        fileName: file.name,
+        pushUndo: true,
+      });
     });
   };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!paintingRef.current.active || paintingRef.current.pointerId !== e.pointerId) return;
+    const els = document.elementsFromPoint(e.clientX, e.clientY);
+    const hexEl = els.find((el) => el.hasAttribute('data-editor-hex'));
+    if (!hexEl) return;
+    const hex = Number.parseInt(hexEl.getAttribute('data-editor-hex') ?? '', 10);
+    if (!Number.isNaN(hex)) {
+      paintHexInStroke(hex);
+    }
+  };
+
+  const btnTouchClass = 'min-h-[var(--target-size,36px)] px-3 py-1.5 text-xs font-bold';
 
   return (
     <div
       className={`mx-auto flex w-full max-w-5xl flex-col items-center gap-4 px-4 py-5 ${className}`}
     >
-      <div className="flex w-full items-center justify-between gap-3">
-        <h2 className="text-lg font-extrabold text-slate-100">
-          {customOpen ? 'Custom Map Editor' : 'Choose a Map'}
-        </h2>
+      <div className="flex w-full flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg font-extrabold text-slate-100">
+            {customOpen ? 'Custom Map Editor' : 'Choose a Map'}
+          </h2>
+          {customOpen && fileName && (
+            <span className="rounded bg-slate-800/90 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+              {fileName}
+            </span>
+          )}
+        </div>
         <button
           type="button"
-          onClick={() => setCustomOpen((v) => !v)}
-          className="cursor-pointer rounded-lg border border-amber-400/70 bg-slate-800 px-3.5 py-1.5 text-xs font-bold text-amber-200 hover:bg-slate-700"
+          onClick={() =>
+            customOpen
+              ? defaultInteractionStore.closeCustomMapEditor()
+              : defaultInteractionStore.openCustomMapEditor()
+          }
+          className={`cursor-pointer rounded-lg border border-amber-400/70 bg-slate-800 text-amber-200 hover:bg-slate-700 ${btnTouchClass}`}
         >
           {customOpen ? 'Back to Premade Maps' : 'Custom Map…'}
         </button>
@@ -163,7 +230,7 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
             background: `linear-gradient(180deg, ${UI_STONE_LIGHT} 0%, ${UI_STONE_DARK} 100%)`,
           }}
         >
-          {/* Controls bar */}
+          {/* Controls bar: Shape + Undo/Redo/Reset + Import/Export */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-bold text-slate-200">Shape:</span>
@@ -172,7 +239,7 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
                   key={s}
                   type="button"
                   onClick={() => handleShapeChange(s)}
-                  className={`cursor-pointer rounded px-2.5 py-1 text-xs font-bold ${
+                  className={`cursor-pointer rounded ${btnTouchClass} ${
                     shape === s
                       ? 'bg-amber-400 text-slate-950'
                       : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
@@ -187,20 +254,56 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
-              <label className="cursor-pointer rounded bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={undoStack.length === 0}
+                onClick={() => defaultInteractionStore.undoCustomMap()}
+                className={`rounded ${btnTouchClass} ${
+                  undoStack.length > 0
+                    ? 'cursor-pointer bg-slate-800 text-slate-100 hover:bg-slate-700'
+                    : 'cursor-not-allowed bg-slate-900/60 text-slate-500'
+                }`}
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                disabled={redoStack.length === 0}
+                onClick={() => defaultInteractionStore.redoCustomMap()}
+                className={`rounded ${btnTouchClass} ${
+                  redoStack.length > 0
+                    ? 'cursor-pointer bg-slate-800 text-slate-100 hover:bg-slate-700'
+                    : 'cursor-not-allowed bg-slate-900/60 text-slate-500'
+                }`}
+              >
+                Redo
+              </button>
+              <button
+                type="button"
+                onClick={handleResetMap}
+                className={`cursor-pointer rounded bg-slate-800 text-slate-200 hover:bg-slate-700 ${btnTouchClass}`}
+              >
+                Reset
+              </button>
+              <label
+                className={`inline-flex cursor-pointer items-center rounded bg-slate-800 text-slate-200 hover:bg-slate-700 ${btnTouchClass}`}
+              >
                 Import .tmmap
                 <input
                   type="file"
                   accept=".tmmap,.json,application/json"
                   className="sr-only"
-                  onChange={(e) => handleImportFile(e.target.files?.[0])}
+                  onChange={(e) => {
+                    handleImportFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
                 />
               </label>
               <button
                 type="button"
                 onClick={handleExportMap}
-                className="cursor-pointer rounded bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700"
+                className={`cursor-pointer rounded bg-slate-800 text-slate-200 hover:bg-slate-700 ${btnTouchClass}`}
               >
                 Export .tmmap
               </button>
@@ -220,7 +323,7 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
                 aria-pressed={brush === t}
                 onClick={() => setBrush(t)}
                 style={{ backgroundColor: TERRAIN_COLORS[t] }}
-                className={`cursor-pointer rounded-md border-2 px-2.5 py-1 text-xs font-extrabold text-white drop-shadow transition ${
+                className={`min-h-[var(--target-size,36px)] cursor-pointer rounded-md border-2 px-3 py-1.5 text-xs font-extrabold text-white drop-shadow transition ${
                   brush === t
                     ? 'scale-105 border-amber-300 ring-2 ring-amber-400'
                     : 'border-slate-900 opacity-80 hover:opacity-100'
@@ -233,27 +336,56 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
 
           {importError && <p className="text-xs font-semibold text-red-300">{importError}</p>}
 
-          {/* Editable SVG hex map */}
+          {/* Editable SVG hex map (click or drag to paint) */}
           <div className="w-full overflow-hidden rounded-lg bg-slate-950/60 p-2">
-            <svg viewBox={editorBounds.viewBox} className="h-auto w-full select-none">
+            <svg
+              viewBox={editorBounds.viewBox}
+              className="h-auto w-full select-none"
+              style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
+              onPointerMove={handleCanvasPointerMove}
+              role="application"
+              aria-label="Custom map painting canvas"
+            >
               {Array.from({ length: hexCount }, (_, hex) => {
                 const c = hexCenter(layout, hex, EDITOR_RADIUS);
                 const t = terrains[hex] ?? 'River';
                 return (
                   <polygon
                     key={hex}
+                    data-editor-hex={hex}
+                    data-anim-anchor={animAnchorHex(hex)}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Hex ${hex + 1}: ${t}`}
                     points={hexPointsString(c.x, c.y, EDITOR_RADIUS)}
                     fill={TERRAIN_COLORS[t]}
                     stroke={t === 'River' ? TERRAIN_COLORS.River : HEX_OUTLINE}
                     strokeWidth={t === 'River' ? 0.8 : 2}
                     strokeLinejoin="round"
-                    className="cursor-pointer hover:brightness-125"
-                    onClick={() => {
-                      setTerrains((prev) => {
-                        const next = prev.slice();
-                        next[hex] = brush;
-                        return next;
-                      });
+                    className="cursor-pointer outline-none hover:brightness-125 focus-visible:stroke-amber-300"
+                    onPointerDown={(e) => {
+                      if (e.button !== 0 && e.pointerType === 'mouse') return;
+                      e.preventDefault();
+                      paintingRef.current = {
+                        active: true,
+                        pointerId: e.pointerId,
+                        pushedUndo: false,
+                      };
+                      paintHexInStroke(hex);
+                    }}
+                    onPointerEnter={(e) => {
+                      if (
+                        paintingRef.current.active &&
+                        paintingRef.current.pointerId === e.pointerId
+                      ) {
+                        paintHexInStroke(hex);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        defaultInteractionStore.paintCustomMapHex(hex, brush, true);
+                      }
                     }}
                   />
                 );
@@ -261,31 +393,40 @@ export function MapSelectScreen({ className = '' }: MapSelectScreenProps) {
             </svg>
           </div>
 
-          {/* Validation & confirm */}
+          {/* Validation & Back / Proceed */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-200">
               {shortfall.length === 0 ? (
                 <span className="font-bold text-emerald-300">
-                  Map meets minimum terrain counts.
+                  Map meets minimum terrain counts — ready to Proceed.
                 </span>
               ) : (
-                <span className="text-amber-200">
-                  Needs: {shortfall.map((s) => `${s.missing} ${s.terrain}`).join(', ')}
+                <span className="font-semibold text-amber-200">
+                  Still needed: {shortfall.map((s) => `${s.missing} ${s.terrain}`).join(', ')}
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              disabled={shortfall.length > 0}
-              onClick={handleUseCustom}
-              className={`rounded-lg border-2 px-4 py-2 text-xs font-extrabold transition ${
-                shortfall.length === 0
-                  ? 'cursor-pointer border-amber-300 bg-amber-500 text-slate-950 hover:bg-amber-400'
-                  : 'cursor-not-allowed border-slate-700 bg-slate-800 text-slate-500'
-              }`}
-            >
-              Use Custom Map
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => defaultInteractionStore.closeCustomMapEditor()}
+                className={`cursor-pointer rounded-lg border border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 ${btnTouchClass}`}
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={shortfall.length > 0}
+                onClick={handleProceed}
+                className={`min-h-[var(--target-size,36px)] rounded-lg border-2 px-4 py-2 text-xs font-extrabold transition ${
+                  shortfall.length === 0
+                    ? 'cursor-pointer border-amber-300 bg-amber-500 text-slate-950 hover:bg-amber-400'
+                    : 'cursor-not-allowed border-slate-700 bg-slate-800 text-slate-500'
+                }`}
+              >
+                Proceed
+              </button>
+            </div>
           </div>
         </div>
       )}

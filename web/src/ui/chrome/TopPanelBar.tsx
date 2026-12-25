@@ -1,21 +1,29 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import {
   BOOKMARK_GOLD,
+  frameEdgeColor,
   LOG_NOBODY_COLOR,
   LOG_PLAYER_COLORS,
   POWER_PURPLE,
+  shadeColor,
   TOP_PANEL_LOG_COLOR,
   TOP_PANEL_MESSAGE_COLOR,
 } from '@art/index';
 import {
+  applyMove,
+  customShapeOf,
   gameOptionsOf,
+  hasPassed,
   isInGame,
   LOG_SEPARATOR,
   PLAY_MODES,
   playerColor,
   playerOf,
+  Rules,
+  setupIssues,
   type GameState,
   type LogPart,
+  type Move,
   type PlayMode,
 } from '@core/index';
 import {
@@ -85,14 +93,31 @@ export function TopPanelBar({
   const isBookmarked = currentEntry?.bookmark !== null && currentEntry !== null;
   const latestLogLine = logLines[logIndex] ?? null;
 
-  const stepMode = getTopStepButtonMode(
+  const customMapActive = state.phase === 'ChoosingMap' && interaction.customMapEditor.open;
+  const customMapCanUndo = customMapActive && interaction.customMapEditor.undoStack.length > 0;
+  const customMapCanRedo = customMapActive && interaction.customMapEditor.redoStack.length > 0;
+  const canUndo = history.canUndo || customMapCanUndo;
+  const canRedo = history.canRedo || customMapCanRedo;
+
+  const emberFlowActive =
+    interaction.emberFlow !== null &&
+    state.phase === 'Playing' &&
+    state.activePlayer === 'KingdomOfEmber';
+
+  const setupIssuesList = state.phase === 'SettingUp' ? setupIssues(state) : [];
+  const inSetupWithIssues = state.phase === 'SettingUp' && setupIssuesList.length > 0;
+
+  const baseStepMode = getTopStepButtonMode(
     state,
     interaction.setupDraft,
     interaction.activeOverlay === 'endgame',
+    interaction,
   );
-  const stepAction = getTopStepAction(state, interaction.setupDraft);
+  const stepMode = emberFlowActive ? 'confirm' : baseStepMode;
+  const stepAction = getTopStepAction(state, interaction.setupDraft, interaction);
 
-  const instructionText = note ?? prompt ?? getInstruction(state, interaction.setupDraft);
+  const instructionText =
+    note ?? prompt ?? getInstruction(state, interaction.setupDraft, interaction);
   const isItalicMessage = note !== null || prompt !== null;
 
   const isCalculator =
@@ -102,13 +127,135 @@ export function TopPanelBar({
   const activePlayMode: PlayMode =
     state.phase === 'ChoosingGame' ? interaction.setupDraft.startingMode : state.mode;
 
+  const handleUndo = useCallback(() => {
+    const curInteraction = interactionStore.getSnapshot();
+    const curState = historyStore.getSnapshot().state;
+    if (curState.phase === 'ChoosingMap' && curInteraction.customMapEditor.open) {
+      if (interactionStore.undoCustomMap()) {
+        return;
+      }
+    }
+    const before = historyStore.getSnapshot().state;
+    if (historyStore.undo()) {
+      interactionStore.clearTransient();
+      const after = historyStore.getSnapshot().state;
+      if (
+        before.chosenMap === 'Custom' &&
+        after.phase === 'ChoosingMap' &&
+        after.chosenMap === null
+      ) {
+        interactionStore.replaceCustomMap(
+          customShapeOf(before.layout) ?? 'ThirteenTop',
+          before.hexTerrain,
+          { open: true },
+        );
+      }
+    }
+  }, [historyStore, interactionStore]);
+
+  const handleRedo = useCallback(() => {
+    const curInteraction = interactionStore.getSnapshot();
+    const curState = historyStore.getSnapshot().state;
+    if (curState.phase === 'ChoosingMap' && curInteraction.customMapEditor.open) {
+      if (interactionStore.redoCustomMap()) {
+        return;
+      }
+    }
+    if (historyStore.redo()) {
+      interactionStore.clearTransient();
+    }
+  }, [historyStore, interactionStore]);
+
   const handleStepClick = () => {
+    // SettingUp with failing checks: cycle through setup issues (MainModes.OnSetupDone)
+    if (state.phase === 'SettingUp') {
+      const issues = setupIssues(state);
+      if (issues.length > 0) {
+        const idx = interactionStore.advanceSetupIssueIndex(issues.length);
+        historyStore.showNote(`${issues[idx]} (${idx + 1} of ${issues.length})`);
+        return;
+      }
+    }
+
+    // Kingdom of Ember lava flow completion (MainFanFactionsEmberGeologistsChangelings.OnFlowTick)
+    if (emberFlowActive && interaction.emberFlow !== null) {
+      const flow = interaction.emberFlow;
+      if (flow.path.length === 0) {
+        interactionStore.setEmberFlow(null);
+        historyStore.showPrompt(null);
+        return;
+      }
+      const baseMove: Move = {
+        $type: 'LetLavaFlow',
+        player: 'KingdomOfEmber',
+        from: flow.from,
+        path: flow.path,
+      };
+      const baseCheck = applyMove(state, baseMove);
+      if (!baseCheck.accepted) {
+        if (baseCheck.issues.length > 0) {
+          historyStore.showNote(baseCheck.issues.map((issue) => issue.message).join('\n'));
+        }
+        return;
+      }
+      if (!flow.bridging) {
+        const hasFlowBridge = Rules.bridgeEdges(state).some(
+          (edge) =>
+            applyMove(state, {
+              $type: 'LetLavaFlow',
+              player: 'KingdomOfEmber',
+              from: flow.from,
+              path: flow.path,
+              bridgeA: edge.hexA,
+              bridgeB: edge.hexB,
+            }).accepted,
+        );
+        if (hasFlowBridge) {
+          interactionStore.setEmberFlow({ ...flow, bridging: true });
+          historyStore.showPrompt('Click a lit spot for a free bridge (or not), then confirm.');
+          return;
+        }
+      }
+      const finalMove: Move = {
+        $type: 'LetLavaFlow',
+        player: 'KingdomOfEmber',
+        from: flow.from,
+        path: flow.path,
+        bridgeA: flow.bridge ? flow.bridge[0] : null,
+        bridgeB: flow.bridge ? flow.bridge[1] : null,
+      };
+      interactionStore.setEmberFlow(null);
+      historyStore.showPrompt(null);
+      historyStore.dispatch(finalMove);
+      interactionStore.clearTransient();
+      return;
+    }
+
     if (stepAction === null) return;
     if (stepAction === 'openEndgame') {
       interactionStore.setEndgameDismissed(false);
       interactionStore.setOverlay('endgame');
       return;
     }
+
+    // Landscape decline + auto EndTurn when legal (MainLandscapes.DeclineLandscapeOffers)
+    if (stepAction.$type === 'DeclineLandscapeBonus') {
+      const player = stepAction.player;
+      const res = historyStore.dispatch(stepAction);
+      interactionStore.clearTransient();
+      if (res.accepted) {
+        const after = historyStore.getSnapshot().state;
+        if (
+          (!gameOptionsOf(after).calculator || hasPassed(after, player)) &&
+          applyMove(after, { $type: 'EndTurn', player }).accepted
+        ) {
+          historyStore.dispatch({ $type: 'EndTurn', player });
+          interactionStore.clearTransient();
+        }
+      }
+      return;
+    }
+
     historyStore.dispatch(stepAction);
     interactionStore.clearTransient();
   };
@@ -135,14 +282,12 @@ export function TopPanelBar({
 
       if (mod && key === 'z' && !event.shiftKey) {
         event.preventDefault();
-        historyStore.undo();
-        interactionStore.clearTransient();
+        handleUndo();
         return;
       }
       if ((mod && key === 'y') || (mod && event.shiftKey && key === 'z')) {
         event.preventDefault();
-        historyStore.redo();
-        interactionStore.clearTransient();
+        handleRedo();
         return;
       }
       if (mod && key === 's') {
@@ -188,30 +333,83 @@ export function TopPanelBar({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [historyStore, interactionStore]);
+  }, [handleRedo, handleUndo, historyStore, interactionStore]);
+
+  const purpleEdge = frameEdgeColor(POWER_PURPLE);
+  const purpleTop = shadeColor(POWER_PURPLE, 0.22);
+  const purpleBottom = shadeColor(POWER_PURPLE, -0.22);
 
   return (
     <header
-      className={`tm-stone-frame flex flex-wrap items-center gap-2 px-2.5 py-1.5 ${className}`}
+      className={`tm-stone-frame flex flex-wrap items-center gap-1.5 px-2 py-1.5 sm:gap-2 sm:px-2.5 ${className}`}
     >
       {/* Left circular sunken socket with purple PlayerButton */}
       <div className="tm-sunken flex h-12 w-12 shrink-0 items-center justify-center rounded-full p-1">
-        <PlayerButton
-          mode={stepMode}
-          ringColor={POWER_PURPLE}
-          size={40}
-          label={stepAction === 'openEndgame' ? 'Open endgame scoreboard' : 'Confirm current step'}
-          onClick={stepAction !== null ? handleStepClick : undefined}
-        />
+        {inSetupWithIssues ? (
+          <button
+            type="button"
+            onClick={handleStepClick}
+            aria-label={`Check setup issues (${setupIssuesList.length} remaining)`}
+            title={`Show next setup issue (${setupIssuesList.length} remaining)`}
+            className="tm-subtle-pulse relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border-0 p-0 select-none"
+            style={{
+              width: 40,
+              height: 40,
+              minWidth: 40,
+              minHeight: 40,
+              background: `linear-gradient(180deg, ${purpleTop} 0%, ${POWER_PURPLE} 50%, ${purpleBottom} 100%)`,
+              boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 0 0 1.5px ${purpleEdge}, 0 2px 6px rgba(0,0,0,0.55)`,
+            }}
+          >
+            <span
+              className="flex items-center justify-center rounded-full"
+              style={{
+                width: 27,
+                height: 27,
+                background: 'radial-gradient(circle at 35% 30%, #1d2834 0%, #0f161f 100%)',
+                boxShadow: `inset 0 2px 4px rgba(0,0,0,0.7), 0 0 0 1px ${purpleEdge}`,
+              }}
+            >
+              <span className="flex items-center gap-[3px]" aria-hidden="true">
+                <span
+                  className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
+                  style={{ animationDelay: '0ms' }}
+                />
+                <span
+                  className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
+                  style={{ animationDelay: '200ms' }}
+                />
+                <span
+                  className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
+                  style={{ animationDelay: '400ms' }}
+                />
+              </span>
+            </span>
+          </button>
+        ) : (
+          <PlayerButton
+            mode={stepMode}
+            ringColor={POWER_PURPLE}
+            size={40}
+            label={
+              stepAction === 'openEndgame'
+                ? 'Open endgame scoreboard'
+                : emberFlowActive
+                  ? 'Confirm lava flow'
+                  : 'Confirm current step'
+            }
+            onClick={stepAction !== null || emberFlowActive ? handleStepClick : undefined}
+          />
+        )}
       </div>
 
       {/* Sunken 2-line display (Instruction + Latest Log Line) + Log Button */}
-      <div className="tm-sunken flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1">
+      <div className="tm-sunken flex min-w-[180px] flex-1 items-center gap-1.5 px-2 py-1 sm:gap-2 sm:px-2.5">
         <div className="min-w-0 flex-1">
           <div
             aria-live="polite"
-            className={`truncate text-sm font-semibold leading-snug ${
-              isItalicMessage ? 'italic text-[#f0d27a]' : ''
+            className={`line-clamp-2 text-xs leading-snug font-semibold sm:truncate sm:text-sm ${
+              isItalicMessage ? 'text-[#f0d27a] italic' : ''
             }`}
             style={{ color: isItalicMessage ? undefined : TOP_PANEL_MESSAGE_COLOR }}
             title={instructionText}
@@ -252,14 +450,11 @@ export function TopPanelBar({
       </div>
 
       {/* Sunken History Keys Section */}
-      <div className="tm-sunken flex shrink-0 items-center gap-1 p-1">
+      <div className="tm-sunken flex shrink-0 flex-wrap items-center gap-1 p-1">
         <button
           type="button"
-          onClick={() => {
-            historyStore.undo();
-            interactionStore.clearTransient();
-          }}
-          disabled={!history.canUndo}
+          onClick={handleUndo}
+          disabled={!canUndo}
           className="tm-stone-key px-2 py-1"
           aria-label="Undo"
           title="Undo (Ctrl+Z)"
@@ -269,11 +464,8 @@ export function TopPanelBar({
 
         <button
           type="button"
-          onClick={() => {
-            historyStore.redo();
-            interactionStore.clearTransient();
-          }}
-          disabled={!history.canRedo}
+          onClick={handleRedo}
+          disabled={!canRedo}
           className="tm-stone-key px-2 py-1"
           aria-label="Redo"
           title="Redo (Ctrl+Y)"

@@ -9,6 +9,7 @@ export interface FavorTileCardProps {
   readonly disabled?: boolean;
   readonly compact?: boolean;
   readonly selected?: boolean;
+  readonly animAnchor?: string;
   readonly onClick?: () => void;
   readonly className?: string;
 }
@@ -20,6 +21,7 @@ export function FavorTileCard({
   disabled = false,
   compact = false,
   selected = false,
+  animAnchor,
   onClick,
   className = '',
 }: FavorTileCardProps) {
@@ -139,6 +141,7 @@ export function FavorTileCard({
         type="button"
         onClick={onClick}
         disabled={isDisabled}
+        data-anim-anchor={animAnchor}
         title={describeFavor(favorId)}
         aria-label={label}
         aria-pressed={selected || undefined}
@@ -157,6 +160,7 @@ export function FavorTileCard({
 
   return (
     <div
+      data-anim-anchor={animAnchor}
       title={describeFavor(favorId)}
       aria-label={label}
       className={`relative block ${sizeClass} ${empty ? 'opacity-30' : ''} ${className}`}

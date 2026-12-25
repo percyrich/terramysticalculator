@@ -11,6 +11,7 @@ import {
   KEY_TILE_COUNT,
   LandscapeOffer,
   playerOf,
+  playerStrongholdBuilt,
   POWER_ACTION_COUNT,
   Rules,
   type FinalScoringTile,
@@ -23,6 +24,7 @@ import {
   useHistoryStore,
   useInteractionStore,
 } from '@store/index';
+import { animAnchorFinalTile } from '@ui/anim-anchors';
 import { IconSvg } from '@ui/primitives';
 import { FavorTileCard } from './FavorTileCard';
 import { KeyTileCard } from './KeyTileCard';
@@ -76,6 +78,7 @@ export function RoundTilesColumn({ compact = false, className = '' }: RoundTiles
     <div className={`flex flex-col items-center gap-1.5 ${className}`} aria-label="Round tiles">
       {scoring !== null && (
         <div
+          data-anim-anchor={animAnchorFinalTile()}
           className={`flex items-center justify-center gap-1.5 rounded-md border-2 px-2 py-1 ${
             compact ? 'h-10 w-36' : 'h-12 w-44'
           }`}
@@ -103,6 +106,7 @@ export function RoundTilesColumn({ compact = false, className = '' }: RoundTiles
             tileId={tileId}
             roundNumber={roundNumber}
             isCurrent={isCurrent}
+            selected={inSetup && isCurrent}
             isPast={isPast}
             compact={compact}
             onClick={
@@ -124,8 +128,14 @@ export interface PowerActionsRowProps {
 
 export function PowerActionsRow({ compact = false, className = '' }: PowerActionsRowProps) {
   const { state } = useHistoryStore();
+  const interaction = useInteractionStore();
   const active = activePlayerOf(state);
   const inSetup = state.phase === 'SettingUp';
+  const isChashStronghold =
+    active !== null &&
+    state.phase === 'Playing' &&
+    active.faction === 'ChashDallah' &&
+    playerStrongholdBuilt(active);
 
   return (
     <div
@@ -135,41 +145,115 @@ export function PowerActionsRow({ compact = false, className = '' }: PowerAction
       {Array.from({ length: POWER_ACTION_COUNT }, (_, actionId) => {
         const taken = state.powerActionsTaken.includes(actionId);
         const cost = active ? Rules.powerActionCost(state, active.faction, actionId) : undefined;
-        const canTake =
+        const open =
           active !== null &&
           state.phase === 'Playing' &&
-          Rules.powerActionOpen(state, active.faction, actionId) &&
+          Rules.powerActionOpen(state, active.faction, actionId);
+
+        const canPayPower =
+          open &&
+          active !== null &&
           applyMove(state, {
             $type: 'TakePowerAction',
             player: active.faction,
             action: actionId,
+            payWithCoins: false,
           }).accepted;
+
+        const canPayCoins =
+          open &&
+          isChashStronghold &&
+          active !== null &&
+          applyMove(state, {
+            $type: 'TakePowerAction',
+            player: active.faction,
+            action: actionId,
+            payWithCoins: true,
+          }).accepted;
+
+        const canTake = canPayPower || canPayCoins;
+        const bothAccepted = canPayPower && canPayCoins;
+        const chashOpen = interaction.chashPowerAction === actionId && bothAccepted;
 
         const handleClick = () => {
           if (inSetup) {
             dispatchMove({ $type: 'TogglePowerAction', action: actionId });
             return;
           }
-          if (active !== null) {
-            dispatchMove({
-              $type: 'TakePowerAction',
-              player: active.faction,
-              action: actionId,
-            });
+          if (active === null || !canTake) return;
+          if (bothAccepted) {
+            defaultInteractionStore.setChashPowerAction(chashOpen ? null : actionId);
+            return;
           }
+          dispatchMove({
+            $type: 'TakePowerAction',
+            player: active.faction,
+            action: actionId,
+            payWithCoins: canPayCoins && !canPayPower,
+          });
         };
 
+        const powerCost =
+          active !== null ? Rules.powerActionCost(state, active.faction, actionId) : 0;
+        const coinCost =
+          active !== null ? Rules.coinPowerActionCost(state, active.faction, actionId) : 0;
+
         return (
-          <PowerActionCard
-            key={actionId}
-            actionId={actionId}
-            cost={cost}
-            taken={taken}
-            highlighted={canTake}
-            disabled={!inSetup && !canTake}
-            compact={compact}
-            onClick={handleClick}
-          />
+          <div key={actionId} className="relative flex flex-col items-center">
+            <PowerActionCard
+              actionId={actionId}
+              cost={cost}
+              taken={taken}
+              highlighted={canTake}
+              selected={chashOpen}
+              disabled={!inSetup && !canTake}
+              compact={compact}
+              onClick={handleClick}
+            />
+
+            {chashOpen && active !== null && (
+              <div
+                role="group"
+                aria-label="Choose power action payment"
+                className="tm-stone-frame absolute top-full left-1/2 z-30 mt-1 flex -translate-x-1/2 items-center gap-1 p-1 whitespace-nowrap"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    defaultInteractionStore.setChashPowerAction(null);
+                    dispatchMove({
+                      $type: 'TakePowerAction',
+                      player: active.faction,
+                      action: actionId,
+                      payWithCoins: false,
+                    });
+                  }}
+                  className="tm-stone-key tm-glow-yellow px-2 py-1 text-xs"
+                  aria-label={`Pay ${powerCost} Power`}
+                >
+                  <IconSvg id="powerSpend" size={16} count={powerCost} />
+                  <span>Pay {powerCost} Power</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    defaultInteractionStore.setChashPowerAction(null);
+                    dispatchMove({
+                      $type: 'TakePowerAction',
+                      player: active.faction,
+                      action: actionId,
+                      payWithCoins: true,
+                    });
+                  }}
+                  className="tm-stone-key tm-glow-yellow px-2 py-1 text-xs"
+                  aria-label={`Pay ${coinCost} Coins`}
+                >
+                  <IconSvg id="coin" size={16} count={coinCost} />
+                  <span>Pay {coinCost} Coins</span>
+                </button>
+              </div>
+            )}
+          </div>
         );
       })}
     </div>
@@ -185,17 +269,36 @@ export interface FavorBankGridProps {
 
 export function FavorBankGrid({ compact = false, className = '' }: FavorBankGridProps) {
   const { state } = useHistoryStore();
+  const interaction = useInteractionStore();
   const active = activePlayerOf(state);
   const inSetup = state.phase === 'SettingUp';
   const freeMode = isPlanning(state);
 
   // Someone who owes a favor (could be Ice Maidens during ChoosingFactions or active player during Playing)
-  const favorChooser =
-    state.players.find((p) => p.favorsOwed > 0) ??
-    (active && hasOffer(active.landscapeOffers, LandscapeOffer.CovenantFavor) ? active : null);
+  const favorChooser = state.players.find((p) => p.favorsOwed > 0) ?? null;
 
-  // Order: 4 columns (Fire=0..2, Water=3..5, Earth=6..8, Air=9..11) x 3 rows (steps 3, 2, 1 or 1, 2, 3)
-  // Match Godot: 4 columns by track, 3 rows (1-step, 2-step, 3-step)
+  // Conspirators Stronghold: swapping a held favor for one from the bank
+  const conspiratorsSwap =
+    interaction.selection?.kind === 'bonus' &&
+    interaction.selection.bonus.action === 'SwapFavor' &&
+    interaction.conspiratorsSwapReturn !== null
+      ? {
+          player: interaction.selection.faction,
+          source: interaction.selection.bonus.source,
+          returnFavor: interaction.conspiratorsSwapReturn,
+        }
+      : null;
+
+  // Nafghar Conspirators Hall of the Covenant: 3-step favor of a cult at 0 (once power offers are answered)
+  const covenantFavors =
+    state.phase === 'Playing' &&
+    state.powerOffers.length === 0 &&
+    active !== null &&
+    hasOffer(active.landscapeOffers, LandscapeOffer.CovenantFavor)
+      ? Rules.covenantFavors(state, active.faction)
+      : null;
+
+  // Match Godot: 4 columns by track (Fire=0..2, Water=3..5, Earth=6..8, Air=9..11), 3 rows (1-step, 2-step, 3-step)
   const rows = [0, 1, 2];
   const cols = [0, 1, 2, 3];
 
@@ -212,7 +315,17 @@ export function FavorBankGrid({ compact = false, className = '' }: FavorBankGrid
           const stack = state.favorBank[favorId] ?? [];
           const count = stack.length;
 
-          const canTakeNow =
+          const canSwapTake =
+            conspiratorsSwap !== null &&
+            applyMove(state, {
+              $type: 'BonusSwapFavor',
+              player: conspiratorsSwap.player,
+              source: conspiratorsSwap.source,
+              returnFavor: conspiratorsSwap.returnFavor,
+              takeFavor: favorId,
+            }).accepted;
+
+          const canTakeOwed =
             favorChooser !== null &&
             Rules.canTakeFavor(state, favorChooser.faction, favorId) &&
             applyMove(state, {
@@ -220,6 +333,18 @@ export function FavorBankGrid({ compact = false, className = '' }: FavorBankGrid
               player: favorChooser.faction,
               favor: favorId,
             }).accepted;
+
+          const canTakeCovenant =
+            covenantFavors !== null &&
+            active !== null &&
+            covenantFavors.includes(favorId) &&
+            applyMove(state, {
+              $type: 'TakeFavor',
+              player: active.faction,
+              favor: favorId,
+            }).accepted;
+
+          const canTakeNow = canTakeOwed || canTakeCovenant;
 
           const canEdit =
             (inSetup || freeMode) &&
@@ -232,10 +357,28 @@ export function FavorBankGrid({ compact = false, className = '' }: FavorBankGrid
             }).accepted;
 
           const handleClick = () => {
-            if (canTakeNow && favorChooser !== null) {
+            if (canSwapTake && conspiratorsSwap !== null) {
+              dispatchMove({
+                $type: 'BonusSwapFavor',
+                player: conspiratorsSwap.player,
+                source: conspiratorsSwap.source,
+                returnFavor: conspiratorsSwap.returnFavor,
+                takeFavor: favorId,
+              });
+              return;
+            }
+            if (canTakeOwed && favorChooser !== null) {
               dispatchMove({
                 $type: 'TakeFavor',
                 player: favorChooser.faction,
+                favor: favorId,
+              });
+              return;
+            }
+            if (canTakeCovenant && active !== null) {
+              dispatchMove({
+                $type: 'TakeFavor',
+                player: active.faction,
                 favor: favorId,
               });
               return;
@@ -255,8 +398,8 @@ export function FavorBankGrid({ compact = false, className = '' }: FavorBankGrid
               key={favorId}
               favorId={favorId}
               count={count}
-              highlighted={canTakeNow}
-              disabled={!canTakeNow && !canEdit}
+              highlighted={canSwapTake || canTakeNow}
+              disabled={!canSwapTake && !canTakeNow && !canEdit}
               compact={compact}
               onClick={handleClick}
             />
@@ -374,7 +517,7 @@ export function PassTileBankRow({ compact = false, className = '' }: PassTileBan
 
   return (
     <div
-      className={`flex flex-wrap items-center justify-center gap-1.5 ${className}`}
+      className={`flex flex-wrap items-start justify-center gap-1.5 ${className}`}
       role="group"
       aria-label="Pass tiles bank"
     >
@@ -403,7 +546,15 @@ export function PassTileBankRow({ compact = false, className = '' }: PassTileBan
           coins > 0 &&
           applyMove(state, { $type: 'TakePassTileCoin', tile: tileId }).accepted;
 
-        const interactive = canPickSetup || canPassWithTile || canEditTile || canTakeCoin;
+        const canDecrementCoin =
+          inSetup &&
+          applyMove(state, { $type: 'EditPassTileCoins', tile: tileId, delta: -1 }).accepted;
+
+        const canIncrementCoin =
+          inSetup &&
+          applyMove(state, { $type: 'EditPassTileCoins', tile: tileId, delta: 1 }).accepted;
+
+        const cardInteractive = canPickSetup || canPassWithTile || canEditTile;
 
         const handleClick = () => {
           if (canPickSetup && active !== null) {
@@ -416,23 +567,84 @@ export function PassTileBankRow({ compact = false, className = '' }: PassTileBan
           }
           if (canEditTile && active !== null) {
             dispatchMove({ $type: 'EditPassTile', player: active.faction, tile: tileId });
+          }
+        };
+
+        const handleContextMenu = (event: React.MouseEvent<HTMLElement>) => {
+          if (inSetup) {
+            event.preventDefault();
+            dispatchMove({
+              $type: 'EditPassTileCoins',
+              tile: tileId,
+              delta: event.shiftKey ? -1 : 1,
+            });
             return;
           }
-          if (canTakeCoin) {
+          if (options.calculator && coins > 0) {
+            event.preventDefault();
             dispatchMove({ $type: 'TakePassTileCoin', tile: tileId });
           }
         };
 
         return (
-          <PassTileCard
-            key={tileId}
-            tileId={tileId}
-            coins={coins}
-            highlighted={canPickSetup || (active?.passTileOwed ?? false)}
-            disabled={!interactive}
-            compact={compact}
-            onClick={handleClick}
-          />
+          <div key={tileId} className="flex flex-col items-center gap-1">
+            <PassTileCard
+              tileId={tileId}
+              coins={coins}
+              highlighted={canPickSetup || (active?.passTileOwed ?? false)}
+              disabled={!cardInteractive}
+              compact={compact}
+              onClick={handleClick}
+              onContextMenu={inSetup || options.calculator ? handleContextMenu : undefined}
+            />
+
+            {/* Calculator mode: touch-friendly -1c coin take pill */}
+            {canTakeCoin && (
+              <button
+                type="button"
+                onClick={() => dispatchMove({ $type: 'TakePassTileCoin', tile: tileId })}
+                className="tm-stone-key rounded-full px-2 py-0.5 text-[11px] font-bold text-amber-300"
+                title="Take 1 coin off this pass tile"
+                aria-label={`Take 1 coin from pass tile ${tileId + 1}`}
+              >
+                -1c
+              </button>
+            )}
+
+            {/* Edit Position (SettingUp): touch-friendly -c / +c coin steppers */}
+            {inSetup && (
+              <div
+                className="flex items-center gap-0.5"
+                role="group"
+                aria-label={`Coins on pass tile ${tileId + 1}`}
+              >
+                <button
+                  type="button"
+                  disabled={!canDecrementCoin}
+                  onClick={() =>
+                    dispatchMove({ $type: 'EditPassTileCoins', tile: tileId, delta: -1 })
+                  }
+                  className="tm-stone-key px-1.5 py-0.5 text-[10px] font-bold"
+                  title="Remove 1 coin from this pass tile"
+                  aria-label={`Remove 1 coin from pass tile ${tileId + 1}`}
+                >
+                  -c
+                </button>
+                <button
+                  type="button"
+                  disabled={!canIncrementCoin}
+                  onClick={() =>
+                    dispatchMove({ $type: 'EditPassTileCoins', tile: tileId, delta: 1 })
+                  }
+                  className="tm-stone-key px-1.5 py-0.5 text-[10px] font-bold"
+                  title="Add 1 coin to this pass tile"
+                  aria-label={`Add 1 coin to pass tile ${tileId + 1}`}
+                >
+                  +c
+                </button>
+              </div>
+            )}
+          </div>
         );
       })}
     </div>

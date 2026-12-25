@@ -8,6 +8,7 @@ import {
   type IconId,
 } from '@art/index';
 import { describeRoundTile, isZeroIncome, ROUND_TILES, type Track } from '@core/index';
+import { animAnchorRoundTile } from '@ui/anim-anchors';
 import { IconSvg } from '@ui/primitives';
 
 export interface RoundTileCardProps {
@@ -48,6 +49,7 @@ export function RoundTileCard({
 }: RoundTileCardProps) {
   const tile = tileId !== null ? (ROUND_TILES[tileId] ?? null) : null;
   const iconSize = compact ? 22 : 28;
+  const anchor = roundNumber !== undefined ? animAnchorRoundTile(roundNumber) : undefined;
 
   const borderColor = isCurrent || selected ? '#fbba25' : PARCHMENT_EDGE;
   const ringClass =
@@ -58,10 +60,10 @@ export function RoundTileCard({
   const inner =
     tile === null ? (
       <div
-        className="flex h-full w-full items-center justify-center rounded-md border text-xs font-semibold text-slate-300/75"
+        className="flex h-full w-full items-center justify-center rounded-md border-2 text-xs font-semibold text-slate-300/85"
         style={{
           background: `linear-gradient(180deg, ${UI_STONE_LIGHT} 0%, ${UI_STONE_DARK} 100%)`,
-          borderColor: '#22303b',
+          borderColor: isCurrent || selected ? '#fbba25' : '#22303b',
         }}
       >
         {roundNumber !== undefined ? `R${roundNumber}` : '—'}
@@ -165,7 +167,13 @@ export function RoundTileCard({
 
         {/* Round number badge on left edge */}
         {roundNumber !== undefined && (
-          <span className="pointer-events-none absolute -top-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-slate-900 bg-slate-800 text-[10px] font-bold text-slate-100 shadow">
+          <span
+            className={`pointer-events-none absolute -top-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-bold shadow ${
+              isCurrent
+                ? 'border-slate-950 bg-amber-400 text-slate-950'
+                : 'border-slate-900 bg-slate-800 text-slate-100'
+            }`}
+          >
             {roundNumber}
           </span>
         )}
@@ -195,6 +203,7 @@ export function RoundTileCard({
       <button
         type="button"
         onClick={onClick}
+        data-anim-anchor={anchor}
         title={tileId !== null ? describeRoundTile(tileId) : undefined}
         aria-label={label}
         aria-pressed={selected || undefined}
@@ -207,6 +216,7 @@ export function RoundTileCard({
 
   return (
     <div
+      data-anim-anchor={anchor}
       title={tileId !== null ? describeRoundTile(tileId) : undefined}
       aria-label={label}
       className={baseClass}

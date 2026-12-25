@@ -20,7 +20,9 @@ function sharedSvgAssetsPlugin(): Plugin {
   let baseUrl = '/';
 
   const createMiddleware = () => {
-    const prefix = `${baseUrl === './' ? '/' : baseUrl}assets/`;
+    const normalizedBase =
+      baseUrl === './' || baseUrl === '' ? '/' : baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+    const prefix = `${normalizedBase}assets/`;
     return (
       req: { url?: string },
       res: {
@@ -78,22 +80,48 @@ export default defineConfig({
     sharedSvgAssetsPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/tm-icon.svg'],
+      includeAssets: [
+        'icons/tm-icon.svg',
+        'icons/tm-icon-192.png',
+        'icons/tm-icon-512.png',
+        'icons/apple-touch-icon.png',
+      ],
       manifest: {
+        id: './',
         name: 'Terra Mysticalculator',
         short_name: 'TMCalc',
         description:
           'A calculator, replay, and analysis board for Terra Mystica with full rules enforcement.',
+        start_url: '.',
+        scope: '.',
         theme_color: '#070b0f',
         background_color: '#070b0f',
         display: 'standalone',
         orientation: 'any',
         icons: [
           {
+            src: 'icons/tm-icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'icons/tm-icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'icons/tm-icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+          {
             src: 'icons/tm-icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
           },
         ],
       },

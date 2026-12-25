@@ -141,7 +141,27 @@ Standalone `.svg` files committed under `assets/` are the **single source of tru
   - `instructions.ts` ports Godot's top-line prompt (`getInstruction`), stack order (`getPanelStackOrder`), and step/player button modes.
 - **`@ui/*` (`web/src/ui/`):** Shared contracts live in `contracts.ts` and shared SVG wrappers in `primitives/` (`IconSvg`, `PieceSvg`, `ResourceBadge`). Feature modules live in `setup/`, `board/`, `tiles/`, `panels/`, `chrome/`, `overlays/`, and `App.tsx`.
   - Desktop/iPad layout mirrors `tm-calc/scenes/main.tscn`: Player panels / setup pickers on the **left** (~47%), TopPanel + HexMap + RoundTiles + PowerActions + Cults/PriestZones + Favor/Pass/Key banks on the **right** (~53%); below `861px` (iPhone) switches to a `Board & Map` / `Players` tab toggle.
-  - Blocking modals (`NotesDialog`, `EndgameScoreboardDialog`, `ImportJsonDialog`, `BookmarkletDialog`) share `ModalDialog.tsx` using native `<dialog>` + `showModal()`, `closedby="any"` + Safari pointer outside-rect fallback, and `overscroll-behavior: contain` on `dialog:modal` & `::backdrop`.
+  - Blocking modals (`NotesDialog`, `EndgameScoreboardDialog`, `ImportJsonDialog`, `BookmarkletDialog`, `LandscapeChoiceDialog`) share `ModalDialog.tsx` using native `<dialog>` + `showModal()`, `closedby="any"` + Safari pointer outside-rect fallback, and `overscroll-behavior: contain` on `dialog:modal` & `::backdrop`.
+
+### Full Parity, Expansions, Modes & Animations (Wave 3 Complete)
+- **Transitions, Anchors & Store Parity:**
+  - `HistoryStore` exposes `lastTransition` (`kind`, `before`, `after`, `move`, `events`, `revision`) on `HistorySnapshot` to drive animations on `dispatch`/`redo` and cancel immediately on `undo`/`jump`/`load`/`reset`.
+  - `InteractionStore` holds two-sided landscape sides (`landscapeSidesShown`), `landscapePickerFaction`, multi-step fan-faction states (`djinniSwap`, `goblinsChoosing`, `architectsBridgeMoving`, `conspiratorsSwapReturn`, `wyrmRiverFirst`, `chashPowerAction`, `emberFlow`, `changelingB`, `changelingReturnChoice`, `witchesTownStepsChosen`, `shapeshiftTarget`, `safeEditorOpen`, `safeTakeOut`, `lookWheelFaction`), `customMapEditor` undo/redo state, `setupIssueIndex`, and `inFlightResources` count offsets.
+  - `web/src/ui/anim-anchors.ts` defines canonical `data-anim-anchor` IDs (`animAnchorHex`, `animAnchorHolding`, `animAnchorPiece`, `animAnchorBridge`, `animAnchorWheelTerrain`, etc.) shared across map, panels, tiles, and animations.
+- **Special Landscapes (Official, 더 IKM, Nafghar):**
+  - `LandscapeTooltip.tsx` provides WCAG 1.4.13 hover, keyboard focus, visible `"i"` toggletip, and touch long-press details (`landscapeText`) with `Escape`/outside-tap dismiss and viewport clamping.
+  - `LandscapeChoiceDialog.tsx` and `FactionSelectScreen.tsx` render full Side A/B descriptions for Nafghar fan-faction landscape picks (`AddPlayer` / `EditLandscapeIdea`). `PlayerPanelView.tsx` supports two-sided Side A/B flip pills and `opacity-30` placed ghost tokens; `HexMapView.tsx` / `CultBoardView.tsx` / `TileBanksView.tsx` implement cost pills, Chaos Portal, 더 IKM `AltarVolcano`, Witches 5 VP vs 3-step town bonus chips, Nomads `TakeCoinInstead`, Hall of the Covenant favors, and Mirage Gallery priest recall.
+- **All 20 Fan Factions + Fire & Ice UI:**
+  - `App.tsx` mounts `<ColorWheelOverlay>` globally for `lookWheelFaction` and auto-opened wheels (`Riverwalkers` `priestChoicesOwed`, `Geologists` `rockMovesOwed`/`MoveRock`, `Shapeshifters` `Shapeshift`/`LandscapeOffer.Shapeshift`).
+  - Full UI parity across Treasurers (Safe offer tray, Nafghar `SafeTakeOut` steppers, `SettingUp` Safe Editor), Geologists (mini-wheel, rock cover/lift wheel, flying rocks), Changelings (B/C wheel, A/B/C pieces with A-halo, stronghold return-slot choice), Kingdom of Ember (stacked lava discs with lift, interactive `Rules.lavaFlowSoFar` path preview + free bridge spots), Children of the Wyrm (river tokens), Architects (bridge move), Conspirators (favor swap), Chash Dallah (dual power/coin payment chips & income track), Djinni (starting steps & lamp track swap), Goblins (treasures & Shrine), Firewalkers (pyro track), Selkies, Snow Shamans, Wisps, Atlanteans, Enlightened, Time Travellers, and Prospectors.
+- **Calculator, Touch Edit Position & Custom Map Editor:**
+  - `CalculatorGainBar.tsx` (`+1` Coin/Worker/Priest/Power; Power-only in Strict) and `NeutralBankPanel.tsx` (purple `#8a3b8f` neutral Dwelling/Bridge/Priest drag & tap-to-place/remove) mount inside `PlayerStackView.tsx`; `PassTileCard` exposes touch-friendly `-1c` pills.
+  - `SettingUp` Edit Position uses touch-friendly `±` steppers across `PlayerPanelView`, `CultBoardView`, `TileBanksView`, and `HexMapView` (`setupReplace` modal) with zero reliance on right-click or Shift-click; `TopPanelBar` cycles `setupIssues(state)` when clicking the step button with failing checks.
+  - `MapSelectScreen.tsx` implements pointer-drag hex painting synced with `InteractionStore.customMapEditor`, `.tmmap` import/export, `TopPanelBar` Undo/Redo priority, and automatic reopen when undoing `ChooseCustomMap`.
+- **Web Animations, iOS Safari & PWA Subpath:**
+  - `web/src/ui/animations/GatheringLightLayer.tsx` (`MainPoints.cs` + Geologists `FlyRocks` WAAPI orbs ticking `inFlightResources`) and `usePieceSlides.ts` (220ms WAAPI FLIP piece/bridge slides) use compositor-only transforms/opacity and skip spatial motion under `prefers-reduced-motion: reduce`.
+  - `App.tsx` + `index.css` apply an active-drag-only iOS Safari rubber-band scroll lock (`tm-dragging-active` + `{ passive: false }` `touchmove` strictly while `drag?.isDragging` is true).
+  - `web/public/icons/` includes generated PNG icons (`apple-touch-icon.png` 180×180, `tm-icon-192.png`, `tm-icon-512.png`) alongside `tm-icon.svg`; `vite.config.ts` (`VitePWA` + `sharedSvgAssetsPlugin`) is verified for both `./` and `VITE_BASE='/terramysticalculator/'` subpath builds.
 
 ### Web Gotchas & Workflow Tips
 - **Always invoke Vitest/Prettier/ESLint via `npm.cmd --prefix web` (never bare `npx vitest` from repo root):** Running Vitest from the repository root creates a stray untracked `node_modules/.vite/vitest/` folder at repo root (`.gitignore` only ignores `web/node_modules/`).
@@ -150,7 +170,12 @@ Standalone `.svg` files committed under `assets/` are the **single source of tru
 - **Playwright E2E (`test:e2e`) tips:**
   - `App.tsx` restores IndexedDB autosave on mount unless `?fresh=1` is in the URL — navigate to `/?fresh=1` in E2E tests for deterministic initial state.
   - `playwright.config.ts` serves the built bundle via `vite preview`, so run `npm.cmd --prefix web run build` before `test:e2e` (and use `BypassSandbox: true` on Windows for local port binding + browser launch).
-  - Test against all 3 configured projects (`desktop-chromium`, `ipad-webkit`, `iphone-webkit`); `smoke.spec.ts` and `app-flow.spec.ts` currently cover 9 E2E checks total.
+  - Test against all 3 configured projects (`desktop-chromium`, `ipad-webkit`, `iphone-webkit`); `smoke.spec.ts`, `app-flow.spec.ts`, and `parity-features.spec.ts` currently cover 30 E2E checks total.
+- **iPad Pro 11 landscape (`1194×834`, `pointer: coarse`, `--target-size: 44px`) layout traps:**
+  - Inside the ~540px left player panel, multi-column (`sm:grid-cols-3`) `±` stepper rows overflow onto the hex map — keep stepper groups single-column (`grid-cols-1`) with `flex-wrap` rows (see `PlayerPanelView.tsx` `SettingUp` Edit Position & Edit Safe).
+  - On the right ~610px board column, gate the 3-column lower shared board (`Cults | Favors/Pass | Keys`) at `2xl:grid-cols-[auto_minmax(0,1fr)_auto]` in `App.tsx` so Key Bank never overlaps Favor Bank on iPad while preserving Godot's 3-column layout on 1920px desktop.
+- **Mount cross-tab interactive overlays in `App.tsx`:** Overlays opened from player panel buttons (e.g., `ColorWheelOverlay` driven by `interaction.lookWheelFaction` or auto-opened Fire & Ice / Geologists wheels) should mount at top level in `App.tsx` so they always appear regardless of active iPhone `Board & Map` / `Players` tab.
+- **Prettier ignore for Cloudflare build output:** `web/.prettierignore` includes `.cloudflare/` (alongside `dist/` and `.oracle-cache/`) so running `deploy:dry-run` does not cause `format:check` failures.
 - **WebKit / iOS Safari bounded-drawer layout gotcha:** Inside a `max-h-[88dvh] overflow-hidden` overlay, `grid-cols-1` with `min-h-0` can let WebKit collapse row 1 so row 2 overlaps row 1's buttons. Use `flex flex-col` with `shrink-0` sections on mobile and switch to `md:grid md:overflow-hidden` at desktop breakpoints (see `BookmarkMapOverlay.tsx`).
 - **Visual parity & readability:** Reserve heavy dimming (`opacity-30`) for empty (`count === 0`) bank stacks rather than non-pickable stacks (`FavorTileCard`, `KeyTileCard`), use `frameEdgeColor` (`#d6d0c8`) for dark/black faction rings (e.g. Darklings) on dark slate panels, and show faction-specific spade costs (`1p` Darklings, `4c` Prospectors).
 - **Oracle flags & sandbox:** `npm.cmd --prefix web run oracle` requires `BypassSandbox: true` on Windows (runs `dotnet` for C# `ConvertTool` and caches baseline artifacts under gitignored `web/.oracle-cache/`). Use `-- --sample "<pattern>"` for fast single-game checks and `-- --refresh-csharp` after any C# change.
@@ -167,7 +192,7 @@ npm.cmd --prefix web run typecheck
 npm.cmd --prefix web run lint
 npm.cmd --prefix web run format:check
 
-# Run Vitest unit tests (730 tests incl. all 705 ported Core.Tests + art & store suites)
+# Run Vitest unit tests (735 tests incl. all 705 ported Core.Tests + art & store parity suites)
 npm.cmd --prefix web run test
 
 # Run the C#-vs-TS 268-game golden oracle (needs BypassSandbox: true; supports -- --sample / --refresh-csharp)
