@@ -186,6 +186,7 @@ public partial class Main : Control
         LabelPriestSlots();
         ReadyTownsAndPower(); // key tokens, power actions, bridges, power offers (MainTownsAndPower.cs)
         Render(animate: false);
+        ReadyScreenshot(); // optional CLI screenshot capture (MainScreenshot.cs)
     }
 
     // ---------- Moves ----------
