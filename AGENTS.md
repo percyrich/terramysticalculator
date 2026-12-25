@@ -124,6 +124,21 @@ Standalone `.svg` files committed under `assets/` are the **single source of tru
   - Use Pointer Events supporting **both** drag-and-drop and tap-to-select + tap-destination; never rely on hover-only tooltips or right-click-only actions (provide long-press / touch controls).
   - Use `100dvh`, `env(safe-area-inset-*)`, `--target-size` (`44px` on `pointer: coarse`), `-webkit-user-select: none` + `touch-action: none` on dedicated drag handles only, and `@media (prefers-reduced-motion: no-preference)` for opt-in motion.
 
+### Ported Engine & Converter Contracts (Wave 1 Complete)
+- **`@core/*` (`web/src/core/`):** Complete port of C# `Core/` (`data/`, `state/`, `moves/`, `rules/`, `record/`), verified by 705 ported Vitest tests (`web/src/core/__tests__/`).
+  - Enums are string union types paired with `as const` ordered arrays (`FACTION_LIST`, `FACTION_INDEX`, `TRACKS`, `TERRAIN_WHEEL`, `PHASES`, etc.); `LandscapeOffer` is a numeric bitmask with `hasOffer` / `addOffer` / `removeOffer`.
+  - `Move` (129 variants, discriminated on `$type`) and `GameEvent` (66 variants, discriminated on `kind`) use `camelCase` fields and American spelling (`TakeFavor`, `EditFavor`, `BonusSwapFavor`, `BonusSource` `'Favor'`, `BonusAction` `'SwapFavor'`, `PlayerColor` `'Gray'`, `LandscapeOffer.CovenantFavor`, `PowerSource` `'NeighboringBuild'`, `PointsArea` `'Favor'`; canonical faction ID `TimeTravellers` is kept exact).
+  - `web/src/core/record/` already implements the full `History` timeline tree (undo/redo, side lines, automatic & manual bookmarks, merge keys, game line, log, notes), `SaveGame` (`.tmcalc` v2 + v1 auto-migration), `MapFile` (`.tmmap`), `GameLog`, `GameStats`, `EndGame`, and `FinalScoring`. Wire `web/src/store/history-store.ts` directly around `History` rather than reimplementing timeline/bookmark state.
+  - `web/src/core/rules/index.ts` exports both standalone functions (`applyMove`, `legalDestinations`, `bonusOptions`, `transformChoices`, `spadeTargets`, etc.) and the `Rules` namespace object. Note: `rules/power.ts`'s `gainPower` is re-exported at `@core/index` as `gainPlayerPower` to avoid colliding with `state/power.ts`'s `gainPower`.
+  - Bidirectional American TS ↔ British `.tmcalc`/`.tmmap` JSON wire mappings live in `web/src/core/moves/wire-mapping.ts` — update it if any new move, field, or enum value differs from C# wire names.
+- **`@convert/*` (`web/src/convert/`):** Complete DOM-free, browser-safe port of `GameConvert/` (`bga/`, `snellman/`, `GameConversion`, `Bookmarklets`), matching C# `ConvertTool` identically across all 268 sample games (BGA 247/253, Snellman 14/15) with bidirectional `.tmcalc` round-trip compatibility.
+
+### Web Gotchas & Workflow Tips
+- **Always invoke Vitest/Prettier/ESLint via `npm.cmd --prefix web` (never bare `npx vitest` from repo root):** Running Vitest from the repository root creates a stray untracked `node_modules/.vite/vitest/` folder at repo root (`.gitignore` only ignores `web/node_modules/`).
+- **ESLint & TS 7.1 rules:** Relative imports must omit `.ts`/`.tsx`/`.js` extensions, type-only imports must use `import type`, and `tsconfig.json` enforces `strict: true` + `noUncheckedIndexedAccess: true`.
+- **Oracle flags & sandbox:** `npm.cmd --prefix web run oracle` requires `BypassSandbox: true` on Windows (runs `dotnet` for C# `ConvertTool` and caches baseline artifacts under gitignored `web/.oracle-cache/`). Use `-- --sample "<pattern>"` for fast single-game checks and `-- --refresh-csharp` after any C# change.
+- **Parallel / swarm work on Windows:** Because `web/node_modules` is gitignored, parallel workers sharing `workspace: "inherit"` should keep strictly disjoint file ownership, lock shared contracts/interfaces before fanning out, and run Prettier only on their owned paths (`npm.cmd --prefix web exec prettier -- --write <paths>`) instead of global `prettier --write .`.
+
 ### Web Commands (run from repo root or inside `web/`)
 
 ```powershell
@@ -135,10 +150,10 @@ npm.cmd --prefix web run typecheck
 npm.cmd --prefix web run lint
 npm.cmd --prefix web run format:check
 
-# Run Vitest unit tests
+# Run Vitest unit tests (713 tests incl. all 705 ported Core.Tests)
 npm.cmd --prefix web run test
 
-# Run the C#-vs-TS 268-game golden oracle
+# Run the C#-vs-TS 268-game golden oracle (needs BypassSandbox: true; supports -- --sample / --refresh-csharp)
 npm.cmd --prefix web run oracle
 
 # Production build (defaults to relative base `./`; override via $env:VITE_BASE='/subpath/')
