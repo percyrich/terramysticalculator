@@ -125,18 +125,33 @@ export default defineConfig({
             type: 'image/png',
             purpose: 'maskable',
           },
+        ],
+        screenshots: [
           {
-            src: 'icons/tm-icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any',
+            src: 'screenshots/desktop-wide.png',
+            sizes: '1280x720',
+            type: 'image/png',
+            form_factor: 'wide',
+            label: 'Terra Mysticalculator desktop board and player panels',
+          },
+          {
+            src: 'screenshots/mobile-narrow.png',
+            sizes: '412x844',
+            type: 'image/png',
+            form_factor: 'narrow',
+            label: 'Terra Mysticalculator portrait mobile map and round tiles',
           },
         ],
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // Keep the ~5 MB of SVG portraits/landscapes lazy-cached on demand rather than blocking first load.
-        globIgnores: ['assets/portraits/**', 'assets/landscapes/**', 'assets/fan-landscapes/**'],
+        // Keep the ~5 MB of SVG portraits/landscapes lazy-cached on demand and exclude PWA install screenshots.
+        globIgnores: [
+          'assets/portraits/**',
+          'assets/landscapes/**',
+          'assets/fan-landscapes/**',
+          'screenshots/**',
+        ],
         runtimeCaching: [
           {
             urlPattern: /\/assets\/(portraits|landscapes|fan-landscapes)\/.*\.svg$/i,
