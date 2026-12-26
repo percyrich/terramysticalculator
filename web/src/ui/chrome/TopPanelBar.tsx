@@ -572,12 +572,12 @@ export function TopPanelBar({
       {/* Row 2: Control buttons (History, Share, Charts, Import, Tabletop) + Rules strictness */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 xl:gap-2">
         {/* Sunken History Keys Section */}
-        <div className="tm-sunken flex shrink-0 flex-wrap items-center gap-1 p-1">
+        <div className="tm-sunken tm-toolbar-strip flex min-w-0 shrink flex-nowrap items-center gap-0.5 p-0.5 sm:gap-1 sm:p-1">
           <button
             type="button"
             onClick={handleUndo}
             disabled={!canUndo}
-            className="tm-stone-key px-1.5 py-1 xl:px-2"
+            className="tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 xl:px-2"
             aria-label="Undo"
             title="Undo (Ctrl+Z)"
           >
@@ -588,7 +588,7 @@ export function TopPanelBar({
             type="button"
             onClick={handleRedo}
             disabled={!canRedo}
-            className="tm-stone-key px-1.5 py-1 xl:px-2"
+            className="tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 xl:px-2"
             aria-label="Redo"
             title="Redo (Ctrl+Y)"
           >
@@ -603,7 +603,7 @@ export function TopPanelBar({
               }
             }}
             disabled={!history.canBookmark && !isBookmarked}
-            className="tm-stone-key px-1.5 py-1 xl:px-2"
+            className="tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 xl:px-2"
             aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
             aria-pressed={isBookmarked}
             title={isBookmarked ? 'Remove bookmark (B)' : 'Bookmark position (B)'}
@@ -616,7 +616,7 @@ export function TopPanelBar({
             type="button"
             onClick={() => toggleOverlay('map')}
             aria-pressed={interaction.activeOverlay === 'map'}
-            className={`tm-stone-key px-1.5 py-1 xl:px-2 ${
+            className={`tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 xl:px-2 ${
               interaction.activeOverlay === 'map' ? 'tm-glow-yellow' : ''
             }`}
             aria-label="Bookmark Map"
@@ -630,7 +630,7 @@ export function TopPanelBar({
             onClick={() => toggleOverlay('share')}
             disabled={!canShareGame}
             aria-pressed={interaction.activeOverlay === 'share'}
-            className={`tm-stone-key px-1.5 py-1 text-xs xl:px-2 ${
+            className={`tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 text-xs xl:px-2 ${
               interaction.activeOverlay === 'share' ? 'tm-glow-yellow' : ''
             }`}
             aria-label="Share game link"
@@ -660,7 +660,7 @@ export function TopPanelBar({
               type="button"
               onClick={() => toggleOverlay('charts')}
               aria-pressed={interaction.activeOverlay === 'charts'}
-              className={`tm-stone-key px-1.5 py-1 text-xs xl:px-2 ${
+              className={`tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 text-xs xl:px-2 ${
                 interaction.activeOverlay === 'charts' ? 'tm-glow-yellow' : ''
               }`}
               aria-label="Analysis Charts"
@@ -688,7 +688,7 @@ export function TopPanelBar({
           <button
             type="button"
             onClick={() => interactionStore.setOverlay('import')}
-            className="tm-stone-key px-1.5 py-1 text-xs xl:px-2"
+            className="tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 text-xs xl:px-2"
             aria-label="Import game or save"
             title="Import BGA/Snellman JSON or .tmcalc save (Ctrl+O to open file directly)"
           >
@@ -704,7 +704,7 @@ export function TopPanelBar({
           <div
             role="group"
             aria-label="Rules strictness"
-            className="tm-sunken ml-auto flex shrink-0 items-center gap-0.5 p-1"
+            className="tm-sunken ml-auto flex shrink-0 items-center gap-0.5 p-0.5 sm:p-1"
           >
             {PLAY_MODES.map((mode) => {
               const selected = activePlayMode === mode;
@@ -714,7 +714,7 @@ export function TopPanelBar({
                   type="button"
                   onClick={() => handleModeChange(mode)}
                   aria-pressed={selected}
-                  className={`rounded px-1.5 py-1 text-xs font-bold transition-colors xl:px-2 ${
+                  className={`tm-toolbar-btn rounded px-1.5 py-1 text-xs font-bold transition-colors xl:px-2 ${
                     selected
                       ? 'bg-[#566f86] text-[#f2f6f9] shadow-inner ring-1 ring-[#f0d27a]/70'
                       : 'bg-transparent text-[#9eb1c4] hover:text-[#f2f6f9]'

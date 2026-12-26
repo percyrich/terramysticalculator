@@ -108,14 +108,14 @@ export function TabletopControls({ className = '' }: TabletopControlsProps) {
   };
 
   return (
-    <div className={`inline-flex items-center gap-1 ${className}`}>
+    <div className={`inline-flex shrink-0 items-center gap-0.5 sm:gap-1 ${className}`}>
       <button
         type="button"
         onClick={handleToggleSfx}
         aria-label="Toggle tabletop sound effects"
         aria-pressed={sfxEnabled}
         title={sfxEnabled ? 'Mute tabletop sounds' : 'Enable tabletop sounds (muted)'}
-        className={`tm-stone-key px-1.5 py-1 ${
+        className={`tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 ${
           sfxEnabled ? 'text-amber-300' : 'text-slate-300/80'
         }`}
       >
@@ -161,30 +161,58 @@ export function TabletopControls({ className = '' }: TabletopControlsProps) {
           aria-label="Keep screen awake"
           aria-pressed={wakeLockEnabled}
           title={wakeLockEnabled ? 'Keep screen awake (on)' : 'Keep screen awake (off)'}
-          className={`tm-stone-key px-1.5 py-1 ${
+          className={`tm-stone-key tm-toolbar-btn shrink-0 px-1.5 py-1 ${
             wakeLockEnabled ? 'text-amber-300' : 'text-slate-300/80'
           }`}
         >
           <svg
-            width={15}
-            height={15}
+            width={18}
+            height={18}
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth={2}
+            strokeWidth={1.7}
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
           >
-            <circle cx="12" cy="12" r="4" fill={wakeLockEnabled ? 'currentColor' : 'none'} />
-            <path d="M12 2v2" />
-            <path d="M12 20v2" />
-            <path d="m4.93 4.93 1.41 1.41" />
-            <path d="m17.66 17.66 1.41 1.41" />
-            <path d="M2 12h2" />
-            <path d="M20 12h2" />
-            <path d="m6.34 17.66-1.41 1.41" />
-            <path d="m19.07 4.93-1.41 1.41" />
+            {/* Light rays on the left of the phone screen */}
+            <g opacity={wakeLockEnabled ? 1 : 0.35}>
+              <path d="M2.2 8.4 3.9 9.2" />
+              <path d="M1.5 12h2.2" />
+              <path d="M2.2 15.6 3.9 14.8" />
+            </g>
+
+            {/* Phone bezel */}
+            <rect x="5.5" y="3" width="9" height="18" rx="2" />
+            {wakeLockEnabled && (
+              <rect
+                x="7"
+                y="5"
+                width="6"
+                height="11.5"
+                rx="0.8"
+                fill="currentColor"
+                opacity="0.28"
+                stroke="none"
+              />
+            )}
+            <line x1="9" y1="18.5" x2="11" y2="18.5" />
+
+            {/* Padlock on the right: locked when awake, unlocked when off */}
+            <rect
+              x="16.5"
+              y="11.5"
+              width="6"
+              height="5.5"
+              rx="1.1"
+              fill={wakeLockEnabled ? 'currentColor' : 'none'}
+            />
+            {wakeLockEnabled ? (
+              <path d="M17.8 11.5V9.3a1.7 1.7 0 0 1 3.4 0v2.2" />
+            ) : (
+              <path d="M17.8 11.5V9.1a1.7 1.7 0 0 1 3.3-0.5" />
+            )}
           </svg>
         </button>
       )}

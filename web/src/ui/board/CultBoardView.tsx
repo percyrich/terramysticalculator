@@ -602,19 +602,22 @@ export function CultBoardView({ compact = false, className = '' }: CultBoardView
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5">
+        <div
+          className="grid w-full justify-center gap-1.5"
+          style={{
+            gridTemplateColumns: `repeat(4, minmax(0, ${zonesOpen ? (compact ? 74 : 96) : compact ? 54 : 68}px))`,
+          }}
+        >
           {TRACKS.map((track) => {
             const trackIdx = TRACK_INDEX[track];
             const trackColor = TRACK_COLORS[track];
             const zoneSlots = state.priestZones[trackIdx] ?? [];
-            const zoneW = zonesOpen ? (compact ? 74 : 96) : compact ? 54 : 68;
 
             return (
               <div
                 key={track}
-                className="relative rounded-lg border-2 p-1 transition-all"
+                className="relative w-full min-w-0 rounded-lg border-2 p-1 transition-all"
                 style={{
-                  width: zoneW,
                   backgroundColor: SECTION_DARK,
                   borderColor: trackColor,
                 }}
@@ -677,8 +680,8 @@ export function CultBoardView({ compact = false, className = '' }: CultBoardView
                               ? ', occupied by neutral priest'
                               : ''
                         }${isMirageLit ? ' (click to recall)' : ''}`}
-                        className={`relative flex items-center justify-center rounded border transition ${
-                          slot === 4 ? 'col-span-2 mx-auto w-2/3' : ''
+                        className={`tm-priest-slot relative flex items-center justify-center rounded border transition ${
+                          slot === 4 ? 'col-span-2 mx-auto w-2/3' : 'w-full'
                         } ${zonesOpen ? 'h-9' : 'h-6'} ${
                           isSelectedNeutralHere
                             ? 'cursor-pointer border-white bg-purple-700/40 ring-2 ring-white'

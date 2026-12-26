@@ -290,6 +290,33 @@ dialog::backdrop {
   padding-top: max(0.25rem, env(safe-area-inset-top, 0px));
 }
 
+/* Compact single-row control toolbar on phone / narrow portrait screens */
+.tm-toolbar-strip {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.tm-toolbar-strip::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 639px), (orientation: portrait) and (max-width: 860px) {
+  .tm-toolbar-btn {
+    min-inline-size: 32px;
+    min-block-size: 34px;
+    padding-inline: 0.3rem;
+    padding-block: 0.25rem;
+  }
+}
+
+/* Override the global coarse-pointer 44px button floor inside compact priest zones */
+.tm-priest-slot {
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
 /* Dedicated drag handle: disables scroll/selection only on draggable game pieces */
 .tm-drag-handle {
   cursor: grab;
