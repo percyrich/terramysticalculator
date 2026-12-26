@@ -34,7 +34,7 @@ public static partial class LandscapeArt
     {
         string key = faction == Faction.Treasurers && idea == 4 ? (side == LandscapeSide.B ? "treasurers-3" : "treasurers-2")
             : $"{faction.ToString().ToLowerInvariant()}-{idea}" + (twoSided ? side == LandscapeSide.B ? "b" : "a" : "");
-        return FanPictures.ContainsKey(key) ? key : null;
+        return SvgAssets.Exists($"fan-landscapes/{key}.svg") ? key : null;
     }
 
     // Raised to clear the spade mark, as the Mermaids' Coral Reef (the picture sits at the same height with or without it).
@@ -63,7 +63,7 @@ public static partial class LandscapeArt
         svg.Translate(0, -fit.Lift);
         svg.Scale(2 / ArtSize, 2 / ArtSize);
         svg.Translate(-ArtSize / 2, -ArtSize / 2);
-        svg.Raw($"<g fill=\"none\">{FanPictures[key]}</g>");
+        svg.Raw($"<g fill=\"none\">{SvgAssets.ReadInner($"fan-landscapes/{key}.svg")}</g>");
         svg.Restore();
         svg.Restore();
         if (spadeMark)

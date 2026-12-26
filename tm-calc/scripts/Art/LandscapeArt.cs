@@ -22,6 +22,8 @@ namespace TMCalc;
 // keeps to at least a pixel.
 public static partial class LandscapeArt
 {
+    private const float ArtSize = 94f;
+
     // A faction's token, `size` pixels across (made once per faction, size and marks, then reused). marks: false
     // leaves out what the landscape needs (once it is placed); the picture stays where it is.
     public static Texture2D Token(Faction faction, int size, bool marks = true) =>
@@ -60,7 +62,7 @@ public static partial class LandscapeArt
         svg.Translate(0, -fit.Lift);
         svg.Scale(2 / ArtSize, 2 / ArtSize);
         svg.Translate(-ArtSize / 2, -ArtSize / 2);
-        svg.Raw($"<g fill=\"none\">{Pictures[faction]}</g>"); // fill none: as on the art's own <svg> element
+        svg.Raw($"<g fill=\"none\">{SvgAssets.ReadInner($"landscapes/{faction.ToString().ToLowerInvariant()}.svg")}</g>"); // fill none: as on the art's own <svg> element
         svg.Restore();
         svg.Restore();
         if (marks && Marks.TryGetValue(faction, out string[] mark))
