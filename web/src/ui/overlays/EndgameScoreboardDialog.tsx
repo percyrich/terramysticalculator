@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { factionPortraitUrl, PLAYER_COLORS, type IconId } from '@art/index';
 import { factionName, isInGame, playerColor, playerOf, type StatTable } from '@core/index';
 import {
@@ -12,17 +12,20 @@ import {
 import { IconSvg } from '@ui/primitives';
 import { ModalDialog } from './ModalDialog';
 
+const LazyAnalysisCharts = lazy(() => import('./AnalysisCharts'));
+
 export interface EndgameScoreboardDialogProps {
   readonly historyStore?: HistoryStore;
   readonly interactionStore?: InteractionStore;
 }
 
-type ScoreTab = 'vps' | 'actions' | 'resources';
+type ScoreTab = 'vps' | 'actions' | 'resources' | 'charts';
 
 const TABS: readonly { readonly id: ScoreTab; readonly label: string; readonly icon: IconId }[] = [
   { id: 'vps', label: 'VPs', icon: 'points' },
   { id: 'actions', label: 'Actions', icon: 'actionOctagon' },
   { id: 'resources', label: 'Resources', icon: 'coin' },
+  { id: 'charts', label: 'Charts', icon: 'points' },
 ];
 
 function ordinal(place: number): string {
@@ -74,13 +77,14 @@ export function EndgameScoreboardDialog({
     interactionStore.setOverlay('none');
   };
 
-  const activeTable: StatTable | null = stats
-    ? activeTab === 'vps'
-      ? stats.victoryPoints
-      : activeTab === 'actions'
-        ? stats.actions
-        : stats.resources
-    : null;
+  const activeTable: StatTable | null =
+    stats && activeTab !== 'charts'
+      ? activeTab === 'vps'
+        ? stats.victoryPoints
+        : activeTab === 'actions'
+          ? stats.actions
+          : stats.resources
+      : null;
 
   return (
     <ModalDialog
@@ -89,7 +93,11 @@ export function EndgameScoreboardDialog({
       onClose={handleClose}
       widthClass="w-[min(96vw,64rem)]"
       headerExtra={
-        <div role="tablist" aria-label="Scoreboard categories" className="flex items-center gap-1">
+        <div
+          role="tablist"
+          aria-label="Scoreboard categories"
+          className="flex flex-wrap items-center gap-1"
+        >
           {TABS.map((tab) => {
             const selected = activeTab === tab.id;
             return (
@@ -111,7 +119,19 @@ export function EndgameScoreboardDialog({
         </div>
       }
     >
-      {stats && activeTable && stats.factions.length > 0 ? (
+      {activeTab === 'charts' ? (
+        <Suspense
+          fallback={
+            <div className="tm-sunken rounded p-4 text-sm text-[#a9b9c8]">Loading charts…</div>
+          }
+        >
+          <LazyAnalysisCharts
+            historyStore={historyStore}
+            interactionStore={interactionStore}
+            onJump={handleClose}
+          />
+        </Suspense>
+      ) : stats && activeTable && stats.factions.length > 0 ? (
         <div className="tm-sunken overflow-x-auto p-2">
           <table className="w-full border-collapse text-xs">
             <caption className="mb-2 text-left text-xs font-semibold text-[#a9b9c8]">

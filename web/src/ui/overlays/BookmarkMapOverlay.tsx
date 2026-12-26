@@ -83,7 +83,14 @@ export function BookmarkMapOverlay({
 
   if (interaction.activeOverlay !== 'map') return null;
 
-  const { historyMap, hasGameLine, activeLineIsGameLine } = history;
+  const { historyMap, hasGameLine, activeLineIsGameLine, state } = history;
+  const canShowCharts =
+    state.players.length > 0 &&
+    (state.round >= 1 ||
+      state.phase === 'Playing' ||
+      state.phase === 'RoundEndSpades' ||
+      state.phase === 'Finished');
+  const canShareGame = history.canUndo || history.canRedo || state.phase !== 'ChoosingGame';
   const layout = buildGraphLayout(historyMap.vertices);
   const close = () => interactionStore.setOverlay('none');
 
@@ -315,6 +322,25 @@ export function BookmarkMapOverlay({
               >
                 Load (.tmcalc)
               </button>
+
+              <button
+                type="button"
+                onClick={() => interactionStore.setOverlay('share')}
+                disabled={!canShareGame}
+                className="tm-stone-key px-2.5 py-1 text-xs"
+              >
+                Share Link
+              </button>
+
+              {canShowCharts && (
+                <button
+                  type="button"
+                  onClick={() => interactionStore.setOverlay('charts')}
+                  className="tm-stone-key px-2.5 py-1 text-xs"
+                >
+                  Charts
+                </button>
+              )}
 
               <button
                 type="button"

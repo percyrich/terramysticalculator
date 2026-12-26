@@ -1,3 +1,4 @@
+export * from './analysis-series';
 export * from './end-game';
 export * from './final-scoring';
 export * from './game-log';

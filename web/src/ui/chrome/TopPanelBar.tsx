@@ -50,8 +50,10 @@ import {
   type HistoryStore,
   type InteractionStore,
 } from '@store/index';
+import { runViewTransition } from '@ui/animations';
 import { PlayerButton } from '@ui/panels';
 import { IconSvg } from '@ui/primitives';
+import { TabletopControls } from './TabletopControls';
 
 export interface TopPanelBarProps {
   readonly historyStore?: HistoryStore;
@@ -126,6 +128,13 @@ export function TopPanelBar({
       : gameOptionsOf(state).calculator;
   const activePlayMode: PlayMode =
     state.phase === 'ChoosingGame' ? interaction.setupDraft.startingMode : state.mode;
+  const canShareGame = history.canUndo || history.canRedo || state.phase !== 'ChoosingGame';
+  const canShowCharts =
+    state.players.length > 0 &&
+    (state.round >= 1 ||
+      state.phase === 'Playing' ||
+      state.phase === 'RoundEndSpades' ||
+      state.phase === 'Finished');
 
   const handleUndo = useCallback(() => {
     const curInteraction = interactionStore.getSnapshot();
@@ -256,6 +265,20 @@ export function TopPanelBar({
       return;
     }
 
+    const isSetupTransition =
+      state.phase === 'ChoosingGame' ||
+      state.phase === 'ChoosingRoundTiles' ||
+      state.phase === 'ChoosingPassTiles' ||
+      state.phase === 'ChoosingFactions';
+
+    if (isSetupTransition) {
+      runViewTransition(() => {
+        historyStore.dispatch(stepAction);
+        interactionStore.clearTransient();
+      });
+      return;
+    }
+
     historyStore.dispatch(stepAction);
     interactionStore.clearTransient();
   };
@@ -268,7 +291,7 @@ export function TopPanelBar({
     historyStore.dispatch({ $type: 'SetMode', mode });
   };
 
-  const toggleOverlay = (target: 'log' | 'map') => {
+  const toggleOverlay = (target: 'log' | 'map' | 'charts' | 'share') => {
     interactionStore.setOverlay(interaction.activeOverlay === target ? 'none' : target);
   };
 
@@ -436,208 +459,274 @@ export function TopPanelBar({
   const purpleBottom = shadeColor(POWER_PURPLE, -0.22);
 
   return (
-    <header
-      className={`tm-stone-frame flex flex-wrap items-center gap-1.5 px-2 py-1 xl:gap-2 xl:px-2.5 xl:py-1.5 ${className}`}
-    >
-      {/* Left circular sunken socket with purple PlayerButton */}
-      <div className="tm-sunken flex h-12 w-12 shrink-0 items-center justify-center rounded-full p-1">
-        {inSetupWithIssues ? (
-          <button
-            type="button"
-            onClick={handleStepClick}
-            aria-label={`Check setup issues (${setupIssuesList.length} remaining)`}
-            title={`Show next setup issue (${setupIssuesList.length} remaining)`}
-            className="tm-subtle-pulse relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border-0 p-0 select-none"
-            style={{
-              width: 40,
-              height: 40,
-              minWidth: 40,
-              minHeight: 40,
-              background: `linear-gradient(180deg, ${purpleTop} 0%, ${POWER_PURPLE} 50%, ${purpleBottom} 100%)`,
-              boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 0 0 1.5px ${purpleEdge}, 0 2px 6px rgba(0,0,0,0.55)`,
-            }}
-          >
-            <span
-              className="flex items-center justify-center rounded-full"
+    <header className={`tm-stone-frame flex flex-col gap-1.5 px-2 py-1.5 xl:px-2.5 ${className}`}>
+      {/* Row 1: Step button + full-width 2-line Round Status / Latest Log display */}
+      <div className="flex min-w-0 items-center gap-1.5 xl:gap-2">
+        {/* Left circular sunken socket with purple PlayerButton */}
+        <div className="tm-sunken flex h-12 w-12 shrink-0 items-center justify-center rounded-full p-1">
+          {inSetupWithIssues ? (
+            <button
+              type="button"
+              onClick={handleStepClick}
+              aria-label={`Check setup issues (${setupIssuesList.length} remaining)`}
+              title={`Show next setup issue (${setupIssuesList.length} remaining)`}
+              className="tm-subtle-pulse relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border-0 p-0 select-none"
               style={{
-                width: 27,
-                height: 27,
-                background: 'radial-gradient(circle at 35% 30%, #1d2834 0%, #0f161f 100%)',
-                boxShadow: `inset 0 2px 4px rgba(0,0,0,0.7), 0 0 0 1px ${purpleEdge}`,
+                width: 40,
+                height: 40,
+                minWidth: 40,
+                minHeight: 40,
+                background: `linear-gradient(180deg, ${purpleTop} 0%, ${POWER_PURPLE} 50%, ${purpleBottom} 100%)`,
+                boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 0 0 1.5px ${purpleEdge}, 0 2px 6px rgba(0,0,0,0.55)`,
               }}
             >
-              <span className="flex items-center gap-[3px]" aria-hidden="true">
-                <span
-                  className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
-                  style={{ animationDelay: '0ms' }}
-                />
-                <span
-                  className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
-                  style={{ animationDelay: '200ms' }}
-                />
-                <span
-                  className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
-                  style={{ animationDelay: '400ms' }}
-                />
+              <span
+                className="flex items-center justify-center rounded-full"
+                style={{
+                  width: 27,
+                  height: 27,
+                  background: 'radial-gradient(circle at 35% 30%, #1d2834 0%, #0f161f 100%)',
+                  boxShadow: `inset 0 2px 4px rgba(0,0,0,0.7), 0 0 0 1px ${purpleEdge}`,
+                }}
+              >
+                <span className="flex items-center gap-[3px]" aria-hidden="true">
+                  <span
+                    className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
+                    style={{ animationDelay: '0ms' }}
+                  />
+                  <span
+                    className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
+                    style={{ animationDelay: '200ms' }}
+                  />
+                  <span
+                    className="tm-waiting-dot block h-1.5 w-1.5 rounded-full bg-[#d8e3ee]"
+                    style={{ animationDelay: '400ms' }}
+                  />
+                </span>
               </span>
-            </span>
+            </button>
+          ) : (
+            <PlayerButton
+              mode={stepMode}
+              ringColor={POWER_PURPLE}
+              size={40}
+              label={
+                stepAction === 'openEndgame'
+                  ? 'Open endgame scoreboard'
+                  : emberFlowActive
+                    ? 'Confirm lava flow'
+                    : 'Confirm current step'
+              }
+              onClick={stepAction !== null || emberFlowActive ? handleStepClick : undefined}
+            />
+          )}
+        </div>
+
+        {/* Sunken 2-line display (Instruction + Latest Log Line) + Log Button */}
+        <div className="tm-sunken flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 xl:gap-2 xl:px-2.5">
+          <div className="min-w-0 flex-1">
+            <div
+              aria-live="polite"
+              className={`line-clamp-2 text-xs leading-snug font-semibold sm:truncate sm:text-[13px] xl:text-sm ${
+                isItalicMessage ? 'text-[#f0d27a] italic' : ''
+              }`}
+              style={{ color: isItalicMessage ? undefined : TOP_PANEL_MESSAGE_COLOR }}
+              title={instructionText}
+            >
+              {instructionText || '\u00A0'}
+            </div>
+            <div className="my-0.5 h-px w-full bg-[#3f5567]/45" />
+            <div
+              className="truncate text-xs leading-snug"
+              style={{ color: TOP_PANEL_LOG_COLOR }}
+              title={latestLogLine?.text ?? ''}
+            >
+              {latestLogLine ? (
+                latestLogLine.parts.map((part, idx) => (
+                  <span key={idx}>
+                    {idx > 0 && <span className="text-[#6f8aa4]">{LOG_SEPARATOR}</span>}
+                    <span style={{ color: partColor(state, part) }}>{part.text}</span>
+                  </span>
+                ))
+              ) : (
+                <span>Session start</span>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => toggleOverlay('log')}
+            aria-pressed={interaction.activeOverlay === 'log'}
+            className={`tm-stone-key shrink-0 px-1.5 py-1 text-xs sm:px-2 ${
+              interaction.activeOverlay === 'log' ? 'tm-glow-yellow' : ''
+            }`}
+            title="Game Log (L)"
+          >
+            <IconSvg id="log" size={18} />
+            <span className="hidden sm:inline">Log</span>
           </button>
-        ) : (
-          <PlayerButton
-            mode={stepMode}
-            ringColor={POWER_PURPLE}
-            size={40}
-            label={
-              stepAction === 'openEndgame'
-                ? 'Open endgame scoreboard'
-                : emberFlowActive
-                  ? 'Confirm lava flow'
-                  : 'Confirm current step'
-            }
-            onClick={stepAction !== null || emberFlowActive ? handleStepClick : undefined}
-          />
+        </div>
+      </div>
+
+      {/* Row 2: Control buttons (History, Share, Charts, Import, Tabletop) + Rules strictness */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 xl:gap-2">
+        {/* Sunken History Keys Section */}
+        <div className="tm-sunken flex shrink-0 flex-wrap items-center gap-1 p-1">
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={!canUndo}
+            className="tm-stone-key px-1.5 py-1 xl:px-2"
+            aria-label="Undo"
+            title="Undo (Ctrl+Z)"
+          >
+            <IconSvg id="undo" size={18} />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRedo}
+            disabled={!canRedo}
+            className="tm-stone-key px-1.5 py-1 xl:px-2"
+            aria-label="Redo"
+            title="Redo (Ctrl+Y)"
+          >
+            <IconSvg id="redo" size={18} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (currentEntry) {
+                historyStore.toggleBookmark(currentEntry.position);
+              }
+            }}
+            disabled={!history.canBookmark && !isBookmarked}
+            className="tm-stone-key px-1.5 py-1 xl:px-2"
+            aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
+            aria-pressed={isBookmarked}
+            title={isBookmarked ? 'Remove bookmark (B)' : 'Bookmark position (B)'}
+            style={isBookmarked ? { borderColor: BOOKMARK_GOLD } : undefined}
+          >
+            <IconSvg id={isBookmarked ? 'bookmarkFilled' : 'bookmark'} size={18} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleOverlay('map')}
+            aria-pressed={interaction.activeOverlay === 'map'}
+            className={`tm-stone-key px-1.5 py-1 xl:px-2 ${
+              interaction.activeOverlay === 'map' ? 'tm-glow-yellow' : ''
+            }`}
+            aria-label="Bookmark Map"
+            title="Bookmark Map & Save/Load (M)"
+          >
+            <IconSvg id="map" size={18} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleOverlay('share')}
+            disabled={!canShareGame}
+            aria-pressed={interaction.activeOverlay === 'share'}
+            className={`tm-stone-key px-1.5 py-1 text-xs xl:px-2 ${
+              interaction.activeOverlay === 'share' ? 'tm-glow-yellow' : ''
+            }`}
+            aria-label="Share game link"
+            title="Share game link (#g=…) or .tmcalc file"
+          >
+            <svg
+              viewBox="0 0 20 20"
+              width={16}
+              height={16}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx={14.5} cy={4.5} r={2.25} />
+              <circle cx={5.5} cy={10} r={2.25} />
+              <circle cx={14.5} cy={15.5} r={2.25} />
+              <path d="M7.5 8.9 12.5 5.6M7.5 11.1l5 3.3" />
+            </svg>
+            <span className="hidden lg:inline">Share</span>
+          </button>
+
+          {canShowCharts && (
+            <button
+              type="button"
+              onClick={() => toggleOverlay('charts')}
+              aria-pressed={interaction.activeOverlay === 'charts'}
+              className={`tm-stone-key px-1.5 py-1 text-xs xl:px-2 ${
+                interaction.activeOverlay === 'charts' ? 'tm-glow-yellow' : ''
+              }`}
+              aria-label="Analysis Charts"
+              title="View VP trajectory & economy charts"
+            >
+              <svg
+                viewBox="0 0 20 20"
+                width={16}
+                height={16}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 16.5h14" />
+                <path d="M4.5 13 8 9l3.2 2.5L15.5 5" />
+                <circle cx={15.5} cy={5} r={1.2} fill="currentColor" stroke="none" />
+              </svg>
+              <span className="hidden lg:inline">Charts</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => interactionStore.setOverlay('import')}
+            className="tm-stone-key px-1.5 py-1 text-xs xl:px-2"
+            aria-label="Import game or save"
+            title="Import BGA/Snellman JSON or .tmcalc save (Ctrl+O to open file directly)"
+          >
+            <span className="hidden md:inline">Import</span>
+            <span className="md:hidden">IO</span>
+          </button>
+
+          <TabletopControls />
+        </div>
+
+        {/* Right Rules Tab (3-notch Strict / Lenient / Free segmented control) */}
+        {!isCalculator && (
+          <div
+            role="group"
+            aria-label="Rules strictness"
+            className="tm-sunken ml-auto flex shrink-0 items-center gap-0.5 p-1"
+          >
+            {PLAY_MODES.map((mode) => {
+              const selected = activePlayMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => handleModeChange(mode)}
+                  aria-pressed={selected}
+                  className={`rounded px-1.5 py-1 text-xs font-bold transition-colors xl:px-2 ${
+                    selected
+                      ? 'bg-[#566f86] text-[#f2f6f9] shadow-inner ring-1 ring-[#f0d27a]/70'
+                      : 'bg-transparent text-[#9eb1c4] hover:text-[#f2f6f9]'
+                  }`}
+                >
+                  {mode}
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
-
-      {/* Sunken 2-line display (Instruction + Latest Log Line) + Log Button */}
-      <div className="tm-sunken flex min-w-[180px] flex-1 items-center gap-1.5 px-2 py-1 sm:min-w-[240px] xl:gap-2 xl:px-2.5">
-        <div className="min-w-0 flex-1">
-          <div
-            aria-live="polite"
-            className={`line-clamp-2 text-xs leading-snug font-semibold sm:truncate sm:text-[13px] xl:text-sm ${
-              isItalicMessage ? 'text-[#f0d27a] italic' : ''
-            }`}
-            style={{ color: isItalicMessage ? undefined : TOP_PANEL_MESSAGE_COLOR }}
-            title={instructionText}
-          >
-            {instructionText || '\u00A0'}
-          </div>
-          <div className="my-0.5 h-px w-full bg-[#3f5567]/45" />
-          <div
-            className="truncate text-xs leading-snug"
-            style={{ color: TOP_PANEL_LOG_COLOR }}
-            title={latestLogLine?.text ?? ''}
-          >
-            {latestLogLine ? (
-              latestLogLine.parts.map((part, idx) => (
-                <span key={idx}>
-                  {idx > 0 && <span className="text-[#6f8aa4]">{LOG_SEPARATOR}</span>}
-                  <span style={{ color: partColor(state, part) }}>{part.text}</span>
-                </span>
-              ))
-            ) : (
-              <span>Session start</span>
-            )}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => toggleOverlay('log')}
-          aria-pressed={interaction.activeOverlay === 'log'}
-          className={`tm-stone-key shrink-0 px-1.5 py-1 text-xs xl:px-2 ${
-            interaction.activeOverlay === 'log' ? 'tm-glow-yellow' : ''
-          }`}
-          title="Game Log (L)"
-        >
-          <IconSvg id="log" size={18} />
-          <span className="hidden xl:inline">Log</span>
-        </button>
-      </div>
-
-      {/* Sunken History Keys Section */}
-      <div className="tm-sunken flex shrink-0 flex-wrap items-center gap-1 p-1">
-        <button
-          type="button"
-          onClick={handleUndo}
-          disabled={!canUndo}
-          className="tm-stone-key px-1.5 py-1 xl:px-2"
-          aria-label="Undo"
-          title="Undo (Ctrl+Z)"
-        >
-          <IconSvg id="undo" size={18} />
-        </button>
-
-        <button
-          type="button"
-          onClick={handleRedo}
-          disabled={!canRedo}
-          className="tm-stone-key px-1.5 py-1 xl:px-2"
-          aria-label="Redo"
-          title="Redo (Ctrl+Y)"
-        >
-          <IconSvg id="redo" size={18} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (currentEntry) {
-              historyStore.toggleBookmark(currentEntry.position);
-            }
-          }}
-          disabled={!history.canBookmark && !isBookmarked}
-          className="tm-stone-key px-1.5 py-1 xl:px-2"
-          aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
-          aria-pressed={isBookmarked}
-          title={isBookmarked ? 'Remove bookmark (B)' : 'Bookmark position (B)'}
-          style={isBookmarked ? { borderColor: BOOKMARK_GOLD } : undefined}
-        >
-          <IconSvg id={isBookmarked ? 'bookmarkFilled' : 'bookmark'} size={18} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => toggleOverlay('map')}
-          aria-pressed={interaction.activeOverlay === 'map'}
-          className={`tm-stone-key px-1.5 py-1 xl:px-2 ${
-            interaction.activeOverlay === 'map' ? 'tm-glow-yellow' : ''
-          }`}
-          aria-label="Bookmark Map"
-          title="Bookmark Map & Save/Load (M)"
-        >
-          <IconSvg id="map" size={18} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => interactionStore.setOverlay('import')}
-          className="tm-stone-key px-1.5 py-1 text-xs xl:px-2"
-          aria-label="Import game or save"
-          title="Import BGA/Snellman JSON or .tmcalc save (Ctrl+O to open file directly)"
-        >
-          <span className="hidden md:inline">Import</span>
-          <span className="md:hidden">IO</span>
-        </button>
-      </div>
-
-      {/* Right Rules Tab (3-notch Strict / Lenient / Free segmented control) */}
-      {!isCalculator && (
-        <div
-          role="group"
-          aria-label="Rules strictness"
-          className="tm-sunken flex shrink-0 items-center gap-0.5 p-1"
-        >
-          {PLAY_MODES.map((mode) => {
-            const selected = activePlayMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => handleModeChange(mode)}
-                aria-pressed={selected}
-                className={`rounded px-1.5 py-1 text-xs font-bold transition-colors xl:px-2 ${
-                  selected
-                    ? 'bg-[#566f86] text-[#f2f6f9] shadow-inner ring-1 ring-[#f0d27a]/70'
-                    : 'bg-transparent text-[#9eb1c4] hover:text-[#f2f6f9]'
-                }`}
-              >
-                {mode}
-              </button>
-            );
-          })}
-        </div>
-      )}
     </header>
   );
 }

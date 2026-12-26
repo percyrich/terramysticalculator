@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BOWL_EDGES, BOWL_FILLS } from '@art/index';
 import { applyMove, type GameState, type Move, type PlayerState } from '@core/index';
 import type { HistoryStore } from '@store/index';
-import { animAnchorBowl1, animAnchorBowl3 } from '@ui/anim-anchors';
+import { animAnchorBowl1, animAnchorBowl2, animAnchorBowl3 } from '@ui/anim-anchors';
 
 export interface PlayerPowerBowlsProps {
   readonly player: PlayerState;
@@ -44,7 +44,7 @@ export function PlayerPowerBowls({
       bowlNum: 2 as const,
       count: player.power.bowl2,
       idx: 1,
-      anchor: undefined,
+      anchor: animAnchorBowl2(player.faction),
       onClick: isSettingUp
         ? () =>
             historyStore.dispatch({

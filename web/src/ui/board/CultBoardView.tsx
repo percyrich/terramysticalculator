@@ -29,7 +29,12 @@ import {
   useHistoryStore,
   useInteractionStore,
 } from '@store/index';
-import { animAnchorCultTrack, animAnchorMarker, animAnchorPriestSlot } from '@ui/anim-anchors';
+import {
+  animAnchorCultPadlock,
+  animAnchorCultTrack,
+  animAnchorMarker,
+  animAnchorPriestSlot,
+} from '@ui/anim-anchors';
 import { PieceSvg } from '@ui/primitives';
 
 export interface CultBoardViewProps {
@@ -432,7 +437,10 @@ export function CultBoardView({ compact = false, className = '' }: CultBoardView
                     const occupants = factionsOnStep(state, track, step);
 
                     return (
-                      <g key={step}>
+                      <g
+                        key={step}
+                        data-anim-anchor={step === 10 ? animAnchorCultPadlock(track) : undefined}
+                      >
                         {/* Step well */}
                         <rect
                           x={r.x + 2}

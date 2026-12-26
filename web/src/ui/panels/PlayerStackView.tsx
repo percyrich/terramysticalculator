@@ -9,7 +9,8 @@ import {
   type HistoryStore,
   type InteractionStore,
 } from '@store/index';
-import { animAnchorPlayerBoardStack } from '@ui/anim-anchors';
+import { animAnchorPanel, animAnchorPlayerBoardStack } from '@ui/anim-anchors';
+import { runViewTransition } from '@ui/animations';
 import { CalculatorGainBar } from './CalculatorGainBar';
 import { LandscapeChoiceDialog } from './LandscapeChoiceDialog';
 import { NeutralBankPanel } from './NeutralBankPanel';
@@ -65,13 +66,29 @@ export function PlayerStackView({
       return;
     }
 
+    const panelAnchor = animAnchorPanel(faction);
+    const panelEl =
+      typeof document !== 'undefined'
+        ? document.querySelector<HTMLElement>(`[data-anim-anchor="${CSS.escape(panelAnchor)}"]`)
+        : null;
+
     if ((state.phase === 'SettingUp' || isPlanning(state)) && !isInspected) {
-      historyStore.dispatch({ $type: 'SelectFaction', faction });
-      interactionStore.inspectFaction(null);
+      runViewTransition(
+        () => {
+          historyStore.dispatch({ $type: 'SelectFaction', faction });
+          interactionStore.inspectFaction(null);
+        },
+        { transitionEl: panelEl, transitionName: 'tm-inspect-panel' },
+      );
       return;
     }
 
-    interactionStore.inspectFaction(isInspected ? null : faction);
+    runViewTransition(
+      () => {
+        interactionStore.inspectFaction(isInspected ? null : faction);
+      },
+      { transitionEl: panelEl, transitionName: 'tm-inspect-panel' },
+    );
   };
 
   return (

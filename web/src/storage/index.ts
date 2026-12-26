@@ -35,3 +35,15 @@ export {
   type SavedLocalFile,
   type SaveLocalFileOptions,
 } from './file-io';
+export {
+  buildShareUrl,
+  decodeShareHash,
+  encodeShareHash,
+  hasAlternateBranches,
+  SHARE_FORMAT_VERSION,
+  SHARE_HASH_PREFIX,
+  type LocationLike,
+  type ShareDecodeResult,
+  type ShareEncodeOptions,
+  type ShareEncodeResult,
+} from './share-link';

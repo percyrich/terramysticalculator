@@ -7,7 +7,12 @@ import {
   useInteractionStore,
 } from '@store/index';
 import { animAnchorMapArea } from '@ui/anim-anchors';
-import { GatheringLightLayer, usePieceSlides, useSetupChoreography } from '@ui/animations';
+import {
+  GatheringLightLayer,
+  useBoardFeedback,
+  usePieceSlides,
+  useSetupChoreography,
+} from '@ui/animations';
 import {
   ColorWheelOverlay,
   CultBoardView,
@@ -15,7 +20,7 @@ import {
   HexMapView,
   type ColorWheelMode,
 } from '@ui/board';
-import { GlobalFileDropHandler, PwaUpdateBanner, TopPanelBar } from '@ui/chrome';
+import { GlobalFileDropHandler, PwaUpdateBanner, SharedGameBanner, TopPanelBar } from '@ui/chrome';
 import { PlayerStackView } from '@ui/panels';
 import { FactionSelectScreen } from '@ui/setup/FactionSelectScreen';
 import { GameSelectScreen } from '@ui/setup/GameSelectScreen';
@@ -52,6 +57,12 @@ const NotesDialog = lazy(() =>
 const BookmarkletDialog = lazy(() =>
   import('@ui/overlays/BookmarkletDialog').then((m) => ({ default: m.BookmarkletDialog })),
 );
+const ChartsOverlay = lazy(() =>
+  import('@ui/overlays/ChartsOverlay').then((m) => ({ default: m.ChartsOverlay })),
+);
+const ShareLinkDialog = lazy(() =>
+  import('@ui/overlays/ShareLinkDialog').then((m) => ({ default: m.ShareLinkDialog })),
+);
 
 export function App() {
   const history = useHistoryStore(defaultHistoryStore);
@@ -61,15 +72,65 @@ export function App() {
   const prevRevisionRef = useRef(history.revision);
   const isDragging = interaction.drag?.isDragging === true;
 
-  // Smooth FLIP slides for moved pieces and bridges, plus setup tile-flight & screen fades.
+  // Smooth FLIP slides for moved pieces and bridges, setup tile-flight & screen fades,
+  // plus power bowl / cult track / town burst feedback and optional tabletop audio cues.
   usePieceSlides();
   useSetupChoreography();
+  useBoardFeedback();
 
-  // Restore IndexedDB autosave on first mount (unless ?fresh=1 is present).
+  // Restore shared `#g=...` hash link (takes precedence over IndexedDB autosave without
+  // overwriting it until a new move is made), or restore IndexedDB autosave unless `?fresh=1`.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('fresh') === '1') return;
-    void defaultHistoryStore.restoreAutosave();
+    let cancelled = false;
+
+    const loadSharedHash = async (hash: string): Promise<boolean> => {
+      if (!hash.startsWith('#g=')) return false;
+      try {
+        const { decodeShareHash } = await import('@storage/share-link');
+        const decoded = await decodeShareHash(hash);
+        if (cancelled) return true;
+        if (!decoded.ok || decoded.historyData === null) {
+          defaultHistoryStore.showNote(decoded.error ?? 'Could not decode shared game link.');
+          return true;
+        }
+        const outcome = defaultHistoryStore.loadHistoryData(decoded.historyData, {
+          skipAutosave: true,
+          sharedGame: true,
+        });
+        defaultInteractionStore.clearTransient();
+        if (!outcome.warning) {
+          defaultHistoryStore.showNote('Loaded shared game from link.');
+        }
+        return true;
+      } catch (err) {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : String(err);
+          defaultHistoryStore.showNote(`Could not decode shared game link: ${msg}`);
+        }
+        return true;
+      }
+    };
+
+    void (async () => {
+      if (window.location.hash.startsWith('#g=')) {
+        await loadSharedHash(window.location.hash);
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('fresh') === '1') return;
+      await defaultHistoryStore.restoreAutosave();
+    })();
+
+    const onHashChange = () => {
+      if (window.location.hash.startsWith('#g=')) {
+        void loadSharedHash(window.location.hash);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   // Prevent iOS Safari rubber-band scrolling ONLY while a piece drag is actively in progress.
@@ -202,6 +263,7 @@ export function App() {
       {/* Full-screen setup phases (ChoosingGame / ChoosingMap): TopPanel centered over setup */}
       {isFullScreenSetup ? (
         <div className="mx-auto flex w-full max-w-[1920px] min-w-0 flex-1 flex-col gap-3">
+          <SharedGameBanner />
           <header className="mx-auto w-full max-w-[1040px]">
             <TopPanelBar />
           </header>
@@ -217,6 +279,7 @@ export function App() {
         </div>
       ) : (
         <div className="mx-auto flex w-full max-w-[1920px] min-w-0 flex-1 flex-col gap-2">
+          <SharedGameBanner />
           {/* Sticky mobile switcher for narrow iPhone screens */}
           {showPlayerPanels && (
             <nav
@@ -334,6 +397,8 @@ export function App() {
         {interaction.activeOverlay === 'endgame' && <EndgameScoreboardDialog />}
         {interaction.activeOverlay === 'import' && <ImportJsonDialog />}
         {interaction.activeOverlay === 'bookmarklet' && <BookmarkletDialog />}
+        {interaction.activeOverlay === 'charts' && <ChartsOverlay />}
+        {interaction.activeOverlay === 'share' && <ShareLinkDialog />}
       </Suspense>
     </div>
   );

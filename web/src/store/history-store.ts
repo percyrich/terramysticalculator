@@ -17,6 +17,7 @@ import {
   type GameLineStatus,
   type GameState,
   type GameStats,
+  type HistoryData,
   type HistoryMap,
   type Issue,
   type LogEntry,
@@ -54,6 +55,7 @@ export interface HistorySnapshot {
   readonly autosaveState: AutosaveState;
   readonly activeFileName: string | null;
   readonly hasFileHandle: boolean;
+  readonly sharedGameLoaded: boolean;
   readonly revision: number;
   readonly lastTransition: HistoryTransition | null;
 }
@@ -61,6 +63,11 @@ export interface HistorySnapshot {
 export interface LoadSaveOptions {
   readonly handle?: FileSystemFileHandleLike | null;
   readonly fileName?: string | null;
+}
+
+export interface LoadHistoryOptions extends LoadSaveOptions {
+  readonly skipAutosave?: boolean;
+  readonly sharedGame?: boolean;
 }
 
 export interface LoadSaveOutcome {
@@ -106,6 +113,7 @@ export class HistoryStore {
   private autosaveState: AutosaveState = 'idle';
   private activeFileHandle: FileSystemFileHandleLike | null = null;
   private activeFileName: string | null = null;
+  private sharedGameLoaded = false;
   private revision = 0;
   private lastTransition: HistoryTransition | null = null;
 
@@ -145,6 +153,7 @@ export class HistoryStore {
     }
 
     if (result.accepted) {
+      this.sharedGameLoaded = false;
       this.scheduleAutosave();
       this.recordTransition('dispatch', before, this.history.current, move, result.events);
     }
@@ -251,6 +260,7 @@ export class HistoryStore {
     this.autosaveState = 'idle';
     this.activeFileHandle = null;
     this.activeFileName = null;
+    this.sharedGameLoaded = false;
     this.clearNoteTimer();
     this.note = null;
     this.prompt = null;
@@ -299,6 +309,46 @@ export class HistoryStore {
     this.emit();
   }
 
+  dismissSharedBanner(): void {
+    if (!this.sharedGameLoaded) return;
+    this.sharedGameLoaded = false;
+    this.emit();
+  }
+
+  exportHistoryData(): HistoryData {
+    return this.history.export();
+  }
+
+  loadHistoryData(data: HistoryData, options: LoadHistoryOptions = {}): LoadSaveOutcome {
+    const { history, problem } = History.import(data, createInitialState());
+    const before = this.history.current;
+    this.history = history;
+    this.lastIssues = [];
+    this.prompt = null;
+    this.activeFileHandle = options.handle ?? null;
+    this.activeFileName = options.fileName ?? options.handle?.name ?? null;
+    this.sharedGameLoaded = options.sharedGame === true;
+    this.recordTransition('load', before, this.history.current, null, []);
+
+    let warning: string | null = null;
+    if (problem !== null) {
+      const desc = describeMove(problem.before, problem.move, [], problem.before);
+      warning = `Loaded game, but stopped at a move the rules refuse: ${desc} (${problem.reason})`;
+      this.setNoteInternal(warning, this.defaultNoteDurationMs);
+    }
+
+    if (options.skipAutosave) {
+      this.cancelAutosaveTimer();
+      this.autosaveSequence++;
+      this.autosaveState = 'idle';
+    } else {
+      this.scheduleAutosave();
+    }
+
+    this.emit();
+    return { ok: true, error: null, warning };
+  }
+
   exportSaveJson(): string {
     return saveGameToJson(this.history);
   }
@@ -319,6 +369,7 @@ export class HistoryStore {
     this.prompt = null;
     this.activeFileHandle = options.handle ?? null;
     this.activeFileName = options.fileName ?? options.handle?.name ?? null;
+    this.sharedGameLoaded = false;
     this.recordTransition('load', before, this.history.current, null, []);
 
     let warning: string | null = null;
@@ -347,6 +398,7 @@ export class HistoryStore {
       this.prompt = null;
       this.activeFileHandle = options.handle ?? null;
       this.activeFileName = options.fileName ?? options.handle?.name ?? null;
+      this.sharedGameLoaded = false;
       this.recordTransition('load', before, this.history.current, null, []);
       if (asSave.problem !== null) {
         const desc = describeMove(
@@ -386,6 +438,7 @@ export class HistoryStore {
     // Imported BGA/Snellman JSON does not become an in-place .tmcalc save path.
     this.activeFileHandle = null;
     this.activeFileName = null;
+    this.sharedGameLoaded = false;
     this.recordTransition('load', before, this.history.current, null, []);
     this.scheduleAutosave();
     this.emit();
@@ -412,6 +465,7 @@ export class HistoryStore {
       this.history = loaded.history;
       this.lastIssues = [];
       this.prompt = null;
+      this.sharedGameLoaded = false;
       this.autosaveState = 'saved';
       this.recordTransition('load', before, this.history.current, null, []);
       this.emit();
@@ -555,6 +609,7 @@ export class HistoryStore {
       autosaveState: this.autosaveState,
       activeFileName: this.activeFileName,
       hasFileHandle: this.activeFileHandle !== null,
+      sharedGameLoaded: this.sharedGameLoaded,
       revision: this.revision,
       lastTransition: this.lastTransition,
     });

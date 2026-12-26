@@ -8,6 +8,7 @@ import {
   useInteractionStore,
 } from '@store/index';
 import { animAnchorSetupScreen } from '@ui/anim-anchors';
+import { runViewTransition } from '@ui/animations';
 import { IconSvg } from '@ui/primitives';
 
 export interface GameSelectScreenProps {
@@ -33,12 +34,14 @@ export function GameSelectScreen({ className = '' }: GameSelectScreenProps) {
 
   const handleConfirm = () => {
     if (!draft.gameSelected) return;
-    defaultHistoryStore.dispatch({
-      $type: 'ChooseGame',
-      game: 'TerraMystica',
-      options: draftToGameOptions(draft),
+    runViewTransition(() => {
+      defaultHistoryStore.dispatch({
+        $type: 'ChooseGame',
+        game: 'TerraMystica',
+        options: draftToGameOptions(draft),
+      });
+      defaultInteractionStore.clearTransient();
     });
-    defaultInteractionStore.clearTransient();
   };
 
   return (

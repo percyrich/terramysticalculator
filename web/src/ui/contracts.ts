@@ -15,7 +15,8 @@ import type {
   Track,
 } from '@core/index';
 
-export type ActiveOverlay = 'none' | 'log' | 'map' | 'notes' | 'endgame' | 'import' | 'bookmarklet';
+export type ActiveOverlay =
+  'none' | 'log' | 'map' | 'notes' | 'endgame' | 'import' | 'bookmarklet' | 'charts' | 'share';
 
 export type BookmarkletKind = 'bga' | 'snellman';
 

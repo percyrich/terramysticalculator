@@ -66,6 +66,10 @@ export function animAnchorCultTrack(track: Track): string {
   return `cult-track:${track}`;
 }
 
+export function animAnchorCultPadlock(track: Track): string {
+  return `cult-padlock:${track}`;
+}
+
 export function animAnchorMarker(faction: Faction, track: Track): string {
   return `marker:${faction}:${track}`;
 }
@@ -99,6 +103,10 @@ export function animAnchorSpades(faction: Faction): string {
 
 export function animAnchorBowl3(faction: Faction): string {
   return `bowl3:${faction}`;
+}
+
+export function animAnchorBowl2(faction: Faction): string {
+  return `bowl2:${faction}`;
 }
 
 export function animAnchorBowl1(faction: Faction): string {
