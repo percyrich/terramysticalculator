@@ -1,3 +1,4 @@
+using System.Linq;
 using Core;
 using Godot;
 
@@ -22,6 +23,17 @@ public static partial class PortraitArt
     public static Texture2D Texture(Faction faction) =>
         IconArt.Cached(("portrait", faction), () => IconArt.Rasterise(Document(faction), new Vector2I(Size, Size), 1f));
 
+    // A faction whose portrait isn't drawn yet (Terra Nova's snow factions): the disc and ring with a snowflake.
+    private static string Placeholder(Faction faction)
+    {
+        string arm = faction == Faction.SnowSprites
+            ? "<path d=\"M128 128V52M128 78l-16-14M128 78l16-14M128 100l-20-16M128 100l20-16\"/><circle cx=\"128\" cy=\"44\" r=\"6\"/>"
+            : "<path d=\"M128 128V46M128 92l-22-20M128 92l22-20\"/>";
+        string arms = string.Concat(System.Linq.Enumerable.Range(0, 6).Select(i => $"<g transform=\"rotate({i * 60} 128 128)\">{arm}</g>"));
+        return "<circle cx=\"128\" cy=\"128\" r=\"120\" fill=\"#000000\"/><circle cx=\"128\" cy=\"128\" r=\"120\" fill=\"none\" stroke=\"#fbba25\" stroke-width=\"6\"/>"
+            + $"<g fill=\"none\" stroke=\"#e4edf2\" stroke-width=\"9\" stroke-linecap=\"round\">{arms}</g>";
+    }
+
     // The whole SVG for a faction: its drawing scaled about the middle so the ring is RingWidth across.
     public static string Document(Faction faction)
     {
@@ -29,6 +41,6 @@ public static partial class PortraitArt
         string kk = k.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture);
         string h = half.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{Size}\" height=\"{Size}\" viewBox=\"0 0 {ArtSize} {ArtSize}\">"
-            + $"<g transform=\"translate({h} {h}) scale({kk}) translate(-{h} -{h})\">{Pictures[faction]}</g></svg>";
+            + $"<g transform=\"translate({h} {h}) scale({kk}) translate(-{h} -{h})\">{(Pictures.TryGetValue(faction, out string picture) ? picture : Placeholder(faction))}</g></svg>";
     }
 }

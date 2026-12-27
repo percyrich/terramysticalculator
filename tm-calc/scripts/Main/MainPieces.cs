@@ -115,13 +115,15 @@ public partial class Main
 
             PlayerState player = state.Players[i];
             Faction? shownBefore = panel.ShownFaction;
+            panel.SetGame(state.Ruleset.Game); // before anything on it is shown (PlayerPanelTerraNova.cs)
+            ShowTerraNovaBoard(panel, state, player); // MainTerraNova.cs
             if (panel.Board is BuildingBoard landscapeBoard)
                 landscapeBoard.Landscapes = LandscapeSets.HasOne(state, player.Faction); // the dwelling row's well for its landscape
             ShowInFlightOn(panel, player.Faction); // points, coins and workers still to land (MainPoints.cs)
             // No income shown in the last round (or once the game is over): there is no round after it.
             panel.ShowPlayer(player, ShownPassed(state, player.Faction), animate ? MoveSeconds : 0f, PredictedIncome(state, player),
-                showIncome: state.Round < Config.Rounds);
-            panel.ShowScores(scores[i], player.VictoryPoints, Art.PieceColour(player.Colour));
+                showIncome: state.Round < state.Ruleset.Rounds);
+            panel.ShowScores(scores[i], player.VictoryPoints, Art.PieceColour(player.Colour), EndgameScoringIcon(state.EndgameScoring ?? EndgameScoring.LargestNetwork));
             // The turn-order step: the boards clicked so far outlined in white.
             panel.ShowBoardHighlight(state.Phase == Phase.OrderingTurns && (state.StartOrder?.Contains(player.Faction) ?? false));
             // The starting VP: every board's VP count lit, to be clicked.
@@ -136,7 +138,7 @@ public partial class Main
                 Art.PieceColour(player.Colour), animate);
             panel.ShowBridgeSupply(state.BridgesLeft(player.Faction), player.Colour, player.BridgesOwed > 0);
             BonusActionId? selected = _bonus is { } bonus && bonus.Faction == player.Faction ? bonus.Bonus : null;
-            panel.ShowBonusActions(ShownBonusActions(state, player), player.BonusActionsUsed, selected, FanBook(state, player));
+            panel.ShowBonusActions(new ValueList<BonusActionId>(ShownBonusActions(state, player).Where(bonusAction => bonusAction.Action != BonusAction.PowerTradingPost)), player.BonusActionsUsed, selected, FanBook(state, player));
             panel.ShowPriestExchange(state.Phase == Phase.Playing && state.ActivePlayer == player.Faction && player.PriestExchangesLeft > 0);
             ShowUpgrades(panel, state, player);
             // The compact row (bridges, priests, shipping, spades, keys) measured and spaced (PlayerPanelCompactRow.cs).
@@ -166,7 +168,8 @@ public partial class Main
             // Outside play the stack is empty; then panels simply sit in player order.
             int place = stack.IndexOf(player.Faction);
             // The starting VP and the end of the game: every board compact, stacked with no gaps.
-            Vector2 target = state.Phase is Phase.Finished or Phase.SettingStartingVictoryPoints
+            // (And between Terra Nova's rounds, when it is nobody's turn.)
+            Vector2 target = state.Phase is Phase.Finished or Phase.SettingStartingVictoryPoints or Phase.RoundEndConversions or Phase.PlacingNeutralHouses
                 ? CompactStackSlot(place >= 0 ? place : i, panel)
                 : place < 0 ? _panelSlots[i]
                 : IsFixedStack(state) || (_slotsOpen is Faction opened && stack.IndexOf(opened) > 0)
@@ -245,11 +248,25 @@ public partial class Main
                 {
                     var first = true;
                     float? from = null;
+                    // Terra Nova: the one palace built keeps its place, faint, so that it shows which of the two it was.
+                    bool palaceGone = kind == PieceKind.Stronghold && panel.Game == GameKind.TerraNova
+                        && player.LeftPalaceBuilt != player.RightPalaceBuilt;
+                    if (kind == PieceKind.Stronghold && !palaceGone)
+                        panel.ShowPalaceGhost(null);
                     foreach (Piece? inBank in player.Bank(kind))
-                        if (inBank is Piece building)
+                        if (inBank is null && palaceGone)
                         {
                             if (place > 0)
-                                x += first ? panel.CompactGroupSpacing : panel.CompactBuildingSpacing;
+                                x += panel.CompactRowStep(kind, first);
+                            var at = new Placement(row, new Vector2(x, 0), 0, panel);
+                            panel.ShowPalaceGhost(Art.PieceTexture(kind, player.Colour), at.Offset, PieceSize(at) / ScaleFor(at));
+                            place++;
+                            first = false;
+                        }
+                        else if (inBank is Piece building)
+                        {
+                            if (place > 0)
+                                x += panel.CompactRowStep(kind, first);
                             result[building] = new Placement(row, new Vector2(x, 0), place + 1, panel); // over the landscape (0)
                             from ??= x;
                             place++;
@@ -274,7 +291,7 @@ public partial class Main
                 result[extra] = row is not null
                     ? new Placement(row, new Vector2(result.Values.Where(at => at.Anchor == row).Select(at => at.Offset.X).DefaultIfEmpty(0).Max()
                         + panel.CompactBuildingSpacing, 0), result.Values.Count(at => at.Anchor == row) + 1, panel) // last (kept under open boards)
-                    : new Placement(panel.BankSlot(PieceKind.Dwelling, Buildings.PerPlayer(PieceKind.Dwelling)), Vector2.Zero, 0, panel);
+                    : new Placement(panel.BankSlot(PieceKind.Dwelling, Buildings.PerPlayer(player.Faction, PieceKind.Dwelling)), Vector2.Zero, 0, panel);
 
             // The special landscape in its well until it is placed (Landscapes expansion).
             // Collapsed: centred on the dwellings' stretch of the row, behind the buildings there (depth 0: above the

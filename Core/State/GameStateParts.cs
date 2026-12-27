@@ -32,6 +32,10 @@ public sealed record NeutralBoard(ValueList<int> Hexes, ValueList<(int HexA, int
     public static readonly NeutralBoard Empty = new(ValueList<int>.Empty, ValueList<(int, int)>.Empty, ValueList<(Track, int)>.Empty);
 }
 
+// Terra Nova's two-player variants: a hex marked for a neutral house, and the terrain printed there (once it has been
+// transformed the mark is covered, so nothing goes there any more).
+public readonly record struct NeutralMark(int Hex, Terrain Terrain);
+
 // A key token placed on the map, on one hex of the town it formed.
 public readonly record struct PlacedKey(KeyTile Tile, Faction Owner, int Hex);
 

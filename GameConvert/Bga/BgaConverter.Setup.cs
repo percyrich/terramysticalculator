@@ -42,6 +42,12 @@ public sealed partial class BgaConverter
         }
         foreach (var c in choices)
             _faction[c.Id] = c.Faction;
+        _nova = Factions.GameOf(choices[0].Faction) == GameKind.TerraNova;
+        if (_nova)
+        {
+            SetupTerraNova(choices);
+            return;
+        }
 
         // The faction auction: every bid in the order made ("bids on the Halflings with 38 Starting VPs"): the faction and
         // the starting VP it sets. None without an auction.
@@ -65,27 +71,13 @@ public sealed partial class BgaConverter
         // The map: the BGA board compared hex by hex with each of Core's premade maps; none: a custom map. Custom boards
         // are also in a newCustomBoard note (move 2), the only copy when the game data leaves them out (585709876).
         var customBoard = notes.FirstOrDefault(m => m.Type == "newCustomBoard");
-        var spaces = _g.GameData["board_terrain_spaces"] as JsonObject is { Count: > 0 } fromData ? fromData
-            : customBoard?.Args["board"] as JsonObject;
-        if (spaces is null || spaces.Count == 0)
+        if (BgaHexes(customBoard) is not { } bgaHexes)
         {
             Stop(null, "Neither the game data nor the log has the board.");
             return;
         }
-        var bgaHexes = spaces.Select(kv => (Id: kv.Key, Row: kv.Key[0] - 'A', Column: int.Parse(kv.Key[1..]) - 1,
-            Terrain: BgaTables.ToTerrain(J.Str(kv.Value?["bts_terrain"]) ?? ""))).ToList();
-        MapId? map = null;
+        var map = PremadeMap(bgaHexes, GameKind.TerraMystica);
         string? customRows = null;
-        foreach (var id in Maps.Premade)
-        {
-            var definition = Maps.ById(id);
-            if (definition.Layout.HexCount == bgaHexes.Count
-                && bgaHexes.All(h => definition.Layout.IndexOf(h.Row, h.Column) is var i && i >= 0 && definition.HexTerrain[i] == h.Terrain))
-            {
-                map = id;
-                break;
-            }
-        }
         if (map is null)
         {
             // Nine rows of 13 and 12 hexes in turn, as Core's custom maps (Maps.CustomLayout).
@@ -236,6 +228,28 @@ public sealed partial class BgaConverter
         if (!SetStartingVictoryPoints(choices.Select(c => (c.Id, c.Faction)).ToList(), bids, startingVp))
             return;
         Do(new StartGame(), null);
+    }
+
+    // The BGA board's hexes, from the game data, else the newCustomBoard note; null if neither has them.
+    private List<(int Row, int Column, Terrain Terrain)>? BgaHexes(Note? customBoard)
+    {
+        var spaces = _g.GameData["board_terrain_spaces"] as JsonObject is { Count: > 0 } fromData ? fromData
+            : customBoard?.Args["board"] as JsonObject;
+        return spaces is null || spaces.Count == 0 ? null
+            : spaces.Select(kv => (kv.Key[0] - 'A', int.Parse(kv.Key[1..]) - 1, BgaTables.ToTerrain(J.Str(kv.Value?["bts_terrain"]) ?? ""))).ToList();
+    }
+
+    // The game's premade map that is this board, hex by hex; null if none is.
+    private static MapId? PremadeMap(List<(int Row, int Column, Terrain Terrain)> board, GameKind game)
+    {
+        foreach (var id in Maps.PremadeFor(game))
+        {
+            var definition = Maps.ById(id);
+            if (definition.Layout.HexCount == board.Count
+                && board.All(h => definition.Layout.IndexOf(h.Row, h.Column) is var i && i >= 0 && definition.HexTerrain[i] == h.Terrain))
+                return id;
+        }
+        return null;
     }
 
     // A sealed-bid auction: every player bids on every faction at once (one packet), and BGA works out the starting VP

@@ -128,7 +128,7 @@ public class SetupTests
         Assert.Equal(ValueList.Of(0), s.ChosenRoundTiles); // rounds 2-6 blank
 
         var all = PlayFrom(s, new ConfirmPassTiles());
-        Assert.Equal(PassTiles.Count, all.PassTileBank.Count);
+        Assert.Equal(PassTiles.For(GameKind.TerraMystica).Length, all.PassTileBank.Count);
 
         var three = PlayFrom(s, new AddPassTile(0), new AddPassTile(1), new AddPassTile(2));
         Assert.Equal("Choose at least 5 pass tiles, or none for all of them.", Assert.Single(Rules.Apply(three, new ConfirmPassTiles()).Issues).Message);

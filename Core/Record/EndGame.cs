@@ -43,7 +43,6 @@ public sealed record ScorePreview(
 public static class EndGame
 {
     public static readonly ImmutableArray<int> TrackPlacePoints = ImmutableArray.Create(8, 4, 2);
-    public static readonly ImmutableArray<int> NetworkPlacePoints = ImmutableArray.Create(18, 12, 6);
     public const int CoinsPerVictoryPoint = 3;
 
     // Points for each value by its place, highest value first. Only places up to the number of players
@@ -72,6 +71,7 @@ public static class EndGame
     // The final state: resources converted, every VP added, scores recorded, winners decided.
     public static GameState Finish(GameState state, List<GameEvent> events)
     {
+        state = Rules.ConvertDruidsPower(state, events); // what they can turn into VP, before it becomes coins
         var befores = state.Players.Select(player => player.VictoryPoints).ToList();
 
         // 1. Everything to coins.
@@ -82,17 +82,17 @@ public static class EndGame
             var workers = player.Workers + player.Priests.Count * (player.Faction == Faction.DynionGeifr
                 ? Config.DynionGeifrPriestWorkers + Config.DynionGeifrPriestCoins : 1);
             var power = player.Power; // every possible burn (the Children of the Wyrm move 2 on for each)
-            while (power.Bowl2 >= 2)
+            while (Rules.BurningAllowed(state, player.Faction) && power.Bowl2 >= 2)
                 power = power.BurnOnce(player.Faction == Faction.ChildrenOfTheWyrm);
             // Power to coins as the faction converts it (the Enlightened with their stronghold: 2 coins a power, as BGA:
             // 893445224).
-            var coins = player.Coins + workers + power.Bowl3 * Rules.ConversionGain(state, player.Faction);
+            var coins = player.Coins + workers + power.Usable * Rules.ConversionGain(state, player.Faction);
             state = state.WithPlayer(player with
             {
                 Priests = ValueList<Piece>.Empty,
                 PriestSupply = new ValueList<Piece>(player.Priests.Reverse().Concat(player.PriestSupply)),
                 Workers = 0,
-                Power = power.Spend(power.Bowl3),
+                Power = power.Spend(power.Usable),
                 Coins = coins,
             });
         }
@@ -144,10 +144,7 @@ public static class EndGame
                 Add(score.Faction, score.TrackPoints[(int)track], new PointsArea.CultTrack(track), new PointsArea.Marker(track));
         foreach (var score in scores)
             if (score.NetworkPoints != 0)
-            {
-                var largest = Networks(state, score.Faction).OrderByDescending(network => network.Count).First();
-                Add(score.Faction, score.NetworkPoints, new PointsArea.Network(new ValueList<int>(largest)));
-            }
+                Add(score.Faction, score.NetworkPoints, new PointsArea.Network(NetworkHexes(state, score.Faction)));
         foreach (var score in scores)
             Add(score.Faction, score.TilePoints, new PointsArea.FinalTile());
     }
@@ -175,17 +172,42 @@ public static class EndGame
         }
 
         // 3. Largest network.
-        var networks = state.Players.Select(player => LargestNetwork(state, player.Faction)).ToList();
-        var networkPoints = RankPoints(networks, NetworkPlacePoints);
+        var networks = state.Players.Select(player => NetworkValue(state, player.Faction)).ToList();
+        var networkPoints = RankPoints(networks, state.Ruleset.NetworkPlacePoints);
 
         // 4. The final scoring tile.
         var tile = state.Options.FinalScoring;
         var tileValues = state.Players.Select(player => tile is FinalScoringTile chosen ? FinalScoring.Value(state, player.Faction, chosen) : 0).ToList();
-        var tilePoints = tile is null ? ValueList<int>.Repeat(0, state.Players.Count) : RankPoints(tileValues, NetworkPlacePoints);
+        var tilePoints = tile is null ? ValueList<int>.Repeat(0, state.Players.Count) : RankPoints(tileValues, state.Ruleset.NetworkPlacePoints);
 
         return state.Players.Select((player, p) => new ScorePreview(player.Faction, new ValueList<int>(trackPoints[p]),
             networks[p], networkPoints[p], tile, tileValues[p], tilePoints[p])).ToList();
     }
+
+    // What the players are ranked by for their network's points: its buildings; in Terra Nova whatever its endgame scoring
+    // counts (GameState.EndgameScoring).
+    public static int NetworkValue(GameState state, Faction faction) => state.EndgameScoring switch
+    {
+        EndgameScoring.Settlements => FinalScoring.Clusters(state, faction),
+        EndgameScoring.BestTown => BestTown(state, faction).Value,
+        _ => LargestNetwork(state, faction),
+    };
+
+    // Terra Nova's community expansion: the faction's town of the highest value (the buildings joined to it since included;
+    // towns that have grown together count as one) and its hexes. 0 without a town.
+    public static (int Value, ValueList<int> Hexes) BestTown(GameState state, Faction faction) =>
+        Rules.Towns(state, faction)
+            .Select(town => (Value: town.Sum(hex => Factions.BuildingPower(faction, state.Map[hex]!.Value.Kind)), Hexes: new ValueList<int>(town)))
+            .OrderByDescending(town => town.Value)
+            .FirstOrDefault((0, ValueList<int>.Empty));
+
+    // The hexes behind NetworkValue, for the view's lights.
+    private static ValueList<int> NetworkHexes(GameState state, Faction faction) => state.EndgameScoring switch
+    {
+        EndgameScoring.BestTown => BestTown(state, faction).Hexes,
+        EndgameScoring.Settlements => new(Networks(state, faction).OrderByDescending(network => FinalScoring.Neighbourhoods(state, faction, network)).First()),
+        _ => new(Networks(state, faction).OrderByDescending(network => network.Count).First()),
+    };
 
     // The most buildings in one network (Networks).
     public static int LargestNetwork(GameState state, Faction faction) =>

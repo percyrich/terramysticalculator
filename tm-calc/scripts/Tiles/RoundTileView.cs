@@ -33,12 +33,22 @@ public partial class RoundTileView : Node2D
             return;
         RoundTileDefinition tile = RoundTiles.All[id];
 
+        bool square = tile.Game == GameKind.TerraNova; // the scoring half alone: no reward at the end of a round
+        if (square)
+            ShowSquare();
+
         // Buildings score each time one is built: the "when built" icon (one for a stronghold or sanctuary).
-        Amounts scoring = tile.VictoryPointsPerBuilding > 0 ? Amounts.Of(Amounts.WhenBuilt(tile.ScoredBuildings), 1)
+        Amounts scoring = tile.VictoryPointsPerBuilding > 0 && tile.VictoryPointsPerBridge > 0 ? Amounts.Of(ResourceKind.WhenAnythingBuilt, 1)
+            : square && tile.ScoredBuildings.Contains(PieceKind.Stronghold) ? Amounts.Of(ResourceKind.WhenPalaceBuilt, 1)
+            : tile.VictoryPointsPerBridge > 0 ? Amounts.Of(ResourceKind.WhenBridgeBuilt, 1)
+            : tile.VictoryPointsPerShippingUpgrade > 0 ? Amounts.Of(ResourceKind.Shipping, 1)
+            : tile.VictoryPointsPerPowerAction > 0 ? Amounts.Of(ResourceKind.PowerActionTaken, 1)
+            : tile.VictoryPointsPerBuilding > 0 ? Amounts.Of(Amounts.WhenBuilt(tile.ScoredBuildings), 1)
             : tile.VictoryPointsPerSpade > 0 ? Amounts.Of(ResourceKind.Spade, 1)
-            : tile.VictoryPointsPerTown > 0 ? Amounts.Of(ResourceKind.Key, 1) // a town formed: its key
+            : tile.VictoryPointsPerTown > 0 ? Amounts.Of(square ? ResourceKind.KeyToken : ResourceKind.Key, 1) // a town formed: its key
             : Amounts.None;
-        int points = tile.VictoryPointsPerBuilding + tile.VictoryPointsPerSpade + tile.VictoryPointsPerTown;
+        int points = tile.VictoryPointsPerBuilding + tile.VictoryPointsPerSpade + tile.VictoryPointsPerTown + tile.VictoryPointsPerShippingUpgrade
+            + tile.VictoryPointsPerPowerAction + (tile.VictoryPointsPerBuilding > 0 ? 0 : tile.VictoryPointsPerBridge);
         GetNodeOrNull<TriggerView>("Scoring")?.ShowTrigger(scoring, Amounts.Of(ResourceKind.VictoryPoint, points));
 
         Amounts counted = tile.Track is Track track ? Amounts.Of(Amounts.StepsOn(track), tile.StepsPerReward)
@@ -46,11 +56,35 @@ public partial class RoundTileView : Node2D
             : Amounts.None;
         Amounts reward = Amounts.From(tile.Reward) + Amounts.Of(ResourceKind.Spade, tile.SpadesPerReward)
             + Amounts.Of(ResourceKind.Coin, tile.CoinsPerPriestOnTracks);
-        if (endOfRound)
+        if (endOfRound && !square)
             GetNodeOrNull<TriggerView>("EndOfRound")?.ShowTrigger(counted, reward);
         else
             GetNodeOrNull<TriggerView>("EndOfRound")?.ShowTrigger(Amounts.None, Amounts.None); // nothing: hidden
-        ShowFinalSymbol(!endOfRound);
+        ShowFinalSymbol(!endOfRound && !square);
+    }
+
+    // Its icons' sizes, of the scene's: small enough to stay inside the panel, left of the arrow.
+    private const string SquareIconScales = "spades 0.7, key token 0.55, dwelling built 0.77, trading post built 0.77, palace built 0.73, "
+        + "shipping 0.57, bridge built 0.58, power action taken 0.6, building or bridge built 0.65";
+
+    // How much further left the scoring goes than in Terra Mystica's panel (tile pixels): the spade, its widest icon, then
+    // just touches the shadow inside the panel's left edge, and the whole is centred better.
+    private const float SquareShift = 5.5f;
+
+    // Terra Nova's tile: the square blank, and the scoring moved so that the panel it was laid out on is in the middle.
+    private void ShowSquare()
+    {
+        if (GetNodeOrNull<BlankTileSprite>("Background") is not BlankTileSprite background || background.Tile == BlankTile.SquareRound)
+            return;
+        float left = (IconArt.RoundTilePanel(0).GetCenter().X - IconArt.NaturalSize(BlankTile.Round).X / 2) * background.TileScale;
+        background.Tile = BlankTile.SquareRound;
+        if (GetNodeOrNull<Node2D>("Scoring") is not Node2D scoring)
+            return;
+        scoring.Position -= new Vector2(left + SquareShift, 0);
+        if (scoring.GetNodeOrNull<ResourceBundle>("Trigger") is ResourceBundle trigger)
+            trigger.IconScales = SquareIconScales;
+        if (scoring.GetNodeOrNull<ResourceBundle>("Reward") is ResourceBundle points)
+            points.ShowOnes = true; // 1 VP for any building or bridge
     }
 
     // The last round's tile: the Terra Mystica symbol in the right-hand panel instead (the game ends after it).

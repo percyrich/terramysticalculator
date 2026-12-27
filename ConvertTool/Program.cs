@@ -3,7 +3,7 @@ using GameConvert;
 
 // Usage: ConvertTool <game.json> [<gamedatas.json>] [<output folder>]
 //        ConvertTool <folder> [""] [<output folder>]   every .json file in the folder, with summary.txt of them all
-//   game.json      a game as a TM Export bookmarklet saves it, from BGA or Snellman (which one is read from the file); or
+//   game.json      a game as a TMC Export bookmarklet saves it, from BGA or Snellman (which one is read from the file); or
 //                  BGA's move log alone: the "logs" of logs.html, or the whole response
 //   gamedatas.json for a BGA move log alone: the replay page's gameui.gamedatas (else leave out, or pass "")
 //   output folder  where <game>.tmcalc, <game>-report.txt and <game>-trace.txt go (default: beside game.json); <game> is

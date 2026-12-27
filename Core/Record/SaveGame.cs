@@ -29,7 +29,7 @@ public static class SaveGame
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter(), new MoveConverter() },
+        Converters = { new JsonStringEnumConverter(), new MoveConverter(), new HexListConverter() },
     };
 
     public static string ToJson(History history) => JsonSerializer.Serialize(new SaveFile(Format, Version, history.Export()), Options);
@@ -59,6 +59,29 @@ public static class SaveGame
             return new LoadResult(null, $"Saved by a newer version (format {file.Version}; this one reads up to {Version}).", null);
         var history = History.Import(file.History, GameState.Initial, out LoadProblem? problem);
         return new LoadResult(history, null, problem);
+    }
+
+    // A move's list of hexes (a lava flow's path, a custom map's marks) as [ 4, 16 ]: written as any list is, but reading one
+    // back needs saying how.
+    private sealed class HexListConverter : JsonConverter<ValueList<int>>
+    {
+        public override ValueList<int> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.StartArray)
+                throw new JsonException("A list of hexes was expected.");
+            var hexes = new List<int>();
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                hexes.Add(reader.GetInt32());
+            return new ValueList<int>(hexes);
+        }
+
+        public override void Write(Utf8JsonWriter writer, ValueList<int> value, JsonSerializerOptions options)
+        {
+            writer.WriteStartArray();
+            foreach (var hex in value)
+                writer.WriteNumberValue(hex);
+            writer.WriteEndArray();
+        }
     }
 
     // A move as { "$type": "BuildDwelling", ...its fields }.

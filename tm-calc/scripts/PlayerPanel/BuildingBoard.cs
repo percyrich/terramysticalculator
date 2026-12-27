@@ -184,6 +184,10 @@ public partial class BuildingBoard : Node2D
         public Label FavourLabel;      // FavourText, or "2x" for the Chaos Magicians
         public Sprite2D FavourTreasure; // the Goblins' treasure with the favour (temples, sanctuary): shown only for them
         public Node2D StrongholdBonus;
+        public Node2D RightPalaceBonus; // Terra Nova: the second palace's
+        public Node2D Effects;          // which of the two the effects are being put on (Effect)
+        public Node2D BridgeAction;     // Terra Nova: 10 coins for a bridge
+        public Sprite2D BridgeActionPiece;
         public Faction? BonusShownFor; // the stronghold bonus is rebuilt only when the faction changes
         public Marker2D LandscapeSlot; // the landscape's well, with Landscapes
         public Sprite2D ExtraWell;      // the Changelings' 9th dwelling's slot (shown only for them)
@@ -203,7 +207,8 @@ public partial class BuildingBoard : Node2D
     // Where a building still in the bank sits: the centre of slot `slot` (from the left) of its kind's row.
     public Node2D Slot(PieceKind kind, int slot) => _slots.GetValueOrDefault((kind, slot));
 
-    private IReadOnlyDictionary<PieceKind, SlotRow> Rows => FactionBoardArt.LayoutFor(Landscapes).Rows;
+    private BoardVariant Variant => TerraNova is not null ? BoardVariant.TerraNova : Landscapes ? BoardVariant.Landscapes : BoardVariant.Usual;
+    private IReadOnlyDictionary<PieceKind, SlotRow> Rows => FactionBoardArt.LayoutFor(Variant).Rows;
 
     // With Landscapes: the centre of the landscape's well, where its token sits until it is placed (null without).
     public Node2D LandscapeSlot => _made.LandscapeSlot;
@@ -305,22 +310,25 @@ public partial class BuildingBoard : Node2D
 
         foreach (var (kind, row) in Rows)
         {
-            int count = Buildings.PerPlayer(kind);
+            int count = TerraNova is not null ? row.Slots.Length : Buildings.PerPlayer(ShownFaction ?? PreviewFaction, kind);
             if (count > row.Slots.Length)
                 GD.PushWarning($"{Name}: the board has {row.Slots.Length} {kind} slots, but a player has {count}.");
             for (var i = 0; i < System.Math.Min(count, row.Slots.Length); i++)
             {
                 var marker = new Marker2D { Name = $"{kind}Slot{i}", Position = row.Slots[i].GetCenter() };
                 Add(this, marker);
-                _slots[(kind, i)] = marker;
+                (PieceKind Kind, int Slot) slot = SlotKey(kind, i);
+                _slots[slot] = marker;
                 ResourceBundle income = IncomeBundle(IncomeOffset);
                 if (kind == PieceKind.TradingPost)
                 {
                     income.Order = "power, coins"; // power first on the trading posts' income
                     income.HandOffset = TradingPostHandOffset;
                 }
-                _slotIncome[(kind, i)] = Add(marker, income);
+                _slotIncome[slot] = Add(marker, income);
             }
+            if (!row.Cost.HasArea())
+                continue; // Terra Nova's bridge action (AddBridgeAction)
             _costs[kind] = Add(this, new ResourceBundle
             {
                 IconSize = CostIconSize, Spacing = CostSpacing, Vertical = CostVertical, FontSize = CostFontSize,
@@ -338,10 +346,16 @@ public partial class BuildingBoard : Node2D
             if (row.Landscape is Rect2 well)
                 _made.LandscapeSlot = Add(this, new Marker2D { Name = "LandscapeSlot", Position = well.GetCenter() });
         }
-        AddExtraDwellingSlot();
-        AddFavourTile();
-        AddTownIcon();
+        if (TerraNova is null)
+        {
+            AddExtraDwellingSlot();
+            AddFavourTile();
+            AddTownIcon();
+        }
+        else
+            AddBridgeAction(); // BuildingBoard.TerraNova.cs
         _made.StrongholdBonus = Add(this, new Node2D { Name = "StrongholdBonus" });
+        _made.RightPalaceBonus = Add(this, new Node2D { Name = "RightPalaceBonus" });
         Paint(ShownFaction ?? PreviewFaction);
     }
 
@@ -351,7 +365,7 @@ public partial class BuildingBoard : Node2D
     {
         if (!Rows.TryGetValue(PieceKind.Stronghold, out SlotRow row) || row.Spare is not Rect2 spare)
             return;
-        int slot = Buildings.PerPlayer(PieceKind.Dwelling);
+        int slot = Buildings.PerPlayer(Faction.Changelings, PieceKind.Dwelling);
         var marker = new Marker2D { Name = $"DwellingSlot{slot}", Position = spare.GetCenter() };
         // its well, a dwelling slot's size, under the dwelling and its income
         if (Rows.TryGetValue(PieceKind.Dwelling, out SlotRow dwellings) && dwellings.Slots.Length > 0)
@@ -422,7 +436,7 @@ public partial class BuildingBoard : Node2D
     {
         if (_made.Art is null)
             return;
-        _made.Art.Texture = FactionBoardArt.BuildingSlots(_frame ?? Art.PieceColour(Factions.ColourOf(faction)), Resolution, Landscapes);
+        _made.Art.Texture = FactionBoardArt.BuildingSlots(_frame ?? Art.PieceColour(Factions.ColourOf(faction)), Resolution, Variant);
         if (_made.ExtraWell is not null)
             _made.ExtraWell.Visible = faction == Faction.Changelings;
         Color priests = _frame ?? Art.PieceColour(Factions.ColourOf(faction)); // the incomes' priests in the faction's colour
@@ -432,8 +446,9 @@ public partial class BuildingBoard : Node2D
             if (kind == PieceKind.Stronghold)
             {
                 // The Kingdom of Ember's stronghold income: power on top, the worker below (as the trading posts').
-                bool ember = faction == Faction.KingdomOfEmber;
-                string order = ember ? "power, workers" : "";
+                // (So do Terra Nova's: power on top, the coins below.)
+                bool ember = faction == Faction.KingdomOfEmber || TerraNova is not null;
+                string order = ember ? "power, workers, coins" : "";
                 Vector2 hand = ember ? TradingPostHandOffset : Vector2.Zero;
                 if (bundle.Order != order)
                     bundle.Order = order;
@@ -445,8 +460,9 @@ public partial class BuildingBoard : Node2D
                 : faction == Faction.Changelings && kind == PieceKind.Dwelling // their 9th dwelling's
                 ? Amounts.Of(ResourceKind.Worker, Config.ChangelingsExtraDwellingWorkers) : Amounts.None);
         }
-        foreach (var (kind, bundle) in _costs)
+        foreach (var (row, bundle) in _costs)
         {
+            PieceKind kind = SlotKey(row, 0).Kind;
             Cost cost = Factions.BuildingCost(faction, kind);
             // A trading post costs more with no opponent next to it: its coins written both ways, e.g. "3/6".
             // Fan factions: the Children of the Wyrm pay every structure's coins twice with no opponent next to it
@@ -456,19 +472,30 @@ public partial class BuildingBoard : Node2D
                 : kind == PieceKind.TradingPost
                 ? new() { [ResourceKind.Coin] = $"{cost.Coins}/{cost.Coins + Factions.LonelyTradingPostSurcharge(faction)}" }
                 : null;
+            if (kind == PieceKind.TradingPost && _tradingPostCoins is var (beside, alone)) // the Sand Cats' left palace
+                texts = new() { [ResourceKind.Coin] = $"{beside}/{alone}" };
             bundle.ShowAmounts(Amounts.From(cost), texts: texts);
         }
-        foreach (var (kind, bundle) in _powers)
-            bundle.ShowAmounts(Amounts.Of(ResourceKind.PowerValue, Factions.BuildingPower(faction, kind)));
+        foreach (var (row, bundle) in _powers)
+            bundle.ShowAmounts(Amounts.Of(TerraNova is null ? ResourceKind.PowerValue : ResourceKind.TownValue, Factions.BuildingPower(faction, SlotKey(row, 0).Kind)));
         if (_made.BaseIncome is not null)
+        {
             _made.BaseIncome.PriestColour = priests;
+            // Terra Nova's Faeries: power over the coins, as the trading posts'.
+            bool stacked = TerraNova is not null && Factions.BaseIncome(faction).Power > 0;
+            _made.BaseIncome.Order = stacked ? "power, coins" : "";
+            _made.BaseIncome.HandOffset = stacked ? TradingPostHandOffset : Vector2.Zero;
+        }
         _made.BaseIncome?.ShowAmounts(Amounts.From(Factions.BaseIncome(faction)));
         int favours = Factions.FavoursFor(faction, PieceKind.Temple);
         if (_made.FavourLabel is not null)
             _made.FavourLabel.Text = favours == 1 ? FavourText : $"{favours}x";
         if (_made.FavourTreasure is not null)
             _made.FavourTreasure.Visible = faction == Faction.Goblins;
-        ShowStrongholdBonus(faction);
+        if (TerraNova is null)
+            ShowStrongholdBonus(faction);
+        else
+            ShowPalaceBonuses(faction); // BuildingBoard.TerraNova.cs
     }
 
     // ---------- The stronghold's bonus ----------
@@ -486,6 +513,7 @@ public partial class BuildingBoard : Node2D
             || !Rows.TryGetValue(PieceKind.Stronghold, out SlotRow row) || row.Spare is not Rect2 spare)
             return;
         _made.BonusShownFor = faction;
+        _made.Effects = _made.StrongholdBonus;
         foreach (Node old in _made.StrongholdBonus.GetChildren())
         {
             _made.StrongholdBonus.RemoveChild(old); // at once, so it is not measured below
@@ -642,7 +670,7 @@ public partial class BuildingBoard : Node2D
             _made.Dimmed.AddRange(effects.Skip(1)); // "1x" 2 priests
         else if (!NeverDimmed.Contains(faction))
             _made.Dimmed.AddRange(effects);
-        FitStrongholdBonus(spare, sideBySide);
+        FitStrongholdBonus(_made.StrongholdBonus, spare, sideBySide);
         ShowStrongholdBuilt(_strongholdBuilt);
         ShowMilestones(_milestonesReached);
     }
@@ -705,11 +733,11 @@ public partial class BuildingBoard : Node2D
 
     // Side by side or one above the other (whichever is shrunk less to fit, unless sideBySide); centred in the free
     // space.
-    private void FitStrongholdBonus(Rect2 spare, bool sideBySide)
+    private void FitStrongholdBonus(Node2D bonus, Rect2 spare, bool sideBySide)
     {
-        Node2D[] effects = _made.StrongholdBonus.GetChildren().OfType<Node2D>().ToArray();
-        _made.StrongholdBonus.Scale = Vector2.One;
-        _made.StrongholdBonus.Position = Vector2.Zero;
+        Node2D[] effects = bonus.GetChildren().OfType<Node2D>().ToArray();
+        bonus.Scale = Vector2.One;
+        bonus.Position = Vector2.Zero;
         if (effects.Length == 0)
             return;
         Vector2 room = spare.Size - Vector2.One * 2 * StrongholdBonusPadding;
@@ -731,10 +759,10 @@ public partial class BuildingBoard : Node2D
                 fit = down;
         }
         Rect2 drawn = ExtentOf(effects);
-        _made.StrongholdBonus.Scale = Vector2.One * fit;
-        _made.StrongholdBonus.Position = spare.GetCenter() + StrongholdBonusOffset - drawn.GetCenter() * fit;
+        bonus.Scale = Vector2.One * fit;
+        bonus.Position = spare.GetCenter() + StrongholdBonusOffset - drawn.GetCenter() * fit;
         // Text kept at the board's own size however much the bonus was shrunk (the "1x" on the Auren's favour).
-        foreach (Label label in _made.StrongholdBonus.FindChildren("*", "Label", owned: false).OfType<Label>())
+        foreach (Label label in bonus.FindChildren("*", "Label", owned: false).OfType<Label>())
             if (label.HasMeta(KeepSizeMeta))
             {
                 label.PivotOffset = label.Size / 2;
@@ -758,7 +786,7 @@ public partial class BuildingBoard : Node2D
     private void Effect(params System.Action<Node2D>[] parts)
     {
         var effect = new Node2D();
-        _made.StrongholdBonus.AddChild(effect);
+        _made.Effects.AddChild(effect);
         foreach (System.Action<Node2D> part in parts)
             part(effect); // made in the tree, so amounts and text can be measured
         Node2D[] made = effect.GetChildren().OfType<Node2D>().ToArray();

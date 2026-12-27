@@ -21,7 +21,7 @@ public static partial class IconArt
     {
         float longest = Mathf.Max(picture.Bounds.Size.X, picture.Bounds.Size.Y);
         float scale = unit > 0 ? unit / PieceArt.Unit : size / longest, extent = longest * scale, usual = Mathf.Max(1.1f, extent * 0.035f) * outline;
-        Piece(svg, picture, scale, colour, outlineWidth ?? usual, shadow ? new Vector2(0.04f, 0.03f) * extent : null,
+        Piece(svg, picture, scale, colour, (outlineWidth ?? usual) + _extraOutline, shadow ? new Vector2(0.04f, 0.03f) * extent : null,
             Mathf.Max(0.5f, usual * 0.35f), edgeMix);
     }
 

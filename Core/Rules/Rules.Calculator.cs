@@ -7,8 +7,12 @@ public static partial class Rules
 {
     private static MoveResult ApplyNeutral(GameState state, Move move)
     {
-        if (!state.Options.Calculator)
+        // Terra Nova's two-player variants: their neutral houses, while a game in progress is set up.
+        var variant = state.Phase == Phase.SettingUp && state.TerraNova.Variant != TwoPlayerVariant.None && move is PlaceNeutralDwelling or RemoveNeutralDwelling;
+        if (!state.Options.Calculator && !variant)
             return MoveResult.Rejected(state, "Only Calculator games have a neutral opponent.");
+        if (variant && move is PlaceNeutralDwelling placing && !NeutralHouseHexes(state).Contains(placing.Hex))
+            return MoveResult.Rejected(state, state.NeutralTerrain is Terrain neutral ? $"A neutral dwelling goes on an empty marked hex of {neutral}." : "A neutral dwelling goes on an empty marked hex of a colour nobody plays.");
         if (state.Phase < Phase.PlacingDwellings)
             return MoveResult.Rejected(state, "The neutral opponent's pieces go on the board once the game has started.");
         var board = state.Neutrals;

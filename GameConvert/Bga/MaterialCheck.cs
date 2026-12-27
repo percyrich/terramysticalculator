@@ -56,6 +56,8 @@ public static class MaterialCheck
         foreach (var (name, key, cost) in new[] { ("dwelling", "dwelling", d.DwellingCost), ("trading post", "tradinghouse", d.TradingPostCost),
                      ("temple", "temple", d.TempleCost), ("sanctuary", "sanctuary", d.SanctuaryCost), ("stronghold", "stronghold", d.StrongholdCost) })
         {
+            if (Factions.GameOf(faction) == GameKind.TerraNova && key is "temple" or "sanctuary")
+                continue; // (its right palace: BGA's sanctuary, 14 coins as the left)
             if (faction == Faction.Atlanteans && key == "stronghold")
                 continue; // their stronghold is their free starting piece (BGA: 0)
             // BGA's trading post cost is the lonely one, with tradinghouse_coins_reduced_cost next to an opponent: Core's.
@@ -99,14 +101,16 @@ public static class MaterialCheck
         }
         Income At(System.Collections.Immutable.ImmutableArray<Income> incomes, int i) =>
             !incomes.IsDefaultOrEmpty && i < incomes.Length ? incomes[i] : default;
-        SameIncome("base income", "dwelling_0_built", d.BaseIncome);
+        // The Faeries' 2 power more is on BGA their ability, not in their board's income.
+        SameIncome("base income", "dwelling_0_built", faction == Faction.Faeries ? d.BaseIncome with { Power = 0 } : d.BaseIncome);
         for (var k = 1; k <= 8; k++)
             SameIncome($"dwelling {k} income", $"dwelling_{k}_built", At(d.DwellingIncome, k - 1));
         for (var k = 1; k <= 4; k++)
             SameIncome($"trading post {k} income", $"tradinghouse_{k}_built", At(d.TradingPostIncome, k - 1));
-        for (var k = 1; k <= 3; k++)
+        for (var k = 1; k <= 3 && Factions.GameOf(faction) == GameKind.TerraMystica; k++)
             SameIncome($"temple {k} income", $"temple_{k}_built", At(d.TempleIncome, k - 1));
-        SameIncome("sanctuary income", "sanctuary_1_built", d.SanctuaryIncome);
+        if (Factions.GameOf(faction) == GameKind.TerraMystica)
+            SameIncome("sanctuary income", "sanctuary_1_built", d.SanctuaryIncome);
         SameIncome("stronghold income", "stronghold_1_built", d.StrongholdIncome);
         return list;
     }

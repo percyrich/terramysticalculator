@@ -114,7 +114,8 @@ public partial class PlayerPanel
     private void ShapeTerrainWheel(float seconds)
     {
         float spread = IsTerrainWheelOpen || !_wheelIsBadge ? 1f : 0f;
-        float scale = IsTerrainWheelOpen ? TerrainWheelOpenScale : _wheelIsBadge ? TerrainBadgeScale : TerrainWheelSmallScale;
+        float scale = IsTerrainWheelOpen ? TerrainWheelOpenScale : _wheelIsBadge ? Game == GameKind.TerraNova ? NovaTerrainBadgeScale : TerrainBadgeScale
+            : TerrainWheelSmallScale;
         // Open: every colour in full, the priests standing on the locked ones. Closed: the locked ones dimmed.
         TerrainWheel.SetPriests(IsTerrainWheelOpen ? _locked : Enumerable.Empty<Terrain>(),
             Art.PieceColour(_wheelColour), Art.OutlineFor(_wheelColour));

@@ -335,7 +335,7 @@ site has its own; everything after the download is the same.
    **Copy to Clipboard**. The same texts are in [`ConvertTool`](ConvertTool) (`bga-bookmarklet.min.txt`,
    `snellman-bookmarklet.min.txt`), beside their readable sources (`.js`).
 2. In Chrome, show the bookmarks bar (Ctrl+Shift+B), right-click it, and choose **Add page…**.
-3. Name it (for example "TM Export", "TM Export Snellman") and paste the copied text as the URL. It begins `javascript:`.
+3. Name it (for example "TMC Export", "TMC Export Snellman") and paste the copied text as the URL. It begins `javascript:`.
 
 ### 2. Export a game
 
@@ -488,9 +488,15 @@ Against the **15 Snellman games** of the same collection:
 Known small differences on the way, none of them in a final score: where a conversion is moved to another point of the
 turn, the power bowls can differ for a while; an offer the log never answers is declined, with a note in the report.
 
+### Results: Terra Nova (Board Game Arena)
+
+Terra Nova games are exported with the same BGA bookmarklet. Against **19 recorded games** (2 and 3 players, 12 of them with
+the Planner variant), all 19 convert to the end with no difference from BGA's counts at any step, and every final score
+equal. Not met in them yet: the Lucky Digger variant and a game in progress.
+
 ### The sample games
 
-All 268 games are in [`GameConvert/samples`](GameConvert/samples), with every player named after their faction. A file is
+The 268 Terra Mystica games are in [`GameConvert/samples`](GameConvert/samples) (the Terra Nova ones in its `terra-nova` folder), with every player named after their faction. A file is
 named after its place in the collection "The Greatest TM Games" (UA: Unusual approach, EP: Exceptional performance, TF:
 Tournament finals, CC: Challenges and curiosities), then the BGA table or the Snellman game.
 

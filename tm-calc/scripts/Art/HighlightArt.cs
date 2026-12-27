@@ -73,7 +73,7 @@ public static class HighlightArt
         Vector2 size = IconArt.NaturalSize(tile);
         Vector2[] outline = tile switch
         {
-            TMCalc.BlankTile.Round => RoundRect(new Rect2(1, 1, size.X - 2, size.Y - 2), size.Y * 0.09f),
+            TMCalc.BlankTile.Round or TMCalc.BlankTile.SquareRound => RoundRect(new Rect2(1, 1, size.X - 2, size.Y - 2), size.Y * 0.09f),
             TMCalc.BlankTile.Pass => RoundRect(new Rect2(1, 1, size.X - 2, size.Y - 2), size.X * 0.1f),
             TMCalc.BlankTile.KeyToken => Hexagon(size / 2, Mathf.Min(size.X / Mathf.Sqrt(3), size.Y / 2) - 2),
             TMCalc.BlankTile.PowerAction => IconArt.PowerActionOutline(),

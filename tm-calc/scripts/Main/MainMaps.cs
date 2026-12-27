@@ -40,8 +40,19 @@ public partial class Main
             _mapChoices = new MapPicker { Name = "MapChoices", Position = MapChoicesCentre };
             _mapSelect.AddChild(_mapChoices);
         }
-        _mapChoices.Build(Maps.Premade);
+        ShowMapsOf(GameKind.TerraMystica);
         ReadyCustomMap(); // the "Custom map" key under them and its editor (MainCustomMap.cs)
+    }
+
+    private GameKind? _mapsShown;
+
+    // The maps to choose from are the game's (RenderCustomMap keeps them so).
+    private void ShowMapsOf(GameKind game)
+    {
+        if (_mapsShown == game)
+            return;
+        _mapsShown = game;
+        _mapChoices.Build(Maps.PremadeFor(game));
     }
 
     // The map just chosen: a copy of its miniature flies from it to the map's place on the board, growing to the map's

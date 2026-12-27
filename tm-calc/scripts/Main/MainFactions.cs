@@ -136,7 +136,7 @@ public partial class Main
             Name = "Dim", Color = PassTileOverlayDimColour,
             Polygon = new[] { new Vector2(-far, -far), new Vector2(far, -far), new Vector2(far, far), new Vector2(-far, far) },
         });
-        for (var tile = 0; tile < PassTiles.Count; tile++)
+        foreach (int tile in PassTiles.For(GameKind.TerraMystica))
         {
             Node2D view = PassTileView.Create(tile);
             view.Scale = Vector2.One * PassTileOverlayScale;
@@ -184,9 +184,11 @@ public partial class Main
         _ => 9,
     };
 
-    // The factions in the grid for these options: Fire & Ice's only with it, the fan factions only with them.
+    // The factions in the grid for these options: Fire & Ice's only with it, Terra Nova's snow factions with its community
+    // expansion, the fan factions only with them.
     private static bool Shown(GameOptions options, Faction faction) =>
-        (options.FireAndIce || Factions.Kind(faction) == FactionKind.Base) && (options.FanFactions || !Factions.IsFanFaction(faction));
+        Factions.GameOf(faction) == (options.TerraNova is null ? GameKind.TerraMystica : GameKind.TerraNova)
+        && ((options.TerraNova is { } nova ? nova.CommunityExpansion : options.FireAndIce) || Factions.Kind(faction) == FactionKind.Base) && (options.FanFactions || !Factions.IsFanFaction(faction));
 
     // The rows shown (seven, or ten with Fire & Ice), and the most factions in a row (two, or four with the fan factions).
     private static List<int> ShownRows(GameOptions options) =>
@@ -216,7 +218,7 @@ public partial class Main
     //   spread, with its backing) if it is a row of factions that choose their terrain here, and its names;
     // - left: the starting-terrain wheel over a portrait in the first column FactionGridMargin inside the left of the
     //   screen;
-    // - right: the last column's portraits as far from the map's left side (before the map is shown: the right of
+    // - right: the fourth column's portraits (there or not) as far from the map's left side (before the map is shown: the right of
     //   FactionGridArea) as the first column's are from the left of the screen.
     // %FactionSelect is taken to be at screen scale.
     private Vector2 GridPlace(Faction faction)
@@ -244,11 +246,13 @@ public partial class Main
         Rect2 map = _map.ShownBounds();
         float mapLeft = map.Size.X > 0 ? map.Position.X : FactionGridArea.End.X;
         float right = mapLeft - edgeGap - box.End.X * scale;
-        float columnStep = columns > 1 ? (right - left) / (columns - 1) : 0;
+        float columnStep = (right - left) / (Math.Max(columns, FactionGridColumns) - 1); // two columns: where the first two of four are
 
         int row = Math.Max(0, rows.IndexOf(GridRow(faction)));
         return _factionSelect.ToLocal(new Vector2(left + GridColumn(options, faction) * columnStep, top + row * rowStep));
     }
+
+    private const int FactionGridColumns = 4; // with the fan factions
 
     // Every portrait's box in its choice's pixels: the drawn part of every portrait together (StandardPortraitRect).
     private Rect2 PortraitBox()
@@ -311,6 +315,7 @@ public partial class Main
         {
             _setupWheel.Visible = true;
             _setupWheel.Position = GridPlace(Faction.Changelings) + FactionWheelOffset;
+            _setupWheel.Wheel = Terrains.Wheel;
             List<Terrain> open = ChangelingChoices(state);
             _setupWheel.SetDisabled(Terrains.Wheel.Except(open));
             _setupWheel.ShowChoices(Terrains.Wheel[0], open,
@@ -321,10 +326,11 @@ public partial class Main
         if (chooser is not null)
         {
             _setupWheel.Position = GridPlace(chooser.Faction) + FactionWheelOffset;
-            List<Terrain> open = Terrains.Wheel
+            _setupWheel.Wheel = state.Ruleset.Wheel;
+            List<Terrain> open = state.Ruleset.Wheel
                 .Where(terrain => Rules.Apply(state, new ChooseStartingTerrain(chooser.Faction, terrain)).Accepted).ToList();
-            _setupWheel.SetDisabled(Terrains.Wheel.Except(open));
-            _setupWheel.ShowChoices(Terrains.Wheel[0], open);
+            _setupWheel.SetDisabled(state.Ruleset.Wheel.Except(open));
+            _setupWheel.ShowChoices(state.Ruleset.Wheel[0], open);
         }
         RenderPassTileOverlay(state);
     }
@@ -546,7 +552,7 @@ public partial class Main
     // power offers, a town they must form first, a cult step).
     private static ValueList<RiverTown> RiverTownsNow(GameState state)
     {
-        if (state.Phase != Phase.Playing || state.ActivePlayer is not Faction active || active != Faction.Mermaids
+        if (state.Phase != Phase.Playing || state.ActivePlayer is not Faction active || active is not (Faction.Mermaids or Faction.SeaDogs)
             || state.SpadesPending || state[active].BridgesOwed > 0 || state.PowerOffers.Count > 0
             || Rules.FormableTowns(state, active).Count > 0)
             return ValueList<RiverTown>.Empty;

@@ -31,6 +31,8 @@ public static class Art
         _ => IconWhite,
     };
     public static Color OutlineFor(PlayerColour colour) => PieceOutline; // black for black pieces too
+    // The thin line round a frame of this colour: light round a black one, so it shows (as the boards' frames).
+    public static Color LineFor(Color frame) => frame.Luminance < 0.25f ? new Color("d6d0c8") : new Color("1b1b1b");
 
     // A building or priest as an icon: a white piece.
     private static Texture2D BuildingIcon(PieceKind kind) => PieceArt.TextureFor(kind, IconWhite, PieceOutline);
@@ -68,6 +70,10 @@ public static class Art
         BonusAction.SelkiesSpade => IconArt.Texture(Icon.SelkiesSpade, OctagonSize),
         BonusAction.MoveRock => IconArt.Texture(Icon.GeologistsRock, OctagonSize),
         BonusAction.FourPower => IconArt.Texture(Icon.PowerGain, 48),
+        // Terra Nova
+        BonusAction.FreeBridge => owner is Faction builder ? ColouredBridge(Factions.ColourOf(builder)) : HexArt.BridgeIcon(IconWhite, PieceOutline),
+        BonusAction.PowerSpade => IconArt.Texture(Icon.PowerForSpade, OctagonSize),
+        BonusAction.PowerTradingPost => InColour(Icon.WhenTradingPostBuilt, 56, owner),
         _ => throw new System.ArgumentOutOfRangeException(nameof(action), action, "No icon for this bonus action."),
     };
 
@@ -113,10 +119,15 @@ public static class Art
             Below: player.IncomeTrack >= Config.ChashDallahIncomeTrackTop ? null : Amounts.From(Config.ChashDallahIncomeStepCost)),
         Faction.Treasurers => new BookView(Icon.Safe,
             Content: SafeContents(player), InCompact: true),
+        // Terra Nova: the Druids' power for victory points; the Inventors' power for a trading post, once their palace is built.
+        Faction.Druids => new BookView(Icon.WideBook, Content: Amounts.Of(
+            (ResourceKind.PowerSpend, Config.DruidsPowerPerConversion), (ResourceKind.VictoryPoint, Config.DruidsVictoryPointsPerConversion))),
+        Faction.Inventors when player.LeftPalaceBuilt => new BookView(Icon.WideBook, Content: Amounts.Of(
+            (ResourceKind.PowerSpend, Config.InventorsTradingPostPower), (ResourceKind.WhenTradingPostBuilt, 1))),
         _ => BookActionIcon(player.Faction) is Texture2D icon ? new BookView(Icon.BookAction, icon) : null,
     };
     // Blank tiles; their text (or icons) are put on in code. Scaled to the widths the layouts are measured for.
-    public static Texture2D RoundTileTexture() => IconArt.Texture(BlankTile.Round, 201f / 312f);
+    public static Texture2D RoundTileTexture(bool square = false) => IconArt.Texture(square ? BlankTile.SquareRound : BlankTile.Round, 201f / 312f);
     public static Texture2D PassTileTexture() => IconArt.Texture(BlankTile.Pass, 128f / 120f);
     public static Texture2D FavourTexture() => IconArt.Texture(BlankTile.Favour, 173f / 220f);
     public static Texture2D BridgeTexture(PlayerColour colour) => HexArt.Bridge(PieceColour(colour), OutlineFor(colour)); // left to right
@@ -153,7 +164,7 @@ public static class Art
     // The "when this is built" icons are drawn 10% bigger than the rest, beside them in a bundle.
     private static bool IsWhenBuilt(ResourceKind kind) =>
         kind is ResourceKind.WhenDwellingBuilt or ResourceKind.WhenTradingPostBuilt or ResourceKind.WhenTempleBuilt
-            or ResourceKind.WhenBigBuildingBuilt;
+            or ResourceKind.WhenBigBuildingBuilt or ResourceKind.WhenPalaceBuilt or ResourceKind.WhenBridgeBuilt or ResourceKind.WhenAnythingBuilt;
 
     // The drawn icon for a kind, or null for those drawn as pieces (buildings, bridges).
     private static Icon? IconFor(ResourceKind kind, bool income) => kind switch
@@ -187,6 +198,14 @@ public static class Art
         ResourceKind.Treasure => Icon.GoblinsTreasure,
         ResourceKind.GoldenSpade => Icon.GoldenSpade,
         ResourceKind.Pyro => Icon.FlamePiece,
+        ResourceKind.TownValue => Icon.TownValue,
+        ResourceKind.KeyToken => Icon.BlankKeyToken,
+        ResourceKind.WhenPalaceBuilt => Icon.WhenStrongholdBuilt,
+        ResourceKind.WhenBridgeBuilt => Icon.BridgeBuilt,
+        ResourceKind.WhenAnythingBuilt => Icon.AnyPieceBuilt,
+        ResourceKind.PowerActionTaken => Icon.PowerActionUsed,
+        ResourceKind.Settlement => Icon.Settlement,
+        ResourceKind.InlandBuilding => Icon.InlandBuilding,
         _ => null,
     };
 

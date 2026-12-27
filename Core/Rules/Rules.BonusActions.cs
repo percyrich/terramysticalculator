@@ -46,6 +46,12 @@ public static partial class Rules
 
         var events = new List<GameEvent>();
         var warnings = new List<Issue>();
+        if (BonusActions.PowerCost(spadeBonus.Action) is var power && power > 0) // the Faeries' palace
+        {
+            if (BurnAndSpend(state, move.Player, power, events) is not GameState paid)
+                return MoveResult.Rejected(state, $"The {Name(move.Player)} need {power} power in bowl 3 for that.");
+            state = paid;
+        }
         var next = GainSpades(state with { ActionTaken = true, SpadedHexes = ValueList<int>.Empty }, move.Player,
             BonusActions.Spades(spadeBonus.Action), events, warnings, source: new PointsArea.Octagon(spadeBonus));
         if (spadeBonus.Action == BonusAction.SelkiesSpade) // shipping +1 until these spades are done (FinishSpading)
@@ -117,6 +123,9 @@ public static partial class Rules
         var home = state[move.Player].Home!.Value;
         if (CheckTransformTo(state, move.Player, move.Hex, home) is { } terrainRefusal)
             return terrainRefusal;
+        var landOnly = state.Ruleset.Game == GameKind.TerraNova; // the Sun Worshippers' palace: not across bridges
+        if (landOnly && !state.HexesBuiltOnBy(move.Player).Any(built => state.Layout.Neighbours(built).Contains(move.Hex)))
+            return MoveResult.Rejected(state, $"The {Name(move.Player)}' palace only reaches hexes touching their buildings, not across a bridge.");
         if (!state.HexesBuiltOnBy(move.Player).Any(built => AdjacentHexes(state, move.Player, built).Contains(move.Hex)))
             return MoveResult.Rejected(state, $"The sandstorm only reaches hexes next to the {Name(move.Player)}' buildings.");
 

@@ -36,14 +36,14 @@ public partial class MapPicker : Node2D
         _choices.Clear();
         _hovered = null;
 
-        int rows = (maps.Count + Columns - 1) / Columns;
+        int rows = (maps.Count + Columns - 1) / Columns, columns = Mathf.Min(Columns, maps.Count);
         for (var i = 0; i < maps.Count; i++)
         {
             int column = i % Columns, row = i / Columns;
             var choice = new Node2D
             {
                 Name = $"Map{maps[i]}",
-                Position = new Vector2((column - (Columns - 1) / 2f) * Step.X, (row - (rows - 1) / 2f) * Step.Y),
+                Position = new Vector2((column - (columns - 1) / 2f) * Step.X, (row - (rows - 1) / 2f) * Step.Y),
             };
             AddChild(choice);
 

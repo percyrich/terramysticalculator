@@ -29,10 +29,14 @@ public enum Icon
     WyrmTokensToBowl, WyrmTokensToRiver, AtlanteansHexes, DwellingOnLake, ChashPowerAction, WideBook,
     ConspiratorsSwap, SelkiesSpade, SnowShamansIce, EnlightenedConversions, FirewalkersNeighbourhoods,
     LavaToken, EmberLavaUnder, GlowingRock, GeologistsRock, GoblinsTreasure,
+    // Terra Nova
+    TerraNovaSymbol, TownValue, ScoringBestTown, BridgeBuilt, AnyPieceBuilt, PowerActionUsed, Settlement, InlandBuilding,
+    TradingPostToPalace, PowerForSpade, MapEdge, EdgeSettlement, InlandHexes, TradingPostAnywhere, NoMoreTowns, BlankKeyToken,
+    GolemsOtherTerrains, TerrainHex,
 }
 
 // The blank tiles, ready for icons and text.
-public enum BlankTile { Round, Pass, KeyToken, PowerAction, Favour }
+public enum BlankTile { Round, Pass, KeyToken, PowerAction, Favour, SquareRound }
 
 // Every icon and blank tile, drawn in code. Each is written as SVG text (through Svg, whose calls read like canvas
 // drawing code) and Godot turns that into a texture of the size asked for:
@@ -57,6 +61,18 @@ public static partial class IconArt
     // and income: a building board's incomes).
     public static Texture2D Texture(Icon icon, int size, Color pieces) =>
         Cached((icon, size, pieces), () => Rasterise(SvgText(icon, size, pieces), CanvasSize(icon, size), 1f));
+
+    // The same icon, its pieces (buildings, ground plates) with an outline `extra` pixels thicker: for a busy background.
+    public static Texture2D Bold(Icon icon, int size, float extra) =>
+        Cached((icon, size, "bold", extra), () =>
+        {
+            _extraOutline = extra;
+            string text = SvgText(icon, size);
+            _extraOutline = 0f;
+            return Rasterise(text, CanvasSize(icon, size), 1f);
+        });
+
+    private static float _extraOutline; // added to every solid's outside line (Solid) while Bold draws
 
     // How much bigger than size × size an icon's texture is, across and down. Some icons have a part that is
     // allowed outside the resource's square, and get room for it on both sides, so the resource stays in the
@@ -118,7 +134,7 @@ public static partial class IconArt
     // Icons whose drawing is not laid out round (0, 0): each is moved so the middle of what it draws (its bounding box,
     // outlines included) is the canvas's middle. The endgame scoring tiles' icons.
     private static bool CentredOnDrawing(Icon icon) => icon is Icon.ScoringStrongholdSanctuary or Icon.ScoringEdge
-        or Icon.ScoringClusters or Icon.ScoringDistance;
+        or Icon.ScoringClusters or Icon.ScoringDistance or Icon.MapEdge or Icon.EdgeSettlement;
 
     // The middle of what an icon draws, from its (0, 0), in pixels: it is drawn on a canvas twice the size (nothing cut
     // off) and the pixels it covers are measured.
@@ -143,6 +159,7 @@ public static partial class IconArt
             BlankTile.Pass => PassTile,
             BlankTile.KeyToken => KeyToken,
             BlankTile.PowerAction => PowerAction,
+            BlankTile.SquareRound => SquareRoundTile,
             _ => Favour,
         };
         draw(svg, size.X, size.Y);
@@ -155,6 +172,7 @@ public static partial class IconArt
         BlankTile.Pass => new Vector2(120, 375),
         BlankTile.KeyToken => new Vector2(150, 172),
         BlankTile.PowerAction => new Vector2(247, 127),
+        BlankTile.SquareRound => new Vector2(164, 164),
         _ => new Vector2(220, 112),
     };
 
@@ -245,6 +263,24 @@ public static partial class IconArt
         Icon.GlowingRock => (svg, s) => RockToken(svg, new Vector2(0, 0), s * RockIconRadius),
         Icon.GeologistsRock => GeologistsRock,
         Icon.GoblinsTreasure => GoblinsTreasure,
+        Icon.TerraNovaSymbol => TerraNovaSymbol,
+        Icon.TownValue => TownValue,
+        Icon.ScoringBestTown => ScoringBestTown,
+        Icon.BridgeBuilt => BridgeBuilt,
+        Icon.AnyPieceBuilt => AnyPieceBuilt,
+        Icon.PowerActionUsed => PowerActionUsed,
+        Icon.Settlement => (svg, s) => Settlement(svg, s, pieces ?? White),
+        Icon.InlandBuilding => (svg, s) => InlandBuilding(svg, s, pieces ?? White),
+        Icon.TradingPostToPalace => (svg, s) => TradingPostToPalace(svg, s, pieces ?? White),
+        Icon.PowerForSpade => PowerForSpade,
+        Icon.MapEdge => MapEdge,
+        Icon.EdgeSettlement => (svg, s) => EdgeSettlement(svg, s, pieces ?? White),
+        Icon.InlandHexes => InlandHexes,
+        Icon.TradingPostAnywhere => (svg, s) => TradingPostAnywhere(svg, s, pieces ?? White),
+        Icon.NoMoreTowns => (svg, s) => NoMoreTowns(svg, s, pieces ?? White),
+        Icon.BlankKeyToken => (svg, s) => PersonalKeyShape(svg, Vector2.Zero, s * 0.5f, Purple, Out),
+        Icon.GolemsOtherTerrains => GolemsOtherTerrains,
+        Icon.TerrainHex => (svg, s) => MapHex(svg, s, Vector2.Zero, s * 0.44f, pieces ?? MapGrey),
         Icon.PassTileRule => (svg, s) => PassRule(svg, s, upright: false, white: false),
         Icon.PassTileRuleUpright => (svg, s) => PassRule(svg, s, upright: true, white: false),
         Icon.PassTileRuleWhite => (svg, s) => PassRule(svg, s, upright: false, white: true),

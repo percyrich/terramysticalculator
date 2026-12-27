@@ -2,7 +2,8 @@ using System.Collections.Immutable;
 
 namespace Core;
 
-// Every fixed number in the rules, in one place.
+// Every fixed number in the rules, in one place. What another game of the family may do differently (rounds, players,
+// starting VP, pieces per player) is Terra Mystica's value here: the rules read it from the game's Ruleset instead.
 public static class Config
 {
     public const int Rounds = 6;
@@ -175,6 +176,32 @@ public static class Config
     public const int EmberStrongholdLava = 2;              // lava placed under any of their structures, once
     public const int EmberUpgradePower = 1;                // and 1 lava under a dwelling, with every upgrade
     public const int ChangelingsExtraDwellingWorkers = 2;  // income once the dwelling beside the stronghold is built
+
+    // ---------- Terra Nova (its rounds, players and pieces: Rulesets.TerraNova) ----------
+    public const int TerraNovaPowerActions = 6;                 // on the board for 2 to 4 players
+    public const int TerraNovaTwoPlayerVariantPowerActions = 5; // on the board for the two-player variants
+    public const int TerraNovaNeutralMarksPerTerrain = 4;       // two-player variants: hexes marked for neutral houses
+    public const int TerraNovaNeutralHouses = 2;                // placed each time
+    public const int TerraNovaPlannerRound = 3;                 // Planner: the other two follow this round
+    public const int TerraNovaBridgeCoins = 10;                 // a bridge as the turn's action
+    public const int TerraNovaPowerPerNeighbour = 1;            // for each building next to someone else's build
+    // Terra Nova's factions (TerraNovaFactions has what is printed as numbers on their boards; those that change with the
+    // number of players or the community patch are in Rules.TerraNovaFactions.cs).
+    public const int WaterSpritesTownCoins = 8;                 // patched: instead of the 4 VP, if they like
+    public const int LeprechaunsPowerPerSpade = 2;
+    public const int LeprechaunsPalacePower = 6;                // left palace, at once
+    public const int InventorsTradingPostPower = 6;             // left palace's action
+    public const int InventorsVictoryPointsPerHouse = 2;        // right palace
+    public const int FaeriesSpadePower = 2;                     // left palace's action
+    public const int DruidsPowerPerConversion = 3;              // for DruidsVictoryPointsPerConversion, any number of times
+    public const int DruidsVictoryPointsPerConversion = 2;
+    public const int DruidsPowerPerSettlement = 2;              // left palace, on passing
+    public const int DruidsVictoryPointsPerUpgrade = 3;         // right palace, a house to a trading post
+    public const int SnowSpritesTokenPower = 3;                 // left palace: what their special token is worth in bowl 3
+    public const int SnowSpritesVictoryPointsPerNewKind = 2;    // right palace: a piece with none of its kind on the map
+    public const int FireSpritesPowerActionDiscount = 1;
+    public const int FireSpritesVictoryPointsPerEdgeSettlement = 1; // right palace, on passing
+    public const int SandCatsVictoryPointsPerDryBuilding = 1;   // right palace, on passing: not next to the river
 }
 
 // One slot of a priest zone (Config.PriestSlots): the steps a priest placed there gives, and whether it comes back.

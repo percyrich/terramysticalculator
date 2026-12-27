@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Core;
 
 namespace GameConvert;
@@ -41,6 +42,33 @@ public static class BgaTables
     public static int Favour(int bgaType) => Look(FavourIds, bgaType, "favour tile type");
     public static int KeyTile(int bgaType) => Look(KeyTileIds, bgaType, "town tile type");
     public static int PowerAction(int bgaId) => Look(PowerActionIds, bgaId, "power action");
+
+    // Terra Nova's tiles, whose BGA types are in the same order as Core's ids; its power actions by what they do
+    // (gamedatas.power_action_types), as their numbers differ between its two boards.
+    public static int TerraNovaRoundTile(int bgaType) => InOrder(RoundTiles.For(GameKind.TerraNova), bgaType, "scoring tile type");
+    public static int TerraNovaKeyTile(int bgaType) =>
+        InOrder(Enumerable.Range(0, KeyTiles.Count).Where(id => KeyTiles.All[id].Game == GameKind.TerraNova), bgaType, "town tile type");
+
+    // bonus_type → Core PassTiles id (BGA has the 2 coins with a spade first, then the 6 coins).
+    public static int TerraNovaPassTile(int bgaType) =>
+        InOrder(PassTiles.For(GameKind.TerraNova), bgaType switch { 1 => 2, 2 => 1, _ => bgaType }, "bonus card type");
+
+    public static int TerraNovaPowerAction(JsonObject type)
+    {
+        int cost = J.Int(type["power_cost"]) ?? 0, spades = J.Int(type["spades_gain"]) ?? 0, coins = J.Int(type["coins_gain"]) ?? 0;
+        bool bridge = J.Int(type["bridge_gain"]) > 0, shipping = J.Int(type["shipping_gain"]) > 0;
+        for (var id = 0; id < PowerActions.Count; id++)
+        {
+            var action = PowerActions.All[id];
+            if (action.Game == GameKind.TerraNova && action.Cost == cost && action.Spades == spades && action.Income.Coins == coins
+                && action.Bridges > 0 == bridge && action.ShippingUpgrade == shipping && action.FreeBuilding is null)
+                return id;
+        }
+        throw new InvalidDataException($"Unknown power action \"{J.Str(type["desc"])}\".");
+    }
+
+    private static int InOrder(IEnumerable<int> ids, int bgaType, string what) =>
+        bgaType >= 1 && ids.Skip(bgaType - 1).Take(1).ToList() is [var id] ? id : throw new InvalidDataException($"Unknown {what} {bgaType}.");
 
     // order_space_id (cos_no): 0 is the 1-step space (the priest comes back), 1–4 the 3, 2, 2, 2 spaces.
     public static int PriestSlot(int cosNo) => cosNo == 0 ? 4 : cosNo - 1;
@@ -93,6 +121,7 @@ public static class BgaTables
         var special = t switch
         {
             "theenlightened" => Faction.Enlightened,
+            "fairies" => Faction.Faeries, // Terra Nova
             "golddiggers" => Faction.Prospectors, // BGA's name for them (its factions table says "Prospectors")
             _ => (Faction?)null,
         };

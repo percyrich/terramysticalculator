@@ -183,7 +183,8 @@ public partial class PlayerPanel
     {
         var bundle = new ResourceBundle
         {
-            Name = name, Centred = true, ShowOnes = true, IconSize = iconSize, FontSize = fontSize, Spacing = spacing,
+            Name = name, Centred = true, ShowOnes = true, ShowOnesExcept = "trading post built", IconSize = iconSize,
+            FontSize = fontSize, Spacing = spacing,
             Position = offset,
         };
         _bookAction.AddChild(bundle);

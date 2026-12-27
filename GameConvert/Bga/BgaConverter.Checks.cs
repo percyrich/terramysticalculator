@@ -42,6 +42,8 @@ public sealed partial class BgaConverter
                 // BGA's running total; shipping and spade upgrades give their points (score_inc) without a new total.
                 if (n.Int("newScore") is int score)
                     vp[id] = _bgaScore[id] = score;
+                else if (_nova && J.Int(n.Args["player"]?["player_score"]) is int after) // shipping, a town
+                    vp[id] = _bgaScore[id] = after;
                 else if (n.Type is "advanceShippingTrack" or "advanceExchangeTrack" && n.Args["score_inc"] is not null
                          && _bgaScore.TryGetValue(id, out var was))
                     vp[id] = _bgaScore[id] = was + n.Amount("score_inc");
@@ -54,7 +56,7 @@ public sealed partial class BgaConverter
         // Players whose answer to a power offer BGA logs in the next few packets: Core may have applied it already
         // (or taken a free 1 power at once), so their counts are compared once BGA has caught up.
         var answering = _g.Notes.Skip(to + 1).TakeWhile(m => m.Packet <= note.Packet + 3)
-            .Where(IsDecision).Select(PlayerOf).OfType<Faction>().ToHashSet();
+            .Where(m => !_nova && IsDecision(m)).Select(PlayerOf).OfType<Faction>().ToHashSet();
         foreach (var (id, f) in _faction)
         {
             if (!S.IsInGame(f) || S.PowerOffers.Any(o => o.Player == f) || answering.Contains(f))

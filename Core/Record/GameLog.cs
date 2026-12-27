@@ -39,7 +39,10 @@ public static class GameLog
             text += " (Free)";
         var parts = new List<LogPart> { new(Abbreviated(text), PartFaction(move), PartKind.Action) };
         parts.AddRange(Results(move, Actor(move), events).Select(part => part with { Text = Abbreviated(part.Text) }));
-        return OfferTags(parts, events);
+        var tagged = OfferTags(parts, events);
+        return after.Ruleset.Game == GameKind.TerraNova
+            ? tagged.Select(part => part with { Text = Buildings.InTerraNovaWords(part.Text) }).ToList()
+            : tagged;
     }
 
     // The faction a record's action is about.
@@ -180,6 +183,8 @@ public static class GameLog
         ConvertPowerToPriest m => m.Player,
         ConvertPriestToWorker m => m.Player,
         ConvertWorkerToCoin m => m.Player,
+        ConvertPowerToVictoryPoints m => m.Player,
+        ConvertSpecialToken m => m.Player,
         _ => null,
     };
 
@@ -203,7 +208,8 @@ public static class GameLog
         Part(now.Priests.Count - was.Priests.Count, "p");
         Part(now.Workers - was.Workers, "w");
         Part(now.Coins - was.Coins, "c");
-        int spent = Math.Max(0, now.Power.Bowl1 - was.Power.Bowl1); // conversions move tokens from bowl III to bowl I
+        Part(Math.Max(0, now.VictoryPoints - was.VictoryPoints), " VP"); // the Druids'
+        int spent = PowerSpent(was, now); // conversions move tokens from bowl III to bowl I
         if (spent > 0)
             costs.Add($"{spent}pw");
         var parts = new List<string>();
@@ -214,6 +220,10 @@ public static class GameLog
         return parts.Count == 0 ? $"{Name(faction)} convert nothing" : string.Join(". ", parts);
     }
 
+    // Tokens arrived in bowl 1, the Snow Sprites' special one counted 3.
+    private static int PowerSpent(PlayerState was, PlayerState now) =>
+        Math.Max(0, now.Power.Bowl1 - was.Power.Bowl1) + (now.Power.Special == 1 && was.Power.Special is 2 or 3 ? Config.SnowSpritesTokenPower - 1 : 0);
+
     // ---------- What an action paid ----------
 
     // What the actor paid for an action, e.g. " (2w 3c)": priests, workers, coins and power spent (p, w, c, pw), from
@@ -222,7 +232,7 @@ public static class GameLog
     private static string Paid(GameState before, Move move, IReadOnlyList<GameEvent> events, GameState after)
     {
         if (move is not (BuildDwelling or UpgradeBuilding or TransformTerrain or TakePowerAction or BuildBridge or UpgradeShipping
-                or UpgradeSpades or BonusShapeshift or AdvanceIncomeTrack or BonusSelkiesBuild or BuildOnSpadedHex or SpendSpades
+                or UpgradeSpades or BonusShapeshift or AdvanceIncomeTrack or BonusSelkiesBuild or BuildOnSpadedHex or SpendSpades or BonusSpades or BonusPowerTradingPost
                 or PlaceLandscape or BuyPowerToken or AdvancePyro)
             || Actor(move) is not Faction actor || !before.IsInGame(actor) || !after.IsInGame(actor))
             return "";
@@ -236,7 +246,7 @@ public static class GameLog
         Spent(was.Priests.Count - now.Priests.Count, "p");
         Spent(was.Workers - now.Workers, "w");
         Spent(was.Coins - now.Coins, "c");
-        Spent(now.Power.Bowl1 - was.Power.Bowl1, "pw");
+        Spent(PowerSpent(was, now), "pw");
         int removed = events.OfType<PowerTokensRemoved>().Where(e => e.Faction == actor).Sum(e => e.Count);
         if (removed > 0)
             parts.Add($"{removed} power token{(removed == 1 ? "" : "s")} removed");
@@ -275,11 +285,14 @@ public static class GameLog
         return move switch
         {
             // Setting up
-            ChooseGame m => $"Terra Mystica: {Options(m.Options ?? GameOptions.All)}",
+            ChooseGame m => $"{after.Ruleset.Name}: {Options(after.Options)}",
             ChooseMap m => $"Map: {Maps.Name(m.Map)}",
             ChooseCustomMap => $"Map: custom ({after.Layout.RowLengths[0]}-top)",
             ChooseRoundTile m => $"Round {First<RoundTileChosen>()?.Round}: {Short(RoundTiles.Describe(m.Tile))}",
             ConfirmRoundTiles => "Round tiles confirmed",
+            ChooseEndgameScoring m => $"Endgame scoring: {ScoringName(m.Scoring)}",
+            ChoosePowerAction m => $"Power action chosen ({PowerActions.Describe(m.Action)})",
+            ConfirmPowerActions => "Power actions confirmed",
             AddPassTile m when s.Phase == Phase.ChoosingFactions && s.Players.FirstOrDefault(p => p.ExtraBankTileOwed) is PlayerState archivists
                 => $"{Name(archivists.Faction)} add a pass tile to the bank ({Short(PassTiles.Describe(m.Tile))})",
             AddPassTile m => $"Pass tile added ({Short(PassTiles.Describe(m.Tile))})",
@@ -293,6 +306,10 @@ public static class GameLog
             UnchooseTurnOrder m => $"{Name(m.Faction)} taken out of the turn order",
             PlaceStartingDwelling m => $"{Name(m.Dwelling.Owner)} place a starting dwelling at {Hex(m.Hex)}",
             PickPassTile m => $"{Name(m.Player)} pick a pass tile ({Short(PassTiles.Describe(m.Tile))}){Coins(First<PassTileTaken>()?.Coins)}",
+
+            PlaceNeutralHouse m => $"Neutral house at {Hex(m.Hex)} ({s.HexTerrain[m.Hex]})",
+            DiscardNeutralHouse => "A neutral house is discarded: its colour has no marked hex free",
+            FinishConversions => "No more conversions before the next round",
 
             // Actions
             BuildDwelling m => $"{Name(m.Dwelling.Owner)} build a dwelling at {Hex(m.Hex)}{Transformed(events)}",
@@ -308,10 +325,13 @@ public static class GameLog
             BonusSpades m => $"{Name(m.Player)} take {Spades(events.OfType<SpadesGained>().Sum(g => g.Count))} ({Source(m.Source)})",
             BonusBuild m => $"{Name(m.Player)} build a dwelling at {Hex(m.Hex)} for free ({Source(m.Source)})",
             BonusTradingPost m => $"{Name(m.Player)} build a trading post at {Hex(m.Hex)} for free ({Source(m.Source)})",
+            BonusBridge m => $"{Name(m.Player)} take a bridge ({Source(m.Source)})",
+            BonusPowerTradingPost m => $"{Name(m.Player)} build a trading post at {Hex(m.Hex)}{Transformed(events)} ({Source(m.Source)})",
             BonusDoubleAction m => $"{Name(m.Player)} begin a double action ({Source(m.Source)})",
+            BonusSandstorm m when m.Player == Faction.SunWorshippers => $"{Name(m.Player)} make {Hex(m.Hex)} their home terrain ({Source(m.Source)})",
             BonusSandstorm m => $"{Name(m.Player)} sandstorm {Hex(m.Hex)} ({Source(m.Source)})",
             BonusShapeshift m => $"{Name(m.Player)} move their home to {m.To}, {(m.PayWithTokens ? $"removing {Config.ShapeshiftCost} power tokens" : $"spending {Config.ShapeshiftCost} power")}",
-            BuildBridge m => $"{Name(m.Player)} build a bridge (book action)",
+            BuildBridge m => $"{Name(m.Player)} build a bridge" + (Factions.GameOf(m.Player) == GameKind.TerraNova ? "" : " (book action)"),
             UpgradeShipping m => First<CarpetRangeIncreased>() is CarpetRangeIncreased c
                 ? $"{Name(m.Player)} raise their carpet range to {c.Range}"
                 : $"{Name(m.Player)} upgrade shipping to {First<ShippingUpgraded>()?.Level}{NoPriest(s, m.Player, LandscapeOffer.Shipping)}",
@@ -334,6 +354,7 @@ public static class GameLog
             ChooseTownBonus m => m.Track is Track witches
                 ? $"{Name(m.Player)} take {Landscapes.WitchesTownSteps} steps on {witches} for the town ({Landscapes.Name(m.Player)})"
                 : $"{Name(m.Player)} take {Config.WitchesTownVictoryPoints} VP for the town",
+            ChooseTownReward m => $"{Name(m.Player)} take {(m.Coins ? Plural(Config.WaterSpritesTownCoins, "coin") : $"{Factions.TownVictoryPoints(m.Player)} VP")} for the town",
             AcceptPower m => First<PowerOfferAnswered>() is PowerOfferAnswered a
                 ? $"{Name(m.Player)} take {a.Gained} power for {a.VictoryPointsPaid} VP"
                 : $"{Name(m.Player)} take the power",
@@ -345,6 +366,8 @@ public static class GameLog
             FinishSpades m => First<SpadesForfeited>() is { Count: > 0 } lost
                 ? $"{Name(m.Player)} give up {Spades(lost.Count)}"
                 : $"{Name(m.Player)} build nothing there",
+            ConvertSpecialToken m => $"{Name(m.Player)} convert their special token → {Config.SnowSpritesTokenPower}c",
+            ConvertPowerToVictoryPoints m => $"{Name(m.Player)} convert {Config.DruidsPowerPerConversion}pw → {Config.DruidsVictoryPointsPerConversion} VP",
             ConvertPowerToCoin m => $"{Name(m.Player)} convert 1pw → 1c{Burned(events)}",
             ConvertPowerToWorker m => $"{Name(m.Player)} convert 3pw → 1w{Burned(events)}",
             ConvertPowerToPriest m => $"{Name(m.Player)} convert 5pw → 1p{Burned(events)}",
@@ -467,7 +490,8 @@ public static class GameLog
         var results = new List<LogPart?>();
         var points = new Dictionary<(Faction Faction, string? Source), int>(); // index into results
         var pointTotals = new Dictionary<(Faction, string?), int>();
-        bool skipActorPoints = move is AcceptPower or AnswerTokenOffer or ConvertCoinsToVictoryPoint or ConvertVictoryPointToCoin;
+        bool skipActorPoints = move is AcceptPower or AnswerTokenOffer or ConvertCoinsToVictoryPoint or ConvertVictoryPointToCoin
+            or ConvertPowerToVictoryPoints or ConvertSpecialToken;
         var paid = new HashSet<Faction>(events.Select(e => e switch
         {
             IncomeReceived income => income.Faction,
@@ -517,6 +541,7 @@ public static class GameLog
                 SpadesForfeited lost when lost.Count > 0 && move is not FinishSpades => $"{Name(lost.Faction)} lose {Spades(lost.Count)}",
                 PriestDebtIncurred d => $"{Name(d.Faction)} owe a priest",
                 LandscapeBonusOffered o => Offered(o.Faction, o.Offer),
+                TownBonusOwed { Faction: Faction.WaterSprites } t => $"{Name(t.Faction)} choose {Factions.TownVictoryPoints(t.Faction)} VP or {Config.WaterSpritesTownCoins} coins",
                 TownBonusOwed t => $"{Name(t.Faction)} choose 5 VP or 3 cult steps",
                 LandscapePlaced p when move is not PlaceLandscape and not EditLandscape => $"{Name(p.Landscape.Owner)} place their {Landscapes.Name(p.Landscape.Owner)}",
                 PriestDebtPaid when move is CancelPriestDebt => null,
@@ -524,6 +549,7 @@ public static class GameLog
                 KeyRemoved k => $"{Name(k.Faction)} lose a key",
                 TreasureGained t => $"{Name(t.Faction)} gain a treasure",
                 SafeOpened o => $"{Name(o.Faction)} open their Safe: {Stored(o.Coins, o.Workers, o.Priests)}",
+                FreeDwellingOffered { Faction: Faction.FireSprites } f => $"{Name(f.Faction)} may place a free dwelling at the edge of the map",
                 FreeDwellingOffered f => $"{Name(f.Faction)} may place a free dwelling on a Lake hex",
                 IceDwellingsOffered i => $"{Name(i.Faction)} may place a free dwelling on each of {(i.Masses == 1 ? "1 mass" : $"{i.Masses} masses")} of Ice",
                 LavaOwed l => $"{Name(l.Faction)} owe {(l.Count == 1 ? "a lava tile" : $"{l.Count} lava tiles")}",
@@ -542,6 +568,7 @@ public static class GameLog
                 FavourReturned => null,
                 PlanningStarted => "Free play begins",
                 TurnOrderStepBegan => "the turn order is chosen next",
+                NeutralHousesPlaced placed => placed.Hexes.Count == 1 ? "the last neutral house is placed" : $"{placed.Hexes.Count} more neutral houses are placed",
                 RoundEnded ended => $"round {ended.Round} ends",
                 RoundStarted started => $"round {started.Round} begins",
                 GameEnded over => $"game over: {string.Join(" and ", over.Winners.Select(f => Name(f)))} win",
@@ -722,8 +749,24 @@ public static class GameLog
             parts.Add("special landscapes" + LandscapeSets.OptionsNote(options));
         if (options.FinalScoring is FinalScoringTile tile)
             parts.Add($"final scoring: {TileName(tile)}");
+        if (options.TerraNova is TerraNovaOptions terraNova)
+        {
+            if (terraNova.Variant != TwoPlayerVariant.None)
+                parts.Add(terraNova.Variant == TwoPlayerVariant.Planner ? "two players: Planner" : "two players: Lucky Digger");
+            if (terraNova.CommunityPatch)
+                parts.Add("community patch");
+            if (terraNova.CommunityExpansion)
+                parts.Add("community expansion");
+        }
         return parts.Count == 0 ? "base game" : string.Join(", ", parts);
     }
+
+    public static string ScoringName(EndgameScoring scoring) => scoring switch
+    {
+        EndgameScoring.Settlements => "most settlements in one network",
+        EndgameScoring.BestTown => "highest-value town",
+        _ => "largest network",
+    };
 
     public static string TileName(FinalScoringTile tile) => tile switch
     {

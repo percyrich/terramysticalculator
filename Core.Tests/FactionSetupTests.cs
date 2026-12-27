@@ -12,10 +12,10 @@ public class FactionSetupTests
     [Fact]
     public void Two_base_factions_share_each_basic_terrain_and_its_colour()
     {
-        Assert.Equal(40, Factions.All.Count);
+        Assert.Equal(40, Factions.For(GameKind.TerraMystica).Length);
         foreach (var fan in new[] { false, true }) // the published factions, then the fan factions: the same shape
         {
-            var set = Factions.All.Where(pair => Factions.IsFanFaction(pair.Key) == fan).Select(pair => pair.Value).ToList();
+            var set = Factions.For(GameKind.TerraMystica).Where(faction => Factions.IsFanFaction(faction) == fan).Select(Factions.Of).ToList();
             Assert.Equal(20, set.Count);
             Assert.Equal(14, set.Count(faction => faction.Kind == FactionKind.Base));
             Assert.Equal(2, set.Count(faction => faction.Kind == FactionKind.Ice));
@@ -45,7 +45,7 @@ public class FactionSetupTests
         Assert.Equal(5, five.Players.Count);
         Assert.Equal("The pass tiles make this a 5-faction game, and all 5 are chosen.",
             Assert.Single(Rules.Apply(five, new AddPlayer(Faction.Alchemists)).Issues).Message);
-        Assert.Equal(Config.MaxPlayers + Config.ExtraPassTiles, Rules.MostPassTiles); // no more pass tiles than that
+        Assert.Equal(Config.MaxPlayers + Config.ExtraPassTiles, Rulesets.TerraMystica.MostPassTiles); // no more pass tiles than that
     }
 
     [Fact]

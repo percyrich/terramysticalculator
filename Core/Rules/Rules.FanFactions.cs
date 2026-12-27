@@ -214,7 +214,7 @@ public static partial class Rules
         if (IsEdit(move))
             return after with { TreasuryOffer = before.TreasuryOffer, TreasuryChosen = before.TreasuryChosen };
         Income? offer = null;
-        if (after.Phase == Phase.Playing && after.Round < Config.Rounds && after.IsInGame(Faction.Treasurers))
+        if (after.Phase == Phase.Playing && after.Round < after.Ruleset.Rounds && after.IsInGame(Faction.Treasurers))
         {
             if (after[Faction.Treasurers].StrongholdBuilt && before.IsInGame(Faction.Treasurers))
             {
@@ -344,9 +344,9 @@ public static partial class Rules
                 yield return current;
             yield break;
         }
-        if (state.Phase != Phase.Playing || state.Round < 1 || state.Round > Config.Rounds)
+        if (state.Phase != Phase.Playing || state.Round < 1 || state.Round > state.Ruleset.Rounds)
             yield break;
-        foreach (var round in new[] { state.Round == 1 ? Config.Rounds : state.Round - 1, state.Round == Config.Rounds ? 1 : state.Round + 1 })
+        foreach (var round in new[] { state.Round == 1 ? state.Ruleset.Rounds : state.Round - 1, state.Round == state.Ruleset.Rounds ? 1 : state.Round + 1 })
             if (round <= state.ChosenRoundTiles.Count)
                 yield return RoundTiles.All[state.ChosenRoundTiles[round - 1]];
     }
@@ -507,6 +507,8 @@ public static partial class Rules
         if (CheckTurn(state, move.Player) is { } refusal)
             return refusal;
         var player = state[move.Player];
+        if (OwesTerraNovaHouse(player))
+            return MoveResult.Ok(state.WithPlayer(player with { EdgeHouseOwed = false, FreeBuildingOwed = null }));
         if (!player.LakeDwellingOwed && player.IceMassesOwed is not { Count: > 0 })
             return MoveResult.Rejected(state, $"The {Name(move.Player)} have no free dwelling to give up.");
         return MoveResult.Ok(state.WithPlayer(player with { LakeDwellingOwed = false, IceMassesOwed = null }));
@@ -520,6 +522,8 @@ public static partial class Rules
         if (CheckTurn(state, owner) is { } refusal)
             return refusal;
         var player = state[owner];
+        if (OwesTerraNovaHouse(player))
+            return PlaceTerraNovaFreeHouse(state, move);
         var lake = player.LakeDwellingOwed;
         if (!lake && player.IceMassesOwed is not { Count: > 0 })
             return MoveResult.Rejected(state, $"The {Name(owner)} have no free dwelling to place.");

@@ -10,7 +10,7 @@ using Godot;
 namespace TMCalc;
 
 // Games from Board Game Arena and Snellman (terra.snellman.net), through three keys of the bookmark map:
-//   BGA Bookmarklet, Snellman Bookmarklet: a message box (TopPanelModal) saying how to make that site's TM Export bookmark,
+//   BGA Bookmarklet, Snellman Bookmarklet: a message box (TopPanelModal) saying how to make that site's TMC Export bookmark,
 //     with the bookmarklet's text to select and a "Copy to Clipboard" key. Closing it leaves the bookmark map open
 //     underneath.
 //   Load JSON: a file dialog for the .json either bookmarklet downloads (starting in Downloads, then wherever the last
@@ -18,7 +18,7 @@ namespace TMCalc;
 //     keeps drawing), which is saved beside the .json as bga-<table>.tmcalc or snellman-<game>.tmcalc (overwriting one
 //     of that name; it becomes Save's file) and replaces the history on screen, as Load does, at the game's last move:
 //     the end of the game (final scoring) or, for a game in progress, its latest move.
-//     A file that isn't a TM Export file: "Converter failed: incorrect JSON". A conversion that stopped part-way: the
+//     A file that isn't a TMC Export file: "Converter failed: incorrect JSON". A conversion that stopped part-way: the
 //     game up to there is loaded (and saved), and a message box says where and why, with a key copying the converter's
 //     report. A game converted to its end whose final scores differ from the site's, or played with another version of a
 //     faction: a message box saying so. Otherwise a note on the top line.
@@ -60,10 +60,10 @@ public partial class Main
 
     // ---------- The bookmarklets ----------
 
-    private void ShowBgaBookmarklet() => ShowBookmarklet("BGA Bookmarklet", Bookmarklets.Bga, "TM Export",
+    private void ShowBgaBookmarklet() => ShowBookmarklet("BGA Bookmarklet", Bookmarklets.Bga, "TMC Export",
         "You must either be viewing a game in progress, or a game replay, for it to work.");
 
-    private void ShowSnellmanBookmarklet() => ShowBookmarklet("Snellman Bookmarklet", Bookmarklets.Snellman, "TM Export Snellman",
+    private void ShowSnellmanBookmarklet() => ShowBookmarklet("Snellman Bookmarklet", Bookmarklets.Snellman, "TMC Export Snellman",
         "You must be viewing a game on terra.snellman.net for it to work: any page of it will do.");
 
     private void ShowBookmarklet(string title, string text, string bookmark, string where) =>
@@ -93,7 +93,7 @@ public partial class Main
         if (_converting)
             return;
         ShowFileDialog(FileDialog.FileModeEnum.OpenFile, path => LoadJson(path),
-            new[] { "*.json ; Board Game Arena and Snellman exports (TM Export)" },
+            new[] { "*.json ; Board Game Arena and Snellman exports (TMC Export)" },
             _jsonFolder ?? OS.GetSystemDir(OS.SystemDir.Downloads));
     }
 
@@ -132,7 +132,7 @@ public partial class Main
             ShowNote("");
             ShowModal("Converter failed",
                 "Converter failed: incorrect JSON.\n\n" +
-                $"{name} isn't a Terra Mystica game exported with a TM Export bookmarklet (see BGA Bookmarklet and " +
+                $"{name} isn't a Terra Mystica or Terra Nova game exported with a TMC Export bookmarklet (see BGA Bookmarklet and " +
                 "Snellman Bookmarklet on the bookmark map).");
             return;
         }

@@ -31,7 +31,7 @@ public sealed class BgaGame
     // logJson: the bookmarklet's file ({ logs, gamedatas }), the move log as copied from the Network tab (an array of
     // packets), or the whole logs.html response ({ status, data: { logs } }). dataJson: the game data (gameui.gamedatas, or
     // an object with "gamedatas"); null if logJson holds it. Throws JsonException for text that isn't JSON and
-    // InvalidDataException for JSON that isn't a Terra Mystica export.
+    // InvalidDataException for JSON that isn't a Terra Mystica or Terra Nova export.
     public static BgaGame Parse(string logJson, string? dataJson = null)
     {
         var root = JsonNode.Parse(logJson) ?? throw new InvalidDataException("The file is empty.");
@@ -60,7 +60,7 @@ public sealed class BgaGame
         if (data is null)
             throw new InvalidDataException("No game data: give the gamedatas file as the second argument.");
         if (data["board_terrain_spaces"] is null || data["scoring_tiles"] is null)
-            throw new InvalidDataException("The game data has no board_terrain_spaces or scoring_tiles: is it Terra Mystica's gameui.gamedatas?");
+            throw new InvalidDataException("The game data has no board_terrain_spaces or scoring_tiles: is it Terra Mystica's or Terra Nova's gameui.gamedatas?");
 
         var notes = new List<Note>();
         for (var p = 0; p < logs.Count; p++)

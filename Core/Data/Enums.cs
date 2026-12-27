@@ -2,7 +2,9 @@ namespace Core;
 
 // Every faction (Factions.All has what each one is like): the base game's, two per home terrain, then Fire & Ice's:
 // two ice, two volcano and two variable factions; then the fan factions (GameOptions.FanFactions): two per base home
-// terrain, then two ice, two volcano and two variable. New ones go at the end (the view keys pictures by them).
+// terrain, then two ice, two volcano and two variable; then Terra Nova's, two per home terrain, and its community expansion's two
+// snow factions. New ones go at the end
+// (the view keys pictures by them).
 public enum Faction
 {
     Auren, Witches, Giants, ChaosMagicians, Nomads, Fakirs, Halflings, Cultists,
@@ -11,11 +13,14 @@ public enum Faction
     Architects, Treasurers, Djinni, Archivists, TimeTravellers, Prospectors, Goblins, ChildrenOfTheWyrm,
     Wisps, Atlanteans, ChashDallah, Enlightened, Conspirators, DynionGeifr,
     Selkies, SnowShamans, Firewalkers, KingdomOfEmber, Geologists, Changelings,
+    WaterSprites, SeaDogs, Leprechauns, Inventors, Faeries, Druids, Golems, FireSprites, SunWorshippers, SandCats,
+    ArcticBeavers, SnowSprites,
 }
 
 // What sort of faction it is (Factions.Kind):
 //   Base: a fixed home terrain, its colour;
-//   Ice: chooses a starting terrain when chosen; builds on Ice, which takes that terrain's place on its wheel; white;
+//   Ice: chooses a starting terrain when chosen; builds on Ice, which takes that terrain's place on its wheel; white. (Terra Nova's snow
+//     factions: its Ice is called Snow, and any hex becomes it, or stops being it, for 1 spade);
 //   Volcano: chooses a starting terrain once every faction is chosen; builds on Volcano, made without spades; orange;
 //   Variable: chooses a starting terrain when chosen, and takes its colour (Riverwalkers, Shapeshifters).
 public enum FactionKind { Base, Ice, Volcano, Variable }
@@ -45,23 +50,33 @@ public enum LandscapeOffer { None = 0, Shipping = 1, Spades = 2, Shapeshift = 4,
 // The four priest tracks. Names are placeholders (TM's cults); rename freely.
 public enum Track { Fire, Water, Earth, Air }
 
-// The game of the family being played. Only one so far.
-public enum GameKind { TerraMystica }
+// The game of the family being played.
+public enum GameKind { TerraMystica, TerraNova }
+
+// Terra Nova's variants for two players, both with neutral houses: Planner, one colour's, placed by choice; Lucky Digger,
+// drawn at random every round. None: two players on the board for 2 to 4.
+public enum TwoPlayerVariant { None, Planner, LuckyDigger }
+
+// Terra Nova: what the end of the game scores besides coins (GameState.EndgameScoring): the largest network (printed);
+// with the community expansion also the most settlements in one network, or the town of the highest value.
+public enum EndgameScoring { LargestNetwork, Settlements, BestTown }
 
 // Fire & Ice's final scoring tiles (FinalScoring): one or none is chosen with the game (GameOptions.FinalScoring).
 public enum FinalScoringTile { StrongholdSanctuary, Distance, Clusters, Edges }
 
 // A custom map's shape (Maps.CustomLayout), in the custom map editor's order: which rows are long.
-public enum CustomShape { ThirteenTop, TwelveTop, FourteenTop }
+// TenWide: Terra Nova's (Maps.CustomShapesFor).
+public enum CustomShape { ThirteenTop, TwelveTop, FourteenTop, TenWide }
 
 // The maps that can be chosen (see Maps.ById). Append new ones at the end.
-public enum MapId { Original, OriginalV2, FireAndIce, Fjords, Lakes, Archipelago, Custom } // Custom: ChooseCustomMap
+public enum MapId { Original, OriginalV2, FireAndIce, Fjords, Lakes, Archipelago, Custom, TerraNova } // Custom: ChooseCustomMap
 
-// In the order they happen, as in TM's own setup: the game, the map, the round tiles, the pass tiles (their number fixes
+// In the order they happen, as in TM's own setup: the game, the map, the round tiles (Terra Nova with the community
+// expansion: then the endgame scoring and the power actions), the pass tiles (their number fixes
 // the number of factions), the factions in turn order, the special terrains; then the starting VP, ended by Start
 // (StartGame). After Start: starting dwellings, then each player picks a pass tile (reverse turn order), then the
 // rounds. Between rounds, players given spades by the round tile spend them (RoundEndSpades).
-// Calculator: no starting VP step (the factions lead straight to the starting dwellings).
+// Calculator, Terra Nova: no starting VP step (the factions lead straight to the starting dwellings).
 // Setting up a game in progress (GameOptions.SetUpInProgress): the factions lead to SettingUp instead, then
 // (FinishSetup) to OrderingTurns, then Playing in the round set up. OrderingTurns also follows leaving Free play once a
 // round has been advanced in it.
@@ -70,7 +85,10 @@ public enum Phase
     ChoosingGame,
     ChoosingMap,
     ChoosingRoundTiles,
+    ChoosingEndgameScoring, // Terra Nova with the community expansion only
+    ChoosingPowerActions,   // the same
     ChoosingPassTiles,
+    ChoosingNeutralHouses,  // Terra Nova's Planner variant: the neutral colour, by placing its first two houses
     ChoosingFactions,
     ChoosingSpecialTerrain, // only with a volcano faction (its starting terrain; not in Setup) or the Changelings (B and C)
     SettingStartingVictoryPoints, // starting resources given; each faction's VP set (auctions, variants); not Calculator, not Setup
@@ -80,6 +98,8 @@ public enum Phase
     OrderingTurns,  // the factions still in the round are clicked into turn order (ChooseTurnOrder), then play goes on
     Playing,
     RoundEndSpades,
+    PlacingNeutralHouses, // Terra Nova's Lucky Digger variant: two neutral houses before each round's income
+    RoundEndConversions, // Terra Nova: everyone has passed, and anyone may still convert power before the next round
     Finished,
 }
 
@@ -106,6 +126,10 @@ public enum BonusAction
     RiverTokens,        // up to 2 power tokens onto river hexes (Children of the Wyrm)
     SelkiesSpade,       // a transform (and build) with 1 free spade, shipping +1 for it (Selkies)
     MoveRock,           // a glowing rock placed or removed, as for a spade (Geologists)
+    FreeBridge,         // a bridge for free (a Terra Nova pass tile)
+    PowerSpade,         // 2 power: one free spade, as OneSpade (the Faeries' left palace)
+    PowerTradingPost,   // 6 power: a hex in reach becomes home terrain and a trading post is built there at once; as often
+                        // as they like, not once a round (the Inventors' left palace)
 }
 
 // Where a bonus action comes from. The same action from two sources is two separate actions

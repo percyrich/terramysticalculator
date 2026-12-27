@@ -102,7 +102,7 @@ public static class FinalScoring
     // How many neighbourhoods (touching, or joined by a bridge) the network's buildings form.
     // The faction's key on an empty river hex (the Mermaids' river town) joins the settlements on either side of it
     // (as on BGA); the key itself is no settlement.
-    private static int Neighbourhoods(GameState state, Faction faction, List<int> network)
+    internal static int Neighbourhoods(GameState state, Faction faction, List<int> network)
     {
         var buildings = network.ToHashSet();
         var riverKeys = state.PlacedKeys

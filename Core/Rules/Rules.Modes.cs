@@ -72,6 +72,8 @@ public static partial class Rules
         }
         if (state.Phase == Phase.RoundEndSpades)
             return MoveResult.Rejected(state, "Finish spending the round-end spades first.");
+        if (state.Phase is Phase.RoundEndConversions or Phase.PlacingNeutralHouses)
+            return MoveResult.Rejected(state, "Begin the next round first.");
         if (state.ActivePlayer is Faction selected && MidAction(state, selected, endingTurn: false) is { } unfinished)
             return unfinished;
         var issues = SetupIssues(next);
@@ -108,7 +110,7 @@ public static partial class Rules
         if (state.Phase == Phase.SettingUp)
             return MoveResult.Ok(state with { ActivePlayer = move.Faction }, events, MoveResult.NoIssues);
         if (state.Phase != Phase.Playing)
-            return MoveResult.Rejected(state, "Finish spending the round-end spades first.");
+            return MoveResult.Rejected(state, state.Phase == Phase.RoundEndSpades ? "Finish spending the round-end spades first." : "Begin the next round first.");
 
         var next = state;
         if (state.ActivePlayer is Faction current)

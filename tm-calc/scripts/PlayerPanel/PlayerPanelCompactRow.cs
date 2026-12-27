@@ -33,6 +33,8 @@ public partial class PlayerPanel
 
     public void ArrangeCompactRow()
     {
+        if (Game == GameKind.TerraNova)
+            return; // its low section has places of its own (PlayerPanelTerraNova.cs)
         if (Engine.IsEditorHint() || _layout?.GetNodeOrNull<Sprite2D>("CompactBackground") is not Sprite2D background
             || background.Texture is null)
             return;

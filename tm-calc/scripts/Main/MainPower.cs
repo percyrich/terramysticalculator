@@ -92,7 +92,7 @@ public partial class Main
             CloseConversions();
             return;
         }
-        panel.PowerBank.ShowConversions(PowerBowlsView.Conversions.Select(kind => ConversionMove(state, faction, kind) is not null).ToList(),
+        panel.PowerBank.ShowConversions(panel.PowerBank.MenuKinds.Select(kind => ConversionMove(state, faction, kind) is not null).ToList(),
             doubled: faction == Faction.Enlightened && state[faction].StrongholdBuilt); // fan factions: conversions doubled
     }
 
@@ -104,6 +104,7 @@ public partial class Main
         {
             ResourceKind.Priest => new ConvertPowerToPriest(faction, BurnFirst: true),
             ResourceKind.Worker => new ConvertPowerToWorker(faction, BurnFirst: true),
+            ResourceKind.PowerValue => new ConvertSpecialToken(faction), // the Snow Sprites' special token: 3 coins
             ResourceKind.Coin => new ConvertPowerToCoin(faction, BurnFirst: true),
             _ => null,
         };

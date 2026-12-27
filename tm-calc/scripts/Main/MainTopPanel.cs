@@ -129,7 +129,7 @@ public partial class Main
             ShowTopLine();
             return;
         }
-        _note = text.Replace("\n", " · ");
+        _note = InWordsOf(_history.Current, text).Replace("\n", " · ");
         int number = ++_noteNumber;
         GetTree().CreateTimer(NoteSeconds).Timeout += () =>
         {

@@ -24,7 +24,7 @@ public static partial class Rules
         // The fan factions' stronghold actions have moves of their own (BonusMoveBridge, BonusRiverTokens, ...).
         if (bonus.Action is not (BonusAction.CultStep or BonusAction.TwoCultSteps or BonusAction.OneSpade or BonusAction.TwoSpades
                 or BonusAction.SelkiesSpade or BonusAction.BuildOnHomeTerrain or BonusAction.FreeTradingPost
-                or BonusAction.DoubleAction or BonusAction.Sandstorm))
+                or BonusAction.DoubleAction or BonusAction.Sandstorm or BonusAction.PowerSpade or BonusAction.PowerTradingPost))
             return new PieceOptions(ValueList<Destination>.Empty, "That bonus action has a move of its own.");
         var candidates = bonus.Action is BonusAction.CultStep or BonusAction.TwoCultSteps
             ? Enum.GetValues<Track>().Select(track => (Destination)new TrackDestination(track))
@@ -37,9 +37,10 @@ public static partial class Rules
     public static Move BonusMove(Faction faction, BonusActionId bonus, Destination destination) => (bonus.Action, destination) switch
     {
         (BonusAction.CultStep or BonusAction.TwoCultSteps, TrackDestination d) => new BonusCultStep(faction, bonus.Source, d.Track),
-        (BonusAction.OneSpade or BonusAction.TwoSpades or BonusAction.SelkiesSpade, _) => new BonusSpades(faction, bonus.Source),
+        (BonusAction.OneSpade or BonusAction.TwoSpades or BonusAction.SelkiesSpade or BonusAction.PowerSpade, _) => new BonusSpades(faction, bonus.Source),
         (BonusAction.BuildOnHomeTerrain, HexDestination d) => new BonusBuild(faction, bonus.Source, d.Hex),
         (BonusAction.FreeTradingPost, HexDestination d)    => new BonusTradingPost(faction, bonus.Source, d.Hex),
+        (BonusAction.PowerTradingPost, HexDestination d)   => new BonusPowerTradingPost(faction, bonus.Source, d.Hex),
         (BonusAction.DoubleAction, _)                      => new BonusDoubleAction(faction, bonus.Source),
         (BonusAction.Sandstorm, HexDestination d)          => new BonusSandstorm(faction, bonus.Source, d.Hex),
         _ => throw new ArgumentOutOfRangeException(nameof(destination), destination, $"Not a target for {bonus.Action}."),
@@ -81,9 +82,10 @@ public static partial class Rules
         // Just made home terrain (with spades, a transform or the sandstorm): the dwelling goes there as part of that.
         HexDestination d when piece.Kind == PieceKind.Dwelling && state.SpadesPending && state.SpadedHexes.Contains(d.Hex)
                                 => new BuildOnSpadedHex(piece, d.Hex),
-        // Owed a free dwelling (the Wisps' Lake, the Snow Shamans' masses of Ice).
+        // Owed a free dwelling (the Wisps' Lake, the Snow Shamans' masses of Ice; Terra Nova's Fire Sprites, power action).
         HexDestination d when piece.Kind == PieceKind.Dwelling && state.IsInGame(piece.Owner)
-            && (state[piece.Owner].LakeDwellingOwed || state[piece.Owner].IceMassesOwed is { Count: > 0 })
+            && (state[piece.Owner].LakeDwellingOwed || state[piece.Owner].IceMassesOwed is { Count: > 0 }
+                || OwesTerraNovaHouse(state[piece.Owner]))
                                 => new PlaceFreeDwelling(piece, d.Hex),
         HexDestination d        => new BuildDwelling(piece, d.Hex),
         PriestSlotDestination d => new PlacePriest(piece, d.Track, d.Slot),
@@ -124,7 +126,7 @@ public static partial class Rules
             return new ValueList<TransformChoice>(choices);
         }
         // The wheel's terrains, and Ice for the ice factions.
-        foreach (var to in player.Kind == FactionKind.Ice ? Terrains.Wheel.Add(Terrain.Ice) : Terrains.Wheel)
+        foreach (var to in player.Kind == FactionKind.Ice ? state.Ruleset.Wheel.Add(Terrain.Ice) : state.Ruleset.Wheel)
         {
             if (SpadesFor(state, faction, hex, to) is not int spades || spades == 0)
                 continue;
@@ -132,7 +134,7 @@ public static partial class Rules
             if (!Apply(state, move).Accepted)
                 continue;
             var free = spending ? Math.Min(spades, player.SpadesOwed) : 0;
-            choices.Add(new TransformChoice(to, spades, free, player.SpadeCost * (spades - free) + reach, move));
+            choices.Add(new TransformChoice(to, spades, free, player.SpadeCost * SpadesPaidFor(state, faction, spades - free) + reach, move));
         }
         return new ValueList<TransformChoice>(choices);
     }
@@ -160,14 +162,14 @@ public static partial class Rules
     // into it (not a basic terrain). A carpet flight or tunnel to reach the hex is extra (ReachCost).
     public static Cost? TransformCost(GameState state, Faction faction, int hex, Terrain to) =>
         SpadesFor(state, faction, hex, to) is int spades
-            ? state[faction].SpadeCost * spades
+            ? state[faction].SpadeCost * SpadesPaidFor(state, faction, spades)
             : null;
 
     // The same when a dwelling is built there (BuildDwelling): less the spades the Architects' bridges save (1 a bridge,
     // 2 from Nafghar's Bridgehead), which count only then.
     public static Cost? BuildTransformCost(GameState state, Faction faction, int hex, Terrain to) =>
         SpadesFor(state, faction, hex, to) is int spades
-            ? state[faction].SpadeCost * Math.Max(0, spades - ArchitectsDiscount(state, faction, hex))
+            ? state[faction].SpadeCost * SpadesPaidFor(state, faction, Math.Max(0, spades - ArchitectsDiscount(state, faction, hex)))
             : null;
 
     // Everything a dwelling on this hex costs this faction in coins, workers and priests: the dwelling, the spades to
@@ -176,7 +178,7 @@ public static partial class Rules
     public static Cost BuildCost(GameState state, Faction faction, int hex) =>
         DwellingCost(state, faction, hex)
         + (state[faction].BuildTerrain is Terrain build && SpadesFor(state, faction, hex, build) is int spades
-            ? state[faction].SpadeCost * Math.Max(0, spades - ArchitectsDiscount(state, faction, hex)) // the Architects' bridges
+            ? state[faction].SpadeCost * SpadesPaidFor(state, faction, Math.Max(0, spades - ArchitectsDiscount(state, faction, hex))) // the Architects' bridges
             : default)
         + ReachCost(state, faction, ReachOf(state, faction, hex, allowSkip: true));
 
@@ -184,12 +186,14 @@ public static partial class Rules
     // when no opponent's building is next to the hex; the other upgrades cost the same anywhere.
     public static Cost UpgradeCost(GameState state, PieceKind kind, Faction faction, int hex)
     {
+        if (SandCatsTradingPostCost(state, kind, faction, hex) is Cost sandCats) // (Rules.TerraNovaFactions.cs)
+            return sandCats;
         if (LanternMarketCost(state, kind, faction, hex) is Cost lantern) // Nafghar's Lantern Market, Glimmering Pool
             return lantern;
         var cost = Factions.BuildingCost(faction, kind) + PortalDiscount(state, kind, faction, hex); // (IKM's Chaos Portal)
         if (kind != PieceKind.TradingPost && faction != Faction.ChildrenOfTheWyrm) // the Wyrm: every structure
             return cost;
-        return OpponentNext(state, faction, hex) ? cost : cost + new Cost(cost.Coins, 0);
+        return OpponentNext(state, faction, hex) ? cost : cost + new Cost(Factions.Of(faction).LonelyTradingPostCoins ?? cost.Coins, 0);
     }
 
     // What making this hex Volcano costs this volcano faction: power tokens removed (Dragonlords) or steps paid from
@@ -217,9 +221,9 @@ public static partial class Rules
     public static int UnlockCost(GameState state, Faction faction, Terrain terrain) =>
         state.IsOthersHome(faction, terrain) ? Config.RiverwalkersUnlockHomeCoins : Config.RiverwalkersUnlockCoins;
 
-    // What this power action costs this faction (the Yetis pay 1 less).
+    // What this power action costs this faction (the Yetis and the Fire Sprites pay 1 less).
     public static int PowerActionCost(GameState state, Faction faction, int action) =>
-        Math.Max(0, PowerActions.All[action].Cost - (faction == Faction.Yetis ? Config.YetisPowerActionDiscount : 0))
+        Math.Max(0, PowerActions.All[action].Cost - (faction == Faction.Yetis ? Config.YetisPowerActionDiscount : faction == Faction.FireSprites ? Config.FireSpritesPowerActionDiscount : 0))
         + InsightExtra(state, faction); // (Nafghar's Temple of Insight: 1 more)
 
     // Could this faction take this power action this round, as far as who has taken it goes? The Yetis, with their

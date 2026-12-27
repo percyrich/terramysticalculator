@@ -44,6 +44,14 @@ public enum ResourceKind
     Treasure,      // the Goblins' treasure tokens
     GoldenSpade,   // the Prospectors' spades (bought with coins)
     Pyro,          // the Firewalkers' pyro token
+    TownValue,     // Terra Nova: a building's value for towns, drawn as green gems
+    WhenPalaceBuilt,  // a palace built (a stronghold alone)
+    WhenBridgeBuilt,
+    WhenAnythingBuilt, // any building or bridge
+    PowerActionTaken,  // one of the board's power actions taken
+    Settlement,        // a group of joined buildings
+    InlandBuilding,    // a building not beside the river
+    KeyToken,          // Terra Nova: a town founded, drawn as a blank key token
 }
 
 public readonly record struct Amount(ResourceKind Kind, int Count);
@@ -153,6 +161,14 @@ public sealed record Amounts
         (ResourceKind.Treasure, "treasure", "treasures"),
         (ResourceKind.GoldenSpade, "golden spade", "golden spades"),
         (ResourceKind.Pyro, "pyro", "pyro"),
+        (ResourceKind.TownValue, "town value", "town value"),
+        (ResourceKind.WhenPalaceBuilt, "palace built", "palaces built"),
+        (ResourceKind.WhenBridgeBuilt, "bridge built", "bridges built"),
+        (ResourceKind.WhenAnythingBuilt, "building or bridge built", "buildings or bridges built"),
+        (ResourceKind.PowerActionTaken, "power action taken", "power actions taken"),
+        (ResourceKind.Settlement, "settlement", "settlements"),
+        (ResourceKind.InlandBuilding, "inland building", "inland buildings"),
+        (ResourceKind.KeyToken, "key token", "key tokens"),
     };
 
     private static string Name(ResourceKind kind, int count)

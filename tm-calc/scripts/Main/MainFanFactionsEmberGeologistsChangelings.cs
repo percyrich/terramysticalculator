@@ -401,7 +401,7 @@ public partial class Main
         if (_returnChoice is not UpgradeBuilding upgrade || state.Map[upgrade.Hex] is not Piece dwelling
             || PanelFor(Faction.Changelings)?.Board is not BuildingBoard board)
             return null;
-        int extra = Buildings.PerPlayer(PieceKind.Dwelling);
+        int extra = Buildings.PerPlayer(Faction.Changelings, PieceKind.Dwelling);
         Node2D row = board.Slot(PieceKind.Dwelling, System.Math.Min(dwelling.Number, extra - 1));
         Node2D beside = board.Slot(PieceKind.Dwelling, extra);
         return row is null || beside is null ? null : (row, beside);

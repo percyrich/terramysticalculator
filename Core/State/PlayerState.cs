@@ -73,6 +73,12 @@ public sealed record PlayerState(
     int StartingStepsOwed = 0,         // Djinni: steps on one track of their choice, before the pass tiles are picked
     bool LakeDwellingOwed = false,     // Wisps' stronghold: a free dwelling on any empty Lake hex
     ValueList<ValueList<int>>? IceMassesOwed = null, // Snow Shamans' stronghold: masses of Ice each still to take a free dwelling
+    PieceKind? FreeBuildingOwed = null, // Terra Nova's community expansion: a power action's free building, still to place
+                                       // (a house on any empty home terrain; a trading post or palace by upgrading)
+    bool EdgeHouseOwed = false,        // Fire Sprites' left palace: a free house on any empty hex at the map's edge
+    int? TownRewardOwed = null,        // Water Sprites, patched: a town just formed (its key's hex), its 4 VP or 8 coins
+                                       // still to choose (ChooseTownReward)
+    bool PalaceTownOwed = false,       // Arctic Beavers: their right palace just built, a town of any size still to found with it
     bool FreeUpgradeOwed = false,      // Snow Shamans, after passing: a free shipping or spade step (no VP of its own)
     Terrain? TerrainB = null,          // Changelings: their B and C terrains (A is their starting terrain, their home)
     Terrain? TerrainC = null,
@@ -97,8 +103,10 @@ public sealed record PlayerState(
     ValueList<int>? PassScoringHeld = null, // Snow Shamans: the pass tiles they held when passing, whose pass VP (with
                                            // the favours' and the stronghold's) wait for the free step (as on
                                            // BGA: the step first, then the pass scores)
-    int? ArchitectsBuildHex = null)        // Architects: the hex their bridge saved free spades on; a dwelling must go
+    int? ArchitectsBuildHex = null,        // Architects: the hex their bridge saved free spades on; a dwelling must go
                                            // there before the spending ends
+    ValueList<KeyTile>? PersonalKeys = null) // Terra Nova: the faction's own key tokens still to use; null in a game with
+                                           // a shared bank (GameState.KeyBank)
 {
     public ValueList<Piece> SafePriestList => SafePriests ?? ValueList<Piece>.Empty;
     // Coins, workers and victory points start at 0; starting resources are given when the game starts.
@@ -113,7 +121,7 @@ public sealed record PlayerState(
         FullBank(faction, PieceKind.Stronghold),
         FullBank(faction, PieceKind.Sanctuary),
         ValueList<Piece>.Empty,
-        new ValueList<Piece>(Enumerable.Range(0, Config.PriestsPerPlayer)
+        new ValueList<Piece>(Enumerable.Range(0, Factions.RulesetOf(faction).PriestsPerPlayer)
             .Select(i => new Piece(faction, PieceKind.Priest, i))),
         ValueList<FavourTile>.Empty,
         0,
@@ -135,13 +143,14 @@ public sealed record PlayerState(
         Lamps = faction == Faction.Djinni ? Config.DjinniLamps : 0,
         Treasures = faction == Faction.Goblins ? Config.GoblinsStartingTreasures : 0,
         IncomeTrack = faction == Faction.ChashDallah ? 1 : 0,
+        PersonalKeys = Factions.RulesetOf(faction).PersonalKeys ? KeyTiles.Personal(faction) : null,
         StartingStepsOwed = faction == Faction.Djinni ? Config.DjinniStartingSteps : 0,
-        ExtraDwelling = faction == Faction.Changelings ? new Piece(faction, PieceKind.Dwelling, Buildings.PerPlayer(PieceKind.Dwelling)) : null,
+        ExtraDwelling = faction == Faction.Changelings ? new Piece(faction, PieceKind.Dwelling, Buildings.PerPlayer(faction, PieceKind.Dwelling)) : null,
     };
     public ValueList<Terrain> RockList => Rocks ?? ValueList<Terrain>.Empty;
 
     private static ValueList<Piece?> FullBank(Faction faction, PieceKind kind) =>
-        new(Enumerable.Range(0, Buildings.PerPlayer(kind)).Select(i => (Piece?)new Piece(faction, kind, i)));
+        new(Enumerable.Range(0, Buildings.PerPlayer(faction, kind)).Select(i => (Piece?)new Piece(faction, kind, i)));
 
     public FactionKind Kind => Factions.Kind(Faction);
 
@@ -188,6 +197,8 @@ public sealed record PlayerState(
     {
         if (Kind == FactionKind.Volcano || Faction is Faction.Riverwalkers or Faction.Geologists)
             return null;
+        if (Factions.GameOf(Faction) == GameKind.TerraNova && (from == Terrain.Ice || to == Terrain.Ice)) // Snow: always 1, to or from
+            return from == to ? 0 : from == Terrain.River || to == Terrain.River ? null : Config.IceSpadesFromStartingTerrain;
         if (to != Terrain.Ice)
             return Factions.SpadesNeeded(Faction, from, to);
         if (Kind != FactionKind.Ice || StartingTerrain is not Terrain start || Terrains.Spades(from, start) is not int steps)
@@ -290,6 +301,11 @@ public sealed record PlayerState(
 
     public bool StrongholdBuilt => StrongholdBank.All(slot => slot is null);
 
+    // Terra Nova's two palaces, each with an ability of its own (the first and second slot of the stronghold bank); either
+    // may be built first. Always false in Terra Mystica: its one stronghold is StrongholdBuilt.
+    public bool LeftPalaceBuilt => StrongholdBank.Count == 2 && StrongholdBank[0] is null;
+    public bool RightPalaceBuilt => StrongholdBank.Count == 2 && StrongholdBank[1] is null;
+
     // Every bonus action unlocked: the stronghold's (if built), the pass tile's (if it has one), then the
     // favours' in the order taken. A stable order: a new favour's action goes at the end.
     public ValueList<BonusActionId> BonusActions
@@ -299,6 +315,10 @@ public sealed record PlayerState(
             var unlocked = new List<BonusActionId>();
             if (StrongholdBuilt && Factions.StrongholdAction(Faction) is BonusAction fromStronghold)
                 unlocked.Add(new BonusActionId(BonusSource.Stronghold, fromStronghold));
+            if (LeftPalaceBuilt && Factions.Of(Faction).LeftPalaceAction is BonusAction fromLeft)
+                unlocked.Add(new BonusActionId(BonusSource.Stronghold, fromLeft));
+            if (RightPalaceBuilt && Factions.Of(Faction).RightPalaceAction is BonusAction fromRight)
+                unlocked.Add(new BonusActionId(BonusSource.Stronghold, fromRight));
             if (PassTile is int passTile && PassTiles.All[passTile].BonusAction is BonusAction fromTile)
                 unlocked.Add(new BonusActionId(BonusSource.PassTile, fromTile));
             if (ExtraPassTile is int extraTile && PassTiles.All[extraTile].BonusAction is BonusAction fromExtra)

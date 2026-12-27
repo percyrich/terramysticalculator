@@ -8,6 +8,7 @@ namespace Core;
 // factions, whose terrains are chosen (see PlayerState.Home and PlayerState.BuildTerrain, which the rules use).
 public sealed record FactionDefinition(string Name, Terrain Home, PlayerColour Colour)
 {
+    public GameKind Game { get; init; } = GameKind.TerraMystica; // the game it belongs to
     public FactionKind Kind { get; init; } = FactionKind.Base;
 
     private static readonly Income OnePriest = new(Coins: 0, Workers: 0, Priests: 1, Power: 0);
@@ -33,10 +34,12 @@ public sealed record FactionDefinition(string Name, Terrain Home, PlayerColour C
     public Cost SpadeUpgradeCost { get; init; } = Config.SpadeUpgradeCost;      // plus 1 priest
     public int SpadeUpgradeVictoryPoints { get; init; } = Config.SpadeUpgradeVictoryPoints;
     public bool SpadesCostPriests { get; init; } // Darklings: 1 priest per spade instead of workers
+    public int SpadeCoins { get; init; }         // Terra Nova: coins per spade instead of workers (0: workers)
 
     // Buildings: cost, and the income under each slot of each bank (left to right).
     public Cost DwellingCost { get; init; } = Config.DwellingCost;
     public Cost TradingPostCost { get; init; } = Config.TradingPostCost; // coins doubled away from opponents
+    public int? LonelyTradingPostCoins { get; init; } // Terra Nova: instead of doubled, this many more there
     public Cost TempleCost { get; init; } = Config.TempleCost;
     public Cost StrongholdCost { get; init; } = Config.StrongholdCost;
     public Cost SanctuaryCost { get; init; } = Config.SanctuaryCost;
@@ -51,6 +54,11 @@ public sealed record FactionDefinition(string Name, Terrain Home, PlayerColour C
 
     // The bonus action the stronghold unlocks, if it has one (its other effects are in Rules).
     public BonusAction? StrongholdAction { get; init; }
+
+    // Terra Nova: the bonus actions its two palaces unlock, and whether the right one lets towns form at 6 instead of 7.
+    public BonusAction? LeftPalaceAction { get; init; }
+    public BonusAction? RightPalaceAction { get; init; }
+    public bool RightPalaceTownsAtSix { get; init; }
 
     // Towns and the end of the game.
     public int TownVictoryPoints { get; init; }    // on top of the key token's
@@ -467,7 +475,11 @@ public static class Factions
             StartingPower = new(7, 5, 0),
             StartingSteps = FactionDefinition.Steps(fire: 1, water: 1, earth: 0, air: 1),
         },
-    }.ToImmutableDictionary();
+    }.Concat(TerraNovaFactions.All).ToImmutableDictionary();
+
+    // The factions of one game, in the order of the Faction enum.
+    public static ImmutableArray<Faction> For(GameKind game) =>
+        Enum.GetValues<Faction>().Where(faction => GameOf(faction) == game).ToImmutableArray();
 
     public static FactionDefinition Of(Faction faction) => All[faction];
 
@@ -478,6 +490,10 @@ public static class Factions
     public static PlayerColour ColourOf(Faction faction) => All[faction].Colour;
 
     public static FactionKind Kind(Faction faction) => All[faction].Kind;
+
+    // The game the faction belongs to, and that game's ruleset.
+    public static GameKind GameOf(Faction faction) => All[faction].Game;
+    public static Ruleset RulesetOf(Faction faction) => Rulesets.Of(GameOf(faction));
 
     // The base game's home terrain: the terrain the faction builds on. For the others, what the table says
     // (Ice, Volcano, River): the rules use PlayerState.Home and PlayerState.BuildTerrain instead.
@@ -511,13 +527,14 @@ public static class Factions
     public static Cost SpadeCost(Faction faction, int upgrades) =>
         SpadesCostPriests(faction)
             ? new Cost(Coins: 0, Workers: 0, Priests: Config.DarklingsPriestsPerSpade)
+            : All[faction].SpadeCoins > 0 ? new Cost(Coins: All[faction].SpadeCoins, Workers: 0)
             : new Cost(Coins: 0, Workers: WorkersPerSpade(faction, upgrades));
 
-    // Spades this faction needs to turn one basic terrain into another: the steps round the wheel (Terrains.Spades),
+    // Spades this faction needs to turn one basic terrain into another: the steps round its game's wheel (Terrains.Spades),
     // except that the Giants always need exactly 2. Null if either is not a basic terrain. The rules use
     // PlayerState.SpadesNeeded, which also knows the ice factions' Ice and the factions without spades.
     public static int? SpadesNeeded(Faction faction, Terrain from, Terrain to) =>
-        Terrains.Spades(from, to) is not int spades ? null
+        Terrains.Spades(RulesetOf(faction).Wheel, from, to) is not int spades ? null
             : faction == Faction.Giants && spades > 0 ? Config.GiantsSpadesPerTransform
             : spades;
 
@@ -553,8 +570,10 @@ public static class Factions
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a building."),
     };
 
-    // Extra coins for a trading post with no opponent's building next to it: its coins again (3/6, 4/8, 2/4).
-    public static int LonelyTradingPostSurcharge(Faction faction) => All[faction].TradingPostCost.Coins;
+    // Extra coins for a trading post with no opponent's building next to it: its coins again (3/6, 4/8, 2/4), or in Terra
+    // Nova the difference printed (7/10).
+    public static int LonelyTradingPostSurcharge(Faction faction) =>
+        All[faction].LonelyTradingPostCoins ?? All[faction].TradingPostCost.Coins;
 
     // Favours earned when a building of this kind is built.
     public static int FavoursFor(Faction faction, PieceKind kind) => kind switch
@@ -571,7 +590,9 @@ public static class Factions
     public static ImmutableArray<Income> DwellingSlotIncome(Faction faction) => All[faction].DwellingIncome;
     public static ImmutableArray<Income> TradingPostSlotIncome(Faction faction) => All[faction].TradingPostIncome;
     public static ImmutableArray<Income> TempleSlotIncome(Faction faction) => All[faction].TempleIncome;
-    public static ImmutableArray<Income> StrongholdSlotIncome(Faction faction) => ImmutableArray.Create(All[faction].StrongholdIncome);
+    public static ImmutableArray<Income> StrongholdSlotIncome(Faction faction) =>
+        // Terra Nova: the left palace's; the right palace brings none.
+        Enumerable.Range(0, Buildings.PerPlayer(faction, PieceKind.Stronghold)).Select(slot => slot == 0 ? All[faction].StrongholdIncome : default).ToImmutableArray();
     public static ImmutableArray<Income> SanctuarySlotIncome(Faction faction) => ImmutableArray.Create(All[faction].SanctuaryIncome);
 
     // The slot incomes of any building kind's bank.
@@ -595,7 +616,7 @@ public static class Factions
     // ---------- Fan factions ----------
 
     // A fan faction (GameOptions.FanFactions)?
-    public static bool IsFanFaction(Faction faction) => faction >= Faction.Architects;
+    public static bool IsFanFaction(Faction faction) => faction is >= Faction.Architects and <= Faction.Changelings;
 
     // Chash Dallah: the income their income track gives at this step (1-5), every step up to it added; nothing at 0.
     public static Income IncomeTrackIncome(int step)

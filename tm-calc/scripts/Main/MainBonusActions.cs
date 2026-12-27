@@ -46,6 +46,12 @@ public partial class Main
             Submit(new BonusSpades(faction, bonus.Source));
             return;
         }
+        // Nor a free bridge: it is owed, and placed as any other (Terra Nova).
+        if (bonus.Action == BonusAction.FreeBridge)
+        {
+            Submit(new BonusBridge(faction, bonus.Source));
+            return;
+        }
         // Nor has the double action: the two actions follow.
         if (bonus.Action == BonusAction.DoubleAction)
         {
@@ -70,7 +76,7 @@ public partial class Main
         _bonus = (faction, bonus);
         _bonusOptions = options;
         SetHighlights(options.Destinations, on: true);
-        ShowPrompt(BonusPrompt(bonus.Action) + " (Esc or click the octagon again to cancel.)");
+        ShowPrompt(InWordsOf(_history.Current, BonusPrompt(bonus.Action)) + " (Esc or click the octagon again to cancel.)");
         Render(animate: true); // shows the octagon as selected
     }
 
@@ -81,6 +87,7 @@ public partial class Main
         BonusAction.Sandstorm          => "Click a highlighted hex to turn it into Desert.",
         BonusAction.BuildOnHomeTerrain => "Click a highlighted hex to build a free dwelling there.",
         BonusAction.FreeTradingPost    => "Click a highlighted dwelling to upgrade it for free.",
+        BonusAction.PowerTradingPost   => $"Click a highlighted hex: {Config.InventorsTradingPostPower} power for a trading post there.",
         _ => "",
     };
 
@@ -124,6 +131,8 @@ public partial class Main
     // The track whose step nearest the point is within snapping distance, if any.
     private Track? TrackAt(Vector2 point)
     {
+        if (!_tracks.Visible)
+            return null; // Terra Nova
         foreach (Track track in AllTracks)
             for (var step = 0; step <= Config.TrackMax; step++)
                 if (TrackStepNode(track, step).GlobalPosition.DistanceTo(point) <= SnapRadius)

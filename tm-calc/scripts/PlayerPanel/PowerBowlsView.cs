@@ -67,6 +67,7 @@ public partial class PowerBowlsView : Node2D
 
     private readonly List<Sprite2D>[] _bowls = { new(), new(), new() }; // bowls I, II, III: their tokens in grid order
     private readonly Dictionary<Sprite2D, Tween> _moves = new();
+    private Sprite2D _special; // the Snow Sprites' special token (Power.Special), first in its bowl; null for none
     private Power _power;
     private bool _shownByCode;
     // Marks the nodes made in code (internal children: not in the scene tree, never saved).
@@ -100,6 +101,7 @@ public partial class PowerBowlsView : Node2D
         foreach (List<Sprite2D> bowl in _bowls)
             bowl.Clear();
         _moves.Clear();
+        _special = null;
         _menu = null;
         _burnHolder = null;
         _burnToken = null;
@@ -180,7 +182,61 @@ public partial class PowerBowlsView : Node2D
                 made.Position = Place(b, _bowls[b].Count, want[b]);
                 _bowls[b].Add(made);
             }
+        PlaceSpecial();
         Arrange(seconds);
+    }
+
+    // The special token where the power says: it changes places with one that went to that bowl in its stead, and lies
+    // first in it. Drawn bigger and paler than the rest, with what it is worth on it. (Its own art is still to come.)
+    private void PlaceSpecial()
+    {
+        List<Sprite2D> bowl = _power.Special > 0 ? _bowls[_power.Special - 1] : null;
+        if (_special is not null && (bowl is null || !IsInstanceValid(_special) || !_bowls.Any(b => b.Contains(_special))))
+        {
+            if (IsInstanceValid(_special))
+                MarkSpecial(_special, false);
+            _special = null;
+        }
+        if (bowl is null || bowl.Count == 0)
+            return;
+        if (_special is null)
+        {
+            _special = bowl[^1];
+            MarkSpecial(_special, true);
+        }
+        else if (!bowl.Contains(_special))
+        {
+            List<Sprite2D> other = _bowls.First(b => b.Contains(_special));
+            other[other.IndexOf(_special)] = bowl[^1];
+            bowl[^1] = _special;
+        }
+        bowl.Remove(_special);
+        bowl.Insert(0, _special);
+        MoveChild(_special, -1); // over the others
+    }
+
+    private void MarkSpecial(Sprite2D token, bool special)
+    {
+        token.Scale = Vector2.One * (special ? 1.4f : 1f);
+        token.SelfModulate = special ? new Color(1.5f, 1.45f, 1.6f) : Colors.White;
+        token.GetNodeOrNull("Worth")?.Free();
+        if (special)
+            token.AddChild(WorthLabel(TokenSize));
+    }
+
+    // "3", centred on a token this big.
+    private static Label WorthLabel(int size)
+    {
+        var label = new Label
+        {
+            Name = "Worth", Text = Config.SnowSpritesTokenPower.ToString(), MouseFilter = Control.MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Size = Vector2.One * size * 2, Position = -Vector2.One * size,
+        };
+        label.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(size * 0.8f));
+        label.AddThemeConstantOverride("outline_size", Mathf.Max(3, size / 5));
+        label.AddThemeColorOverride("font_outline_color", new Color("1b1b1b"));
+        return label;
     }
 
     // Moves the tokens there are to show `power`, with as few moves as the rules would make.
@@ -217,6 +273,7 @@ public partial class PowerBowlsView : Node2D
                 if (from != to)
                     Shift(from, to, System.Math.Min(_bowls[from].Count - want[from], want[to] - _bowls[to].Count));
 
+        PlaceSpecial();
         Arrange(seconds);
     }
 
@@ -390,11 +447,25 @@ public partial class PowerBowlsView : Node2D
     public static readonly ResourceKind[] Conversions = { ResourceKind.Priest, ResourceKind.Worker, ResourceKind.Coin };
 
     private Node2D _menu;
-    private readonly Sprite2D[] _menuIcons = new Sprite2D[3];
+    // The ones this panel's game has (Terra Nova: only coins); the menu is made again when they change.
+    public ResourceKind[] MenuKinds
+    {
+        get => _menuKinds;
+        set
+        {
+            if (_menuKinds == value)
+                return;
+            _menuKinds = value;
+            _menu?.QueueFree();
+            _menu = null;
+        }
+    }
+    private ResourceKind[] _menuKinds = Conversions;
+    private Sprite2D[] _menuIcons = new Sprite2D[3];
 
     public bool ConversionsShown => _menu?.Visible ?? false;
 
-    // Shows the menu, each conversion (Conversions' order) at full opacity if it can be made, else faded. doubled: each
+    // Shows the menu, each conversion (MenuKinds' order) at full opacity if it can be made, else faded. doubled: each
     // icon twice, the second behind it ConversionDoubleStep along (the Enlightened's stronghold: conversions doubled).
     public void ShowConversions(IReadOnlyList<bool> possible, bool doubled = false)
     {
@@ -435,7 +506,7 @@ public partial class PowerBowlsView : Node2D
         for (var i = 0; i < _menuIcons.Length; i++)
             if (new Rect2(_menuIcons[i].Position - Vector2.One * ConversionIconSize / 2f, Vector2.One * ConversionIconSize)
                     .Grow((ConversionSpacing - ConversionIconSize) / 2f).HasPoint(local))
-                return Conversions[i];
+                return MenuKinds[i];
         return null;
     }
 
@@ -445,7 +516,7 @@ public partial class PowerBowlsView : Node2D
     private Rect2 MenuRect()
     {
         Rect2 bowl = BowlRect(3);
-        var size = new Vector2(2 * ConversionPadding.X + (Conversions.Length - 1) * ConversionSpacing + ConversionIconSize,
+        var size = new Vector2(2 * ConversionPadding.X + (MenuKinds.Length - 1) * ConversionSpacing + ConversionIconSize,
             2 * ConversionPadding.Y + ConversionIconSize);
         return new Rect2(new Vector2(bowl.GetCenter().X - size.X / 2, bowl.End.Y), size);
     }
@@ -457,14 +528,17 @@ public partial class PowerBowlsView : Node2D
         Vector2[] outline = HighlightArt.RoundRect(rect, ConversionCornerRadius);
         _menu.AddChild(new Polygon2D { Polygon = outline, Color = ConversionFillColour });
         _menu.AddChild(new Line2D { Points = outline.Append(outline[0]).ToArray(), Width = ConversionEdgeWidth, DefaultColor = ConversionEdgeColour });
-        for (var i = 0; i < Conversions.Length; i++)
+        _menuIcons = new Sprite2D[MenuKinds.Length];
+        for (var i = 0; i < MenuKinds.Length; i++)
         {
             _menuIcons[i] = new Sprite2D
             {
-                Texture = Art.ResourceIcon(Conversions[i], size: ConversionIconSize),
-                Position = new Vector2(rect.GetCenter().X + (i - (Conversions.Length - 1) / 2f) * ConversionSpacing, rect.GetCenter().Y),
+                Texture = Art.ResourceIcon(MenuKinds[i], size: ConversionIconSize),
+                Position = new Vector2(rect.GetCenter().X + (i - (MenuKinds.Length - 1) / 2f) * ConversionSpacing, rect.GetCenter().Y),
             };
             _menu.AddChild(_menuIcons[i]);
+            if (MenuKinds[i] == ResourceKind.PowerValue) // the special token
+                _menuIcons[i].AddChild(WorthLabel(ConversionIconSize));
         }
     }
 

@@ -11,6 +11,9 @@ public static partial class Rules
     public static IReadOnlyList<Issue> FreeActionIssues(GameState state, Faction player) =>
         CheckFreeAction(state, player)?.Issues ?? MoveResult.NoIssues;
 
+    // Whether this faction may burn power: everyone in Terra Mystica, only the Snow Sprites in Terra Nova.
+    public static bool BurningAllowed(GameState state, Faction faction) => state.Ruleset.BurningAllowed || faction == Faction.SnowSprites;
+
     // The power to pay `cost` from bowl 3 with: as it is or, with burnFirst, after burning just enough to have it
     // (`burns` times; 0 without burnFirst). Null if it can't be had.
     // doubleBurn: the Children of the Wyrm, whose burns move 2 tokens on.
@@ -46,17 +49,34 @@ public static partial class Rules
             return refusal;
 
         var player = state[move.Player];
-        if (PowerToSpend(player.Power, Config.PowerPerCoin, move.BurnFirst, move.Player == Faction.ChildrenOfTheWyrm, out int burns) is not Power burned)
+        if (PowerToSpend(player.Power, Config.PowerPerCoin, move.BurnFirst && BurningAllowed(state, move.Player), move.Player == Faction.ChildrenOfTheWyrm, out int burns) is not Power burned)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} need {PowerNeeded(Config.PowerPerCoin, move.BurnFirst)} for a coin.");
 
         var converted = player with
         {
             Power = burned.Spend(Config.PowerPerCoin),
-            Coins = player.Coins + ConversionGain(state, move.Player),
+            // (The Snow Sprites' special token, when it is all they have: 3 coins.)
+            Coins = player.Coins + ConversionGain(state, move.Player) * (burned.Usable - burned.Spend(Config.PowerPerCoin).Usable),
         };
         var events = PaymentEvents(move.Player, burns, burned);
         events.Add(new CoinGained(move.Player, converted.Coins));
         return MoveResult.Ok(state.WithPlayer(converted), events.ToArray());
+    }
+
+    // Snow Sprites: their special token alone, 3 coins, whatever else is in bowl 3.
+    private static MoveResult ApplyConvertSpecialToken(GameState state, ConvertSpecialToken move)
+    {
+        if (CheckFreeAction(state, move.Player) is { } refusal)
+            return refusal;
+        var player = state[move.Player];
+        if (player.Power.Special != 3)
+            return MoveResult.Rejected(state, $"The {Name(move.Player)} have no special token in bowl 3.");
+        var converted = player with
+        {
+            Power = player.Power.SpendSpecial(),
+            Coins = player.Coins + Config.SnowSpritesTokenPower * ConversionGain(state, move.Player),
+        };
+        return MoveResult.Ok(state.WithPlayer(converted), new CoinGained(move.Player, converted.Coins));
     }
 
     private static MoveResult ApplyConvertPowerToWorker(GameState state, ConvertPowerToWorker move)
@@ -65,7 +85,7 @@ public static partial class Rules
             return refusal;
 
         var player = state[move.Player];
-        if (PowerToSpend(player.Power, Config.PowerPerWorker, move.BurnFirst, move.Player == Faction.ChildrenOfTheWyrm, out int burns) is not Power burned)
+        if (PowerToSpend(player.Power, Config.PowerPerWorker, move.BurnFirst && state.Ruleset.BurningAllowed, move.Player == Faction.ChildrenOfTheWyrm, out int burns) is not Power burned)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} need {PowerNeeded(Config.PowerPerWorker, move.BurnFirst)} for a worker.");
 
         var converted = player with
@@ -117,7 +137,7 @@ public static partial class Rules
             return refusal;
 
         var player = state[move.Player];
-        if (PowerToSpend(player.Power, Config.PowerPerPriest, move.BurnFirst, move.Player == Faction.ChildrenOfTheWyrm, out int burns) is not Power burned)
+        if (PowerToSpend(player.Power, Config.PowerPerPriest, move.BurnFirst && state.Ruleset.BurningAllowed, move.Player == Faction.ChildrenOfTheWyrm, out int burns) is not Power burned)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} need {PowerNeeded(Config.PowerPerPriest, move.BurnFirst)} for a priest.");
 
         var paid = player with { Power = burned.Spend(Config.PowerPerPriest) };
@@ -134,6 +154,8 @@ public static partial class Rules
         if (CheckFreeAction(state, move.Player) is { } refusal)
             return refusal;
 
+        if (!BurningAllowed(state, move.Player))
+            return MoveResult.Rejected(state, state.Options.TerraNova?.CommunityExpansion == true ? "Only the Snow Sprites can burn power." : "Power can't be burned in this game.");
         var player = state[move.Player];
         if (!player.Power.CanBurn(1))
             return MoveResult.Rejected(state, $"The {Name(move.Player)} need at least 2 power in bowl 2 to burn.");

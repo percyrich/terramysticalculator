@@ -40,12 +40,13 @@ public partial class Main
         _keyBank = GetNode<Node2D>("%KeyBank");
         _powerActions = GetNode<Node2D>("%PowerActions");
 
-        // Each power action shows its cost and what it gives.
-        for (var action = 0; action < PowerActions.Count; action++)
-            PowerActionNode(action).ShowAction(action);
     }
 
-    private PowerActionView PowerActionNode(int action) => _powerActions.GetNode<PowerActionView>($"Action{action}");
+    // The board's places for power actions hold the game's in order (GameState.PowerActionsOnBoard).
+    private const int PowerActionPlaces = 6;
+    private PowerActionView PowerActionPlace(int place) => _powerActions.GetNode<PowerActionView>($"Action{place}");
+    private PowerActionView PowerActionNode(int action) =>
+        PowerActionPlace(Math.Max(0, _history.Current.PowerActionsOnBoard.ToList().IndexOf(action)));
 
     // ---------- Clicks ----------
 
@@ -104,7 +105,7 @@ public partial class Main
     }
 
     private int? PowerActionUnder(Vector2 point) =>
-        Enumerable.Range(0, PowerActions.Count)
+        _history.Current.PowerActionsOnBoard
             .Where(action => Hit.IsOver(PowerActionNode(action), point))
             .Select(action => (int?)action)
             .FirstOrDefault();
@@ -133,8 +134,7 @@ public partial class Main
             return true;
         if (_draggedKey is int token)
         {
-            KeyTile top = _history.Current.KeyBank[token][^1];
-            if (_keySprites.TryGetValue(top, out Node2D sprite))
+            if (KeyOfKind(token) is KeyTile top && _keySprites.TryGetValue(top, out Node2D sprite))
             {
                 sprite.ZIndex = 100;
                 sprite.GlobalPosition = mouse;
@@ -295,11 +295,12 @@ public partial class Main
         for (var id = 0; id < state.KeyBank.Count; id++)
         {
             ValueList<KeyTile> stack = state.KeyBank[id];
+            if (stack.Count == 0)
+                continue; // run out, or another game's token (no place in the bank)
             Node2D anchor = _keyBank.GetNode<Node2D>($"Stack{id}");
             for (var i = 0; i < stack.Count; i++)
                 placements[stack[i]] = (new Placement(anchor, KeyStackOffset * i, i, null), 1f);
-            if (stack.Count > 0)
-                onTop.Add(stack[^1]);
+            onTop.Add(stack[^1]);
         }
         foreach (PlacedKey placed in state.PlacedKeys)
             placements[placed.Tile] = (new Placement(_map.Hex(placed.Hex), Vector2.Zero, 0, null), KeyOnMapScale);
@@ -307,6 +308,7 @@ public partial class Main
 
         _bankKeys.Clear();
         _bankKeys.UnionWith(state.KeyBank.SelectMany(stack => stack));
+        PlacePersonalKeys(state, placements, onTop); // Terra Nova: everyone's own, on their boards (MainTerraNova.cs)
 
         foreach (KeyTile gone in _keySprites.Keys.Except(placements.Keys).ToList())
         {
@@ -316,17 +318,18 @@ public partial class Main
 
         foreach (var (tile, (placement, extraScale)) in placements)
         {
-            Vector2 scale = placement.Anchor.GlobalScale / _pieceLayer.GlobalScale * extraScale;
-            Vector2 target = TargetFor(placement with { Offset = placement.Offset * scale });
+            // On a player's board (Terra Nova) TargetFor scales the offset itself, as the board is or will be.
+            Vector2 scale = ScaleFor(placement) * extraScale;
+            Vector2 target = TargetFor(placement.Panel is null ? placement with { Offset = placement.Offset * scale } : placement);
             if (!_keySprites.TryGetValue(tile, out Node2D sprite))
             {
-                sprite = KeyTileView.Create(tile.Id);
+                sprite = CreateKey(tile);
                 sprite.Position = target;
                 sprite.Scale = scale;
                 _pieceLayer.AddChild(sprite);
                 _keySprites[tile] = sprite;
             }
-            sprite.ZIndex = placement.Depth;
+            sprite.ZIndex = placement.Depth + RaiseFor(placement.Panel);
             if (onMap.Contains(tile))
                 _pieceLayer.MoveChild(sprite, 0); // drawn before (under) every piece on the map
             sprite.Modulate = _selectedKey == tile.Id && _bankKeys.Contains(tile) ? HighlightColour : Colors.White;
@@ -338,20 +341,25 @@ public partial class Main
 
     // Each power action: crossed out once taken this round, with a yellow edge highlight when the active player
     // could take it.
-    // What each power action's cost shows now (the Yetis pay less while it is their turn).
-    private readonly Dictionary<int, int> _powerActionCostShown = new();
+    // The action each place shows, and its cost there (the Yetis and the Fire Sprites pay less while it is their turn).
+    private readonly (int Action, int Cost)?[] _powerActionShown = new (int, int)?[PowerActionPlaces];
 
     private void RenderPowerActions(GameState state)
     {
-        for (var action = 0; action < PowerActions.Count; action++)
+        IReadOnlyList<int> actions = state.PowerActionsOnBoard;
+        for (var place = 0; place < PowerActionPlaces; place++)
         {
-            PowerActionView node = PowerActionNode(action);
+            PowerActionView node = PowerActionPlace(place);
+            node.Visible = place < actions.Count; // (Terra Nova: until they are chosen, and five in a two-player variant)
+            if (!node.Visible)
+                continue;
+            int action = actions[place];
             int cost = state.Phase == Phase.Playing && state.ActivePlayer is Faction payer
                 ? Rules.PowerActionCost(state, payer, action)
                 : PowerActions.All[action].Cost;
-            if (_powerActionCostShown.GetValueOrDefault(action, PowerActions.All[action].Cost) != cost)
-                node.ShowConversion(Amounts.Of(ResourceKind.PowerSpend, cost), PowerActionView.Gain(action));
-            _powerActionCostShown[action] = cost;
+            if (_powerActionShown[place] != (action, cost))
+                node.ShowAction(action, cost);
+            _powerActionShown[place] = (action, cost);
             if (node.To is ActionToken token)
                 token.IsUsed = state.PowerActionsTaken.Contains(action);
             bool available = state.ActivePlayer is Faction active

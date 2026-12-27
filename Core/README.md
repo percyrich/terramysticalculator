@@ -21,12 +21,15 @@ never breaks anything.
 | File | Contents |
 |---|---|
 | `Config.cs` | Every fixed number in the rules (costs, limits, faction ability values) |
+| `Ruleset.cs` | What differs from one game of the family to another: rounds, players, the terrain wheel, pieces per player |
 | `Enums.cs` | The lists of names: factions, terrains, phases, bonus actions, play modes |
 | `Factions.cs` | Each faction's board: income, costs, starting values, stronghold action |
+| `TerraNovaFactions.cs` | Terra Nova's ten faction boards, and the community expansion's two snow factions' |
 | `Buildings.cs` | Facts about building kinds: how many, what upgrades to what |
 | `Favours.cs`, `KeyTiles.cs`, `PassTiles.cs`, `RoundTiles.cs`, `PowerActions.cs`, `BonusActions.cs` | One file per kind of tile or action space |
 | `Landscapes.cs` | The official special landscapes: names, prerequisites, numbers |
 | `LandscapeSets.cs` | Which landscapes a game plays with: Official or 더 IKM's revisions, and Nafghar's for the fan factions |
+| `FactionTexts.cs` | Every faction's passive ability in words (the tooltip on its portrait) |
 | `LandscapeTexts.cs` | Every landscape in words: name, prerequisite, cost and effect (the tooltips) |
 | `Terrains.cs` | The terrain wheel and spade distances |
 | `Maps.cs`, `MapLayout.cs` | The maps, and the hex geometry (rows, neighbours) |
@@ -64,6 +67,9 @@ other directly.
 | `Rules.Checks.cs` | The checks most moves begin with: whose turn, one action a turn, nothing left unfinished |
 | `Rules.Queries.cs` | What the screen asks: where a piece can go, what something costs, what is in range |
 | `Rules.GameSetup.cs` | Before round 1: game, map, round and pass tiles, factions in turn order, special terrains, starting VP, starting dwellings |
+| `Rules.TerraNova.cs` | What only Terra Nova does: its setup, power from neighbours' builds, conversions between rounds |
+| `Rules.TerraNovaFactions.cs` | Terra Nova's faction abilities and palaces, and what the community patch and expansion change |
+| `Rules.TerraNovaNeutral.cs` | Terra Nova's two-player variants: the neutral houses |
 | `Rules.Building.cs` | Dwellings, upgrades, strongholds, shipping and spade upgrades |
 | `Rules.Terrain.cs` | Transforming, spades, Volcano |
 | `Rules.Cults.cs` | Priests, the four tracks, favours |
@@ -108,6 +114,7 @@ other directly.
 | To change | Go to |
 |---|---|
 | A cost, limit or reward | `Data/Config.cs`, or `Data/Factions.cs` if it is on a faction board |
+| Something that differs between games of the family | `Data/Ruleset.cs`; each faction, tile, key and power action also names its game |
 | What a move does | Find `Apply` + its name in `Rules/` |
 | Why a move is refused | Search `Rules/` for the wording of the message |
 | A faction's special ability | Search `Rules/` for the faction's name; fan factions have their own sections in `Rules.FanFactions.cs` |

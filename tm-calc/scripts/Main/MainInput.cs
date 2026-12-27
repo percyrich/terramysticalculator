@@ -192,6 +192,8 @@ public partial class Main
             return;
         if (OnPressLandscapes(mouse)) // the Witches' town bonus, the Chaos Portal (MainLandscapes.cs)
             return;
+        if (OnPressTerraNova(mouse)) // neutral houses, free houses, the bridge action, power between rounds (MainTerraNova.cs)
+            return;
         if (OnPressFanFactions(mouse)) // the Safe, the Djinni's tracks, the Goblins' rows, the Wisps' Lake (MainFanFactions.cs)
             return;
 
@@ -206,7 +208,7 @@ public partial class Main
 
         // The priest zones: a click on them while small only makes them full size; a click anywhere else
         // shrinks them, and is then handled as usual.
-        bool overZones = _priestZones.IsOver(mouse);
+        bool overZones = _priestZones.Visible && _priestZones.IsOver(mouse);
         if (!_priestZones.IsExpanded && overZones)
         {
             GetViewport().SetInputAsHandled();
@@ -321,6 +323,8 @@ public partial class Main
     // The priest slot under the point (within snapping distance of its centre), if any.
     private (Track Track, int Slot)? PriestSlotAt(Vector2 point)
     {
+        if (!_priestZones.Visible)
+            return null; // Terra Nova
         foreach (Track track in AllTracks)
             for (var slot = 0; slot < Config.PriestSlotsPerZone; slot++)
                 if (PriestSlotNode(track, slot).GlobalPosition.DistanceTo(point) <= SnapRadius)
@@ -365,7 +369,9 @@ public partial class Main
     // ---------- Inspecting: click another player's compact panel to see it in full ----------
 
     // Panels whose parts respond to clicks and hovers: full size, and not just being inspected.
-    private bool IsInteractive(PlayerPanel panel) => panel.Visible && !panel.IsCompact && panel != _inspected;
+    // (Between Terra Nova's rounds it is nobody's turn, and anyone may convert power on their opened board.)
+    private bool IsInteractive(PlayerPanel panel) => panel.Visible && !panel.IsCompact
+        && (panel != _inspected || _history.Current.Phase == Phase.RoundEndConversions);
 
     // A compact panel under the point (but not its power offer, whose buttons work as usual).
     private PlayerPanel InspectablePanelUnder(Vector2 point) =>

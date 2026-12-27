@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Core;
@@ -6,7 +7,7 @@ using Godot;
 namespace TMCalc;
 
 // The custom map editor (on the map screen, from its "Custom map" key; Main: MainCustomMap.cs). The colour wheel on
-// the left as a palette (ColourWheel.ShowPicker): the seven terrains round the ring and River in the middle, the one
+// the left as a palette (ColourWheel.ShowPicker): the game's terrains round the ring and River in the middle, the one
 // chosen lit white (River at first). A map on the right, river hexes only at first (MapView, MapId.Custom): a click on
 // a hex paints it with the chosen terrain, and dragging with the button held paints every hex passed over (River
 // paints a hex back to river); the hex under the pointer is outlined white. Over the map, a bar in the top panel's
@@ -42,20 +43,50 @@ public partial class CustomMapEditor : Node2D
     [Export] public int KeyFontSize { get; set; } = 26;
     [Export] public Vector2 SwitchSize { get; set; } = new(420, 76);    // panel pixels (three notches)
     [Export] public int SwitchFontSize { get; set; } = 22;
+    [Export] public Vector2 MarkKeyCentre { get; set; } = new(400, 900); // "Neutral houses", under the wheel
+    [Export] public Vector2 MarkKeySize { get; set; } = new(300, 66);    // panel pixels
     [Export] public Color FrameColour { get; set; } = IconArt.PowerPurple;
     [ExportGroup("")]
 
     public CustomShape Shape => _shape;
     public MapLayout Layout => Maps.CustomLayout(_shape);
     public IReadOnlyList<Terrain> Hexes => _hexes;
-    public List<(Terrain Terrain, int Missing)> Shortfall => Maps.Shortfall(_hexes);
+    public List<(Terrain Terrain, int Missing)> Shortfall => Maps.Shortfall(_hexes, _game);
+
+    // Terra Nova: its own shape and terrains; in the two-player variants the hexes neutral houses can go on are marked too:
+    // the "Neutral houses" key beside the map switches between painting and marking (a click marks a hex, or unmarks it),
+    // and Proceed waits for exactly four of each terrain.
+    public ValueList<int>? Marks => _marking is null ? null : new ValueList<int>(_marks.OrderBy(hex => hex));
+    public string MarkProblem => _marking is null ? null : Rules.NeutralMarkProblem(_hexes, _marks);
+    private bool CanProceed => Shortfall.Count == 0 && MarkProblem is null;
+    private GameKind _game = GameKind.TerraMystica;
+    private bool? _marking; // null: no neutral houses in this game; true: clicks mark hexes
+    private readonly HashSet<int> _marks = new();
+    private readonly Dictionary<int, Sprite2D> _markSprites = new();
+    private TopPanelTextKey _markKey;
+
+    public void SetGame(GameKind game, bool neutralHouses)
+    {
+        bool changed = game != _game;
+        _game = game;
+        _marking = neutralHouses ? _marking ?? false : null;
+        if (_map is null || !changed)
+            return;
+        _undo.Clear();
+        _redo.Clear();
+        _brush = Terrain.River;
+        CustomShape shape = Maps.CustomShapesFor(_game)[0];
+        Restore(new Snapshot(shape, Blank(shape), Array.Empty<int>()));
+    }
+
+    private static Terrain[] Blank(CustomShape shape) => Enumerable.Repeat(Terrain.River, Maps.CustomLayout(shape).HexCount).ToArray();
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
 
-    private sealed record Snapshot(CustomShape Shape, Terrain[] Hexes);
+    private sealed record Snapshot(CustomShape Shape, Terrain[] Hexes, int[] Marks);
 
     private CustomShape _shape;
-    private Terrain[] _hexes = System.Array.Empty<Terrain>();
+    private Terrain[] _hexes = Array.Empty<Terrain>();
     private Terrain _brush = Terrain.River;
     private readonly Stack<Snapshot> _undo = new(), _redo = new();
     private Snapshot _strokeStart; // while painting with the button held (null: not)
@@ -78,7 +109,7 @@ public partial class CustomMapEditor : Node2D
 
     // Shows this map (e.g. the custom map an undo has just taken back), unless it is the one already here (whose undo
     // steps are kept then); otherwise the undo steps start again.
-    public void Load(CustomShape shape, IReadOnlyList<Terrain> hexes)
+    public void Load(CustomShape shape, IReadOnlyList<Terrain> hexes, IEnumerable<int> marks = null)
     {
         if (_map is null)
             Make();
@@ -86,19 +117,20 @@ public partial class CustomMapEditor : Node2D
             return;
         _undo.Clear();
         _redo.Clear();
-        Restore(new Snapshot(shape, hexes.ToArray()));
+        Restore(new Snapshot(shape, hexes.ToArray(), (marks ?? Array.Empty<int>()).ToArray()));
     }
 
     // A map loaded from a file: it replaces this one as one undo step (Undo brings this one back).
-    public void Replace(CustomShape shape, IReadOnlyList<Terrain> hexes)
+    public void Replace(CustomShape shape, IReadOnlyList<Terrain> hexes, IEnumerable<int> marks = null)
     {
         if (_map is null)
             Make();
-        if (shape == _shape && hexes.SequenceEqual(_hexes))
+        int[] marked = (marks ?? Array.Empty<int>()).ToArray();
+        if (shape == _shape && hexes.SequenceEqual(_hexes) && _marks.SetEquals(marked))
             return;
         _undo.Push(Now());
         _redo.Clear();
-        Restore(new Snapshot(shape, hexes.ToArray()));
+        Restore(new Snapshot(shape, hexes.ToArray(), marked));
     }
 
     public bool Undo() => Step(_undo, _redo);
@@ -113,7 +145,7 @@ public partial class CustomMapEditor : Node2D
         return true;
     }
 
-    private Snapshot Now() => new(_shape, _hexes.ToArray());
+    private Snapshot Now() => new(_shape, _hexes.ToArray(), _marks.ToArray());
 
     // ---------- Making it ----------
 
@@ -125,7 +157,10 @@ public partial class CustomMapEditor : Node2D
         _wheel.TerrainChosen += terrain =>
         {
             _brush = terrain;
-            _wheel.ShowPicker(Terrains.Wheel[0], _brush);
+            if (_marking == true)
+                _marking = false; // back to painting
+            Refresh();
+            _wheel.ShowPicker(_wheel.Wheel[0], _brush);
         };
 
         _map = new MapView { Name = "Map", Scale = Vector2.One * MapScale };
@@ -165,13 +200,25 @@ public partial class CustomMapEditor : Node2D
         _proceed = new TopPanelTextKey { Name = "Proceed", Text = "Proceed", FontSize = KeyFontSize };
         _proceed.Pressed += () =>
         {
-            if (Shortfall.Count == 0)
+            if (CanProceed)
                 EmitSignal(SignalName.ProceedPressed, Maps.Rows(Layout, _hexes));
         };
         _bar.AddChild(_proceed);
+        _markKey = new TopPanelTextKey
+        {
+            Name = "NeutralHouses", Text = "Neutral houses", FontSize = KeyFontSize, Size = MarkKeySize, Scale = Vector2.One * BarScale,
+            Position = MarkKeyCentre - MarkKeySize * BarScale / 2,
+            TooltipText = "Mark the hexes neutral houses can go on (click one again to unmark it): four of each terrain",
+        };
+        _markKey.Pressed += () =>
+        {
+            _marking = _marking != true;
+            Refresh();
+        };
+        AddChild(_markKey);
 
-        _shape = CustomShape.ThirteenTop;
-        _hexes = Enumerable.Repeat(Terrain.River, Layout.HexCount).ToArray();
+        _shape = Maps.CustomShapesFor(_game)[0];
+        _hexes = Blank(_shape);
         _switch.Value = 0;
         Rebuild();
     }
@@ -200,7 +247,9 @@ public partial class CustomMapEditor : Node2D
         // Back, then the switch, on the left; Proceed on the right; Save, Save as, Load centred between them.
         _switch.Size = SwitchSize;
         _switch.Position = new Vector2(_back.Position.X + KeySize.X + KeyGap, (size.Y - SwitchSize.Y) / 2);
-        float left = _switch.Position.X + SwitchSize.X + KeyGap, right = _proceed.Position.X - KeyGap;
+        // (Terra Nova: one shape, so no switch, and its map is narrower.)
+        bool shapes = Maps.CustomShapesFor(_game).Count > 1;
+        float left = shapes ? _switch.Position.X + SwitchSize.X + KeyGap : _switch.Position.X, right = _proceed.Position.X - KeyGap;
         float files = 3 * FileKeySize.X + 2 * KeyGap, x = left + Mathf.Max(0, (right - left - files) / 2);
         foreach (TopPanelTextKey key in new[] { _save, _saveAs, _load })
         {
@@ -221,11 +270,19 @@ public partial class CustomMapEditor : Node2D
     // The wheel, the switch and Proceed as things now are; Changed.
     private void Refresh()
     {
-        _wheel.ShowPicker(Terrains.Wheel[0], _brush);
-        _switch.Value = (int)_shape;
+        _wheel.Wheel = Rulesets.Of(_game).Wheel; // Terra Nova has five terrains
+        _wheel.ShowPicker(_wheel.Wheel[0], _brush);
+        _wheel.Modulate = _marking == true ? new Color(1, 1, 1, 0.45f) : Colors.White; // marking, not painting
+        _markKey.Visible = _marking is not null;
+        EdgeHighlight.SetOnArea(MarkKeyHolder(), _marking == true, new Rect2(_markKey.Position, MarkKeySize * BarScale), 10f, 0, HighlightArt.Colour.White, 0.5f);
+        ShowMarks();
+        _switch.Visible = Maps.CustomShapesFor(_game).Count > 1;
+        if (_switch.Visible)
+            _switch.Value = (int)_shape;
         List<(Terrain Terrain, int Missing)> missing = Shortfall;
-        _proceed.Disabled = missing.Count > 0;
-        _proceed.TooltipText = missing.Count == 0
+        _proceed.Disabled = !CanProceed;
+        _proceed.TooltipText = missing.Count == 0 && MarkProblem is string marks ? marks
+            : missing.Count == 0
             ? "Play on this map: on to the round tiles"
             : $"Every terrain needs at least {Config.CustomMapMinimumHexes} hexes. Still needed: "
               + string.Join(", ", missing.Select(part => $"{part.Missing} {part.Terrain}"));
@@ -241,7 +298,7 @@ public partial class CustomMapEditor : Node2D
             return;
         _undo.Push(Now());
         _redo.Clear();
-        Restore(new Snapshot(shape, Enumerable.Repeat(Terrain.River, Maps.CustomLayout(shape).HexCount).ToArray()));
+        Restore(new Snapshot(shape, Blank(shape), Array.Empty<int>()));
     }
 
     private void Restore(Snapshot snapshot)
@@ -249,6 +306,8 @@ public partial class CustomMapEditor : Node2D
         bool reshaped = snapshot.Shape != _shape || snapshot.Hexes.Length != _hexes.Length;
         _shape = snapshot.Shape;
         _hexes = snapshot.Hexes.ToArray();
+        _marks.Clear();
+        _marks.UnionWith(snapshot.Marks);
         if (reshaped)
             Rebuild();
         else
@@ -261,8 +320,47 @@ public partial class CustomMapEditor : Node2D
         if (hex < 0 || hex >= _hexes.Length || _hexes[hex] == _brush)
             return;
         _hexes[hex] = _brush;
+        if (_brush == Terrain.River)
+            _marks.Remove(hex);
         _map.ShowTerrain(new ValueList<Terrain>(_hexes));
         Refresh();
+    }
+
+    // A hex marked for a neutral house, or not any more (land only).
+    private void ToggleMark(int hex)
+    {
+        if (_hexes[hex] == Terrain.River)
+            return;
+        if (!_marks.Remove(hex))
+            _marks.Add(hex);
+        Refresh();
+    }
+
+    // The marks on the map, at the bottom corner of their hexes.
+    private void ShowMarks()
+    {
+        foreach (Sprite2D old in _markSprites.Values)
+            old.QueueFree();
+        _markSprites.Clear();
+        if (_marking is null)
+            return;
+        foreach (int hex in _marks)
+        {
+            var sprite = new Sprite2D { Texture = IconArt.NeutralMark(HexArt.TerrainColour(_hexes[hex]), HexArt.Radius) };
+            AddChild(sprite);
+            sprite.GlobalPosition = _map.Hex(hex).GlobalPosition;
+            sprite.Scale = _map.Hex(hex).GlobalScale / GlobalScale;
+            _markSprites[hex] = sprite;
+        }
+    }
+
+    private Node2D MarkKeyHolder()
+    {
+        if (GetNodeOrNull<Node2D>("MarkKeyLight") is Node2D known)
+            return known;
+        var holder = new Node2D { Name = "MarkKeyLight" };
+        AddChild(holder);
+        return holder;
     }
 
     // ---------- Input ----------
@@ -277,6 +375,14 @@ public partial class CustomMapEditor : Node2D
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (_map.HexAt(mouse) is int hex && !_wheel.IsOver(mouse))
                 {
+                    if (_marking == true)
+                    {
+                        _undo.Push(Now());
+                        _redo.Clear();
+                        ToggleMark(hex);
+                        GetViewport().SetInputAsHandled();
+                        break;
+                    }
                     _strokeStart = Now();
                     Paint(hex);
                     GetViewport().SetInputAsHandled();
@@ -286,7 +392,7 @@ public partial class CustomMapEditor : Node2D
                 if (_strokeStart is Snapshot start)
                 {
                     _strokeStart = null;
-                    if (!start.Hexes.SequenceEqual(_hexes)) // one stroke, one undo step
+                    if (!start.Hexes.SequenceEqual(_hexes) || !_marks.SetEquals(start.Marks)) // one stroke, one undo step
                     {
                         _undo.Push(start);
                         _redo.Clear();

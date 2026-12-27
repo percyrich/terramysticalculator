@@ -76,7 +76,7 @@ public partial class Main
             case Phase.SettingUp:
                 return $"Setting up: {NameOf(state.ActivePlayer)} selected";
             case Phase.OrderingTurns:
-                return $"Round {state.Round} of {Config.Rounds}: click the boards in turn order, first to act first";
+                return $"Round {state.Round} of {state.Ruleset.Rounds}: click the boards in turn order, first to act first";
         }
         string line = Instruction(state);
         if (!state.IsPlanning || state.Phase != Phase.Playing || state.Options.Calculator) // Calculator: always Free, so unsaid
@@ -236,7 +236,7 @@ public partial class Main
         int sign = right ? -1 : 1, step = shift ? 10 : 1;
 
         // The priest zones: a click on them while small only makes them full size.
-        bool overZones = _priestZones.IsOver(mouse);
+        bool overZones = _priestZones.Visible && _priestZones.IsOver(mouse);
         if (!_priestZones.IsExpanded && overZones && !right)
         {
             _priestZones.Expand();
@@ -613,14 +613,14 @@ public partial class Main
     private void OpenSetupWheel(GameState state, Faction selected, int hex)
     {
         bool ice = state.Players.Any(p => p.Kind == FactionKind.Ice), volcano = state.Players.Any(p => p.Kind == FactionKind.Volcano);
-        IEnumerable<Terrain> allowed = Terrains.Wheel
+        IEnumerable<Terrain> allowed = state.Ruleset.Wheel
             .Concat(ice ? new[] { Terrain.Ice } : System.Array.Empty<Terrain>())
             .Concat(volcano ? new[] { Terrain.Volcano } : System.Array.Empty<Terrain>())
             .Where(t => t != state.HexTerrain[hex]);
         var choices = new ValueList<TransformChoice>(allowed.Select(t => new TransformChoice(t, 0, 0, default, new EditTerrain(hex, t))));
         OpenColourWheel(state, selected, hex, choices);
         _wheel.CentreOnly = false;
-        _wheel.Centre = volcano ? Terrain.Volcano : null;
+        _wheel.Centre = volcano ? Terrain.Volcano : ice && state.Ruleset.Game == GameKind.TerraNova ? Terrain.Ice : null;
         if (!ice)
             _wheel.Ring = null;
     }

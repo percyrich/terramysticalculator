@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace GameConvert;
 
-// The way in, for the app and the console tool: the text of a file a TM Export bookmarklet saved → its conversion.
+// The way in, for the app and the console tool: the text of a file a TMC Export bookmarklet saved → its conversion.
 // Which site it is from is read from the file ("format"). Error (and no Result) when the text isn't JSON or isn't a
 // Terra Mystica export; otherwise the Result, complete or stopped part-way (ConversionResult.Stop).
 // bgaGameData: the game data of a BGA move log saved without it (the console tool only).

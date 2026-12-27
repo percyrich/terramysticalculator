@@ -22,15 +22,27 @@ namespace Core;
 //   Rules.PositionChecks.cs what a set-up position must satisfy before play goes on
 //   Rules.Landscapes.cs    the Special Landscapes expansion
 //   Rules.FanFactions.cs   the fan factions, one section each
+//   Rules.TerraNova.cs     what only Terra Nova does
+//   Rules.TerraNovaNeutral.cs  its two-player variants' neutral houses
+//   Rules.TerraNovaFactions.cs its ten factions' abilities, the community patch's changes to them
 public static partial class Rules
 {
-    // Every move goes through here. Moves are applied one by one (ApplyMove); after the Chaos Magicians' double
+    // Every move goes through here. (In Terra Nova the messages are put in its words: house, palace.)
+    public static MoveResult Apply(GameState state, Move move)
+    {
+        var result = ApplyInFull(state, move);
+        return state.Ruleset.Game == GameKind.TerraNova
+            ? result with { Issues = result.Issues.Select(issue => issue with { Message = Buildings.InTerraNovaWords(issue.Message) }).ToList() }
+            : result;
+    }
+
+    // The move, and everything that follows it. Moves are applied one by one (ApplyMove); after the Chaos Magicians' double
     // action, the turn's action is taken twice: the first action leaves ActionTaken false (one action still owed),
     // the second sets it; anything else in between (spending spades, bridges, favours) leaves it as it was.
     // Strict refuses any move that leaves somebody in debt (coins, workers, priests); below 0 VP only warns, as in
     // Lenient and Free (an auction bid can leave a player there). In Free, every
     // faction that takes an action is remembered (FreePlan.Acted).
-    public static MoveResult Apply(GameState state, Move move)
+    private static MoveResult ApplyInFull(GameState state, Move move)
     {
         // Treasurers: anything they may put in their Safe is settled (StoreInTreasury) before anything else happens
         // (with their stronghold, their conversions may come first: TreasurersConverting).
@@ -132,6 +144,7 @@ public static partial class Rules
             or TakePowerAction or BuildBridge or BonusShapeshift
             or SwapTracks or SpendTreasure or SpendTreasureAtShrine or BonusMoveBridge or BonusTokensToBowlThree
             or BonusCoinsForTradingPosts or BonusFourPower or BonusSwapFavour
+            or BonusBridge or BonusPowerTradingPost
             or LetLavaFlow or BonusRiverTokens or BonusMoveRock or BonusSelkiesBuild,
     };
 
@@ -141,11 +154,23 @@ public static partial class Rules
 
     private static MoveResult ApplyMove(GameState state, Move move) => move switch
     {
+        _ when TerraNovaRefusal(state, move) is { } refusal => refusal, // a move only Terra Mystica has (Rules.TerraNova.cs)
+        FinishConversions       => ApplyFinishConversions(state),
+        PlaceNeutralHouse m     => ApplyPlaceNeutralHouse(state, m),
+        DiscardNeutralHouse     => ApplyDiscardNeutralHouse(state),
+        BonusBridge m           => ApplyBonusBridge(state, m),
+        BonusPowerTradingPost m => ApplyBonusPowerTradingPost(state, m),
+        ConvertSpecialToken m => ApplyConvertSpecialToken(state, m),
+        ConvertPowerToVictoryPoints m => ApplyConvertPowerToVictoryPoints(state, m),
+        ChooseTownReward m      => ApplyChooseTownReward(state, m),
         ChooseGame m            => ApplyChooseGame(state, m),
         ChooseMap m             => ApplyChooseMap(state, m),
         ChooseCustomMap m       => ApplyChooseCustomMap(state, m),
         ChooseRoundTile m       => ApplyChooseRoundTile(state, m),
         ConfirmRoundTiles       => ApplyConfirmRoundTiles(state),
+        ChooseEndgameScoring m  => ApplyChooseEndgameScoring(state, m),
+        ChoosePowerAction m     => ApplyChoosePowerAction(state, m),
+        ConfirmPowerActions     => ApplyConfirmPowerActions(state),
         AddPassTile m           => ApplyAddPassTile(state, m),
         ConfirmPassTiles        => ApplyConfirmPassTiles(state),
         AddPlayer m             => ApplyAddPlayerWithLandscape(state, m),

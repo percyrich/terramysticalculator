@@ -18,6 +18,10 @@ public static partial class Rules
             return MoveResult.Rejected(state, "Click the factions still in the round in turn order first.");
         if (state.Phase == Phase.RoundEndSpades)
             return MoveResult.Rejected(state, "The round has ended: round-end spades are being spent.");
+        if (state.Phase == Phase.PlacingNeutralHouses)
+            return MoveResult.Rejected(state, "The neutral houses for the next round are still being placed.");
+        if (state.Phase == Phase.RoundEndConversions)
+            return MoveResult.Rejected(state, "The round has ended: only power can be converted before the next one.");
         if (state.Phase == Phase.Finished)
             return MoveResult.Rejected(state, "The game is over.");
         if (player != state.ActivePlayer)
@@ -72,8 +76,11 @@ public static partial class Rules
     // the middle of it (e.g. between a transform and the dwelling built there) nor while power offers from it wait. The
     // rewards after the action don't stop them, before, between or after them (MidAction's rewardsAllowed; 
     // as on BGA: 931629591 #359, 4 power to coins between the favour and the town).
+    // Terra Nova: also between rounds, whoever's turn comes next.
     private static MoveResult? CheckFreeAction(GameState state, Faction player)
     {
+        if (state.Phase == Phase.RoundEndConversions && state.IsInGame(player))
+            return null;
         if (CheckTurn(state, player) is { } refusal)
             return refusal;
         if (MidAction(state, player, endingTurn: false, rewardsAllowed: true) is { } unfinished)
@@ -113,6 +120,12 @@ public static partial class Rules
             return MoveResult.Rejected(state, $"The {Name(player)} must take or decline what their {Landscapes.Name(player)} offers first.");
         if (p.WitchesTownBonusHex is not null)
             return MoveResult.Rejected(state, $"The {Name(player)} must choose their town bonus first: 5 VP or 3 cult steps.");
+        if (p.TownRewardOwed is not null)
+            return MoveResult.Rejected(state, $"The {Name(player)} must choose their town's reward first: {Factions.TownVictoryPoints(player)} VP or {Config.WaterSpritesTownCoins} coins.");
+        if (p.EdgeHouseOwed)
+            return MoveResult.Rejected(state, $"The {Name(player)} must place their free dwelling at the edge of the map first.");
+        if (p.FreeBuildingOwed is PieceKind owed)
+            return MoveResult.Rejected(state, $"The {Name(player)} must place their free {Buildings.Noun(owed)} first.");
         if (p.PassTileOwed || p.ExtraPassTileOwed)
             return MoveResult.Rejected(state, $"The {Name(player)} must pick a new pass tile from the bank first.");
         if (p.LakeDwellingOwed)
@@ -142,6 +155,8 @@ public static partial class Rules
         var slot = bank.IndexOf(piece);
         if (slot < 0)
             return MoveResult.Rejected(state, $"That {noun} has already been built.");
+        if (state.Ruleset.Game == GameKind.TerraNova && piece.Kind == PieceKind.Stronghold)
+            return null; // either palace may be built first
         for (var left = 0; left < slot; left++)
             if (bank[left] is not null)
                 return MoveResult.Rejected(state, $"Only the leftmost {noun} can be built.");

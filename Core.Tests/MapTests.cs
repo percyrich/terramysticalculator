@@ -219,10 +219,27 @@ public class MapTests
 
         Assert.Equal("Not a Terra Mystica Calculator map.", MapFile.FromJson("{ \"Format\": \"tmcalc\", \"Version\": 1 }").Error);
         Assert.StartsWith("Not a readable map", MapFile.FromJson("not json").Error);
-        Assert.Equal(Maps.CustomShapeRule,
+        Assert.StartsWith(Maps.CustomShapeRule,
             MapFile.FromJson("{ \"Format\": \"tmmap\", \"Version\": 1, \"Rows\": [ \"RRR\" ] }").Error);
         Assert.Equal("A custom map has river and the seven terrains of the wheel only.",
             MapFile.FromJson(MapFile.ToJson(map.Layout, map.HexTerrain.Select(t => t == Terrain.River ? Terrain.Ice : t).ToList())).Error);
+    }
+
+    [Fact]
+    public void A_Terra_Nova_map_file_keeps_its_neutral_house_marks()
+    {
+        MapDefinition map = Maps.ById(MapId.TerraNova);
+        int[] marks = { 12, 3, 40 };
+        MapLoadResult loaded = MapFile.FromJson(MapFile.ToJson(map.Layout, map.HexTerrain, marks));
+        Assert.Null(loaded.Error);
+        Assert.Equal(CustomShape.TenWide, loaded.Shape);
+        Assert.Equal(map.HexTerrain, loaded.Map!.HexTerrain);
+        Assert.Equal(new ValueList<int>(new[] { 3, 12, 40 }), loaded.NeutralHouses);
+
+        // Without marks the file says nothing of them, as a Terra Mystica map's.
+        string plain = MapFile.ToJson(map.Layout, map.HexTerrain);
+        Assert.DoesNotContain("NeutralHouses", plain);
+        Assert.Null(MapFile.FromJson(plain).NeutralHouses);
     }
 
     [Fact]

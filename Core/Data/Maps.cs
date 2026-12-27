@@ -77,7 +77,34 @@ public static class Maps
         "SMDWMFRPRDSW",
         "LDFPSPRDMRWPD");
 
-    // The premade maps, in the map screen's order (MapId.Custom is made with ChooseCustomMap instead).
+    // Terra Nova's: nine rows of ten, every second one half a hex to the right; 12 hexes of each of its five terrains. Both
+    // sides of its board have the same terrain.
+    public static readonly MapDefinition TerraNova = Parse(
+        "RFDSFWLDRW",
+        "RSLRRDFRDF",
+        "SRWRFRSWRL",
+        "DRRSWRLRWS",
+        "FLDWLDRRFD",
+        "WSFRRRSDWL",
+        "RLRRWFRLRS",
+        "RRLSDSRRRF",
+        "SFDWFLWDLR");
+
+    // Terra Nova's: the hexes marked for the two-player variants' neutral houses, four of each terrain.
+    public static readonly ValueList<int> TerraNovaNeutralMarks = new(new[]
+    {
+        12, 36, 44, 72, // Lake
+        15, 42, 45, 57, // Desert
+        24, 48, 52, 65, // Forest
+        26, 33, 56, 73, // Swamp
+        27, 34, 43, 64, // Wasteland
+    }.OrderBy(hex => hex));
+
+    // The premade maps of a game, in the map screen's order (MapId.Custom is made with ChooseCustomMap instead).
+    public static IReadOnlyList<MapId> PremadeFor(GameKind game) =>
+        game == GameKind.TerraNova ? new[] { MapId.TerraNova } : Premade;
+
+    // Terra Mystica's.
     public static readonly IReadOnlyList<MapId> Premade = new[]
         { MapId.Original, MapId.OriginalV2, MapId.FireAndIce, MapId.Fjords, MapId.Lakes, MapId.Archipelago };
 
@@ -89,6 +116,7 @@ public static class Maps
         MapId.Fjords => Fjords,
         MapId.Lakes => Lakes,
         MapId.Archipelago => Archipelago,
+        MapId.TerraNova => TerraNova,
         _ => throw new ArgumentOutOfRangeException(nameof(id)),
     };
 
@@ -101,6 +129,7 @@ public static class Maps
         MapId.Lakes => "Lakes",
         MapId.Archipelago => "Archipelago",
         MapId.Custom => "Custom",
+        MapId.TerraNova => "Standard",
         _ => id.ToString(),
     };
 
@@ -108,22 +137,29 @@ public static class Maps
 
     // A custom map's shape: nine rows alternating 13 and 12 hexes, starting with 13 (ThirteenTop, as the original: 113
     // hexes) or 12 (TwelveTop, as Fire & Ice: 112); or ten rows alternating 14 and 13, starting with 14 (FourteenTop:
-    // 135, room for a fifth player's map).
+    // 135, room for a fifth player's map). Terra Nova's: nine rows of 10 (TenWide: 90).
     public static MapLayout CustomLayout(CustomShape shape) => shape switch
     {
         CustomShape.TwelveTop => new(new ValueList<int>(Enumerable.Range(0, 9).Select(row => row % 2 == 0 ? 12 : 13))),
         CustomShape.FourteenTop => new(new ValueList<int>(Enumerable.Range(0, 10).Select(row => row % 2 == 0 ? 14 : 13))),
+        CustomShape.TenWide => new(ValueList<int>.Repeat(10, 9)),
         _ => new(new ValueList<int>(Enumerable.Range(0, 9).Select(row => row % 2 == 0 ? 13 : 12))),
     };
 
     public static MapLayout CustomLayout(bool twelveTop) => CustomLayout(twelveTop ? CustomShape.TwelveTop : CustomShape.ThirteenTop);
 
-    // Which custom shape this layout is (null: none of them).
-    public static CustomShape? CustomShapeOf(MapLayout layout) =>
-        Enum.GetValues<CustomShape>().Where(shape => CustomLayout(shape).Equals(layout)).Select(shape => (CustomShape?)shape).FirstOrDefault();
+    // The shapes a game's custom maps can have.
+    public static IReadOnlyList<CustomShape> CustomShapesFor(GameKind game) => game == GameKind.TerraNova
+        ? new[] { CustomShape.TenWide }
+        : new[] { CustomShape.ThirteenTop, CustomShape.TwelveTop, CustomShape.FourteenTop };
+
+    // Which of the game's custom shapes this layout is (null: none of them).
+    public static CustomShape? CustomShapeOf(MapLayout layout, GameKind game = GameKind.TerraMystica) =>
+        CustomShapesFor(game).Where(shape => CustomLayout(shape).Equals(layout)).Select(shape => (CustomShape?)shape).FirstOrDefault();
 
     // The refusal for a map of any other shape.
     public const string CustomShapeRule = "A custom map has nine rows of 13 and 12 hexes in turn, or ten of 14 and 13.";
+    public const string TerraNovaCustomShapeRule = "A custom Terra Nova map has nine rows of 10 hexes.";
 
     // A map as text, as ChooseCustomMap carries it: one letter per hex (as in Parse), rows separated by '/'.
     public static string Rows(MapLayout layout, IReadOnlyList<Terrain> terrain)
@@ -148,11 +184,11 @@ public static class Maps
     }
 
     // How many more hexes of each terrain a custom map needs (Config.CustomMapMinimumHexes each; none missing: empty),
-    // in the wheel's order.
-    public static List<(Terrain Terrain, int Missing)> Shortfall(IEnumerable<Terrain> terrain)
+    // in the order of the game's wheel.
+    public static List<(Terrain Terrain, int Missing)> Shortfall(IEnumerable<Terrain> terrain, GameKind game = GameKind.TerraMystica)
     {
         var counts = terrain.GroupBy(t => t).ToDictionary(group => group.Key, group => group.Count());
-        return Terrains.Wheel.Select(t => (t, Config.CustomMapMinimumHexes - counts.GetValueOrDefault(t)))
+        return Rulesets.Of(game).Wheel.Select(t => (t, Config.CustomMapMinimumHexes - counts.GetValueOrDefault(t)))
             .Where(part => part.Item2 > 0).ToList();
     }
 

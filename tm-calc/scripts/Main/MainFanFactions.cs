@@ -243,6 +243,12 @@ public partial class Main
         GameState state = _history.Current;
         switch (active)
         {
+            case Faction.Druids: // Terra Nova: power for victory points
+                Submit(new ConvertPowerToVictoryPoints(active)); // refused with a reason if not possible
+                return;
+            case Faction.Inventors: // Terra Nova: power for a trading post, its hex next
+                OnBonusActionClicked(active, new BonusActionId(BonusSource.Stronghold, BonusAction.PowerTradingPost));
+                return;
             case Faction.Djinni:
                 bool swapping = !_djinniSwapping;
                 EndBonus();

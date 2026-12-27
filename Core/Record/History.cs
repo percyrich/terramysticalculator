@@ -589,7 +589,8 @@ public sealed class History
     // How far the game has got: Setup before round 1; R1 to R6 during a round and its round-end spades; End once over.
     private static string Stage(GameState state) => state.Phase switch
     {
-        Phase.Playing or Phase.RoundEndSpades => $"R{state.Round}",
+        Phase.Playing or Phase.RoundEndSpades or Phase.RoundEndConversions => $"R{state.Round}",
+        Phase.PlacingNeutralHouses => $"R{state.Round + 1}",
         Phase.OrderingTurns when state.Round > 0 => $"R{state.Round}",
         Phase.Finished => "End",
         _ => "Setup",

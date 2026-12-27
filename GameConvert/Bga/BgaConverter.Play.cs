@@ -58,6 +58,8 @@ public sealed partial class BgaConverter
         if (_usedNotes.Contains(n.Index))
             return;
         FlushDeferred();
+        if (_nova && HandleTerraNova(n)) // (BgaConverter.TerraNova.cs)
+            return;
         if (_pyroLater is { } pyroLater && (n.Packet != pyroLater.Note.Packet || !NoMove.Contains(n.Type) && n.Type != "conversionsApplied"))
             FlushPyro(); // the conversion it waited for was not the next note: made now
         if (n.Type != "priestFromTerrainCycle" && !NoMove.Contains(n.Type))
@@ -220,10 +222,11 @@ public sealed partial class BgaConverter
                 });
                 break;
             case "actionUsed": // after a power action (read there), or {stronghold: true} for a stronghold action
-                if (n.Args["stronghold"] is not null)
+                // (Terra Nova: {sanctuary: true} for the right palace's)
+                if (n.Args["stronghold"] is not null || _nova && n.Args["sanctuary"] is not null)
                     WithPlayer(n, f => StrongholdAction(n, f));
                 else if (n.Int("action_id") is int actionId && !_g.Notes.Take(n.Index).Reverse().TakeWhile(m => m.Packet == n.Packet)
-                             .Any(m => m.Type is "powerActionConvert" or "powerActionBridge"))
+                             .Any(m => m.Type is "powerActionConvert" or "powerActionBridge" || m.Type == "advanceShippingTrack" && m.Log.Contains("(Power action)")))
                 {
                     // No power action note: the Treasurers' gains went into their Safe (updateTreasury "(Power action)").
                     var who = _g.Notes.Take(n.Index).Reverse().TakeWhile(m => m.Packet == n.Packet)
@@ -231,7 +234,7 @@ public sealed partial class BgaConverter
                     if (who is not null && PlayerOf(who) is Faction actor)
                     {
                         EnsureActive(actor, true, n);
-                        Do(new TakePowerAction(actor, BgaTables.PowerAction(actionId)), n);
+                        Do(new TakePowerAction(actor, PowerActionOf(actionId)), n);
                     }
                     else
                         Problem(n, $"a power action ({actionId}) with no player named");
@@ -254,7 +257,7 @@ public sealed partial class BgaConverter
             // "declines building a Dwelling for now": with no dwelling of theirs following, the spaded hex is given up
             // now (Done), so the conversions BGA logs next are made there, after the transform (803258738 #258–259:
             // 3 power to a worker with the Alchemists' 2 spade power).
-            case "updateCounters" when n.Log.Contains("declines building a Dwelling"): WithPlayer(n, f => DeclineDwelling(n, f)); break;
+            case "updateCounters" when n.Log.Contains("declines building a Dwelling") || n.Log.Contains("declines building a house"): WithPlayer(n, f => DeclineDwelling(n, f)); break;
             case "updateCounters" when n.Log.Contains("declines advancing on a Cult track"): // the Cultists' step given up
                 WithPlayer(n, f =>
                 {
@@ -436,6 +439,11 @@ public sealed partial class BgaConverter
         var kind = BgaTables.ToBuilding(J.Str(n.Args["new_struct"]?["struct_type"]) ?? "");
         var hex = Hex(J.Str(n.Args["new_struct"]?["bts_id"]));
         EnsureActive(f, true, n);
+        if (_nova && kind is PieceKind.Stronghold or PieceKind.Sanctuary) // the left palace, the right one
+        {
+            Do(new UpgradeBuilding(new Piece(f, PieceKind.Stronghold, kind == PieceKind.Sanctuary ? 1 : 0), hex), n);
+            return;
+        }
         // The Changelings with their stronghold may put the dwelling back beside it: BGA's old_struct then has
         // struct_order 9 (941433855 #173).
         var beside = f == Faction.Changelings && J.Str(n.Args["old_struct"]?["struct_type"]) == "dwelling"
@@ -572,7 +580,7 @@ public sealed partial class BgaConverter
         EnsureActive(f, true, n);
         // Chash Dallah with their stronghold may pay a power action in coins (all of it): BGA's power_cost icon then says
         // Coins; older logs without it: when the power isn't there.
-        var action = new TakePowerAction(f, BgaTables.PowerAction(id));
+        var action = new TakePowerAction(f, PowerActionOf(id));
         var cost = n.Str("power_cost") ?? "";
         if (f == Faction.ChashDallah && (cost.Contains("title='Coins'")
             || !Rules.Apply(S, action).Accepted && Rules.Apply(S, action with { PayWithCoins = true }).Accepted))
@@ -726,7 +734,7 @@ public sealed partial class BgaConverter
         int? HexOf(Note? effect, string? key = null) =>
             effect is null ? null : Hex(key is null ? effect.Str("bts_id") : J.Str(effect.Args[key]?["bts_id"]));
         var source = BonusSource.Stronghold;
-        Move? move = Factions.StrongholdAction(f) switch
+        Move? move = _nova ? PalaceAction(n, f, Effect) : Factions.StrongholdAction(f) switch
         {
             BonusAction.CoinsForTradingPosts => new BonusCoinsForTradingPosts(f, source),
             BonusAction.FourPower => new BonusFourPower(f, source),
@@ -852,7 +860,7 @@ public sealed partial class BgaConverter
         }
         EnsureActive(f, true, n);
         var byAbility = n.Log.Contains("Ability") && n.Amount("power_cost") == 0;
-        if (!Do(byAbility ? new BuildBridge(f) : new TakePowerAction(f, BgaTables.PowerAction(1)), n))
+        if (!Do(_nova ? BridgeAction(n, f) : byAbility ? new BuildBridge(f) : new TakePowerAction(f, BgaTables.PowerAction(1)), n))
             return;
         Do(new PlaceBridge(f, Hex(spot.Up), Hex(spot.Down)), n);
     }
@@ -917,6 +925,9 @@ public sealed partial class BgaConverter
             return;
         var victoryPointCoins = AlchemistsVictoryPointCoins(n, f);
         coinsGained -= victoryPointCoins;
+        powerSpent -= _vpPower.GetValueOrDefault((n.Packet, f)); // the Druids' VP, made already
+        if (powerSpent + coinsGained == 0 && _nova)
+            return;
         var pre = _preConverted.GetValueOrDefault(n.Index); // made already, before a pyro (Pyro)
         powerSpent -= pre;
         coinsGained -= pre;

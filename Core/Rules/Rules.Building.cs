@@ -56,6 +56,8 @@ public static partial class Rules
         next = PlaceDwelling(next, dwelling, move.Hex, DwellingCost(next, owner, move.Hex), events);
         if (owner == Faction.Geologists) // a rock covers the terrain built on
             next = CoverRock(next, owner, terrain, events);
+        if (transform) // the Golems' spare half spade (Rules.TerraNovaFactions.cs)
+            next = KeepGolemsSpade(next, owner, move.Hex, events, SpadesFor(state, owner, move.Hex, target!.Value) ?? 0, built: true);
         warnings.AddRange(DebtWarning(next[owner]));
         return MoveResult.Ok(next, events, warnings);
     }
@@ -74,6 +76,8 @@ public static partial class Rules
         var next = state.WithPlayer(built) with { Map = state.Map.SetItem(hex, dwelling), ActionTaken = true };
         events.Add(new DwellingBuilt(dwelling, fromSlot, hex));
         next = NeighboursGainPower(next, dwelling.Owner, hex, events);
+        next = AfterTerraNovaHouse(next, dwelling.Owner, hex, events); // (Rules.TerraNovaFactions.cs)
+        next = ScoreNewKind(state, next, dwelling.Owner, dwelling.Kind, new PointsArea.OnHex(hex), events);
         next = GainVictoryPoints(next, dwelling.Owner, RoundTilePoints(next, dwelling.Owner, tile => tile.VictoryPointsFor(PieceKind.Dwelling)), events,
             new PointsArea.RoundTile(), new PointsArea.OnHex(hex));
         return FavourPoints(next, dwelling.Owner, f => f.VictoryPointsPerDwelling, hex, events);
@@ -93,7 +97,10 @@ public static partial class Rules
         var owner = building.Owner;
         if (Buildings.UpgradedFrom(building.Kind) is not PieceKind fromKind)
             return MoveResult.Rejected(state, "Only trading posts, temples, strongholds and sanctuaries are built by upgrading.");
-        var refusal = bonus is BonusActionId free ? CheckBonusAction(state, owner, free) : CheckAction(state, owner);
+        // Owed by a power action of Terra Nova's community expansion: free, and part of the action already taken.
+        var owed = bonus is null && state.IsInGame(owner) && state[owner].FreeBuildingOwed == building.Kind;
+        var refusal = bonus is BonusActionId free ? CheckBonusAction(state, owner, free)
+            : owed ? CheckTurn(state, owner) : CheckAction(state, owner);
         if (refusal is not null)
             return refusal;
 
@@ -129,8 +136,8 @@ public static partial class Rules
             return MoveResult.Rejected(state, "Only the Changelings, with their stronghold, put a dwelling back beside it, and only into its empty spot.");
         var returnSlot = besideStronghold ? fromBank.Count : PlayerState.RightmostEmpty(fromBank)!.Value;
         var fromSlot = bank.IndexOf(building);
-        var cost = bonus is null ? UpgradeCost(state, building.Kind, owner, hex) : default(Cost);
-        var upgraded = player.Pay(cost).WithBank(building.Kind, bank.SetItem(fromSlot, null));
+        var cost = bonus is null && !owed ? UpgradeCost(state, building.Kind, owner, hex) : default(Cost);
+        var upgraded = (player.Pay(cost) with { FreeBuildingOwed = null }).WithBank(building.Kind, bank.SetItem(fromSlot, null));
         upgraded = besideStronghold ? upgraded with { ExtraDwelling = replaced } : upgraded.WithBank(fromKind, fromBank.SetItem(returnSlot, replaced));
 
         var events = new List<GameEvent>
@@ -153,7 +160,9 @@ public static partial class Rules
         next = EarnFavours(next, owner, Factions.FavoursFor(owner, building.Kind), events, warnings);
         next = GainVictoryPoints(next, owner, RoundTilePoints(next, owner, tile => tile.VictoryPointsFor(building.Kind)), events,
             new PointsArea.RoundTile(), new PointsArea.OnHex(hex));
-        if (building.Kind == PieceKind.Stronghold)
+        next = AfterTerraNovaUpgrade(next, building, hex, events, warnings); // (Rules.TerraNovaFactions.cs)
+        next = ScoreNewKind(state, next, owner, building.Kind, new PointsArea.OnHex(hex), events);
+        if (building.Kind == PieceKind.Stronghold && state.Ruleset.Game == GameKind.TerraMystica)
             next = OnStrongholdBuilt(next, owner, hex, events, warnings);
         // Goblins: a treasure with every temple and sanctuary.
         if (owner == Faction.Goblins && building.Kind is PieceKind.Temple or PieceKind.Sanctuary)
@@ -230,7 +239,9 @@ public static partial class Rules
         var events = new List<GameEvent>();
         var warnings = new List<Issue>();
         var upgradesBefore = player.Shipping - Factions.StartingShipping(move.Player);
-        var next = PayPriest(state, move.Player, events, warnings);
+        var next = state;
+        if (state.Ruleset.PriestsPerPlayer > 0) // Terra Nova: coins only
+            next = PayPriest(next, move.Player, events, warnings);
         for (var i = 0; i < Factions.ShippingUpgradeCost(move.Player).Priests; i++) // the Geologists' second priest
             next = PayPriest(next, move.Player, events, warnings);
         var paid = next[move.Player].Pay(Factions.ShippingUpgradeCost(move.Player)) with { Shipping = player.Shipping + 1 };
@@ -238,9 +249,16 @@ public static partial class Rules
         events.Add(new ShippingUpgraded(move.Player, paid.Shipping));
         next = GainVictoryPoints(next, move.Player, Config.ShippingUpgradeVictoryPoints(upgradesBefore), events,
             new PointsArea.Shipping(), new PointsArea.Shipping());
+        next = ScoreShippingUpgrade(next, move.Player, events);
         warnings.AddRange(DebtWarning(paid));
         return MoveResult.Ok(next, events, warnings);
     }
+
+    // The round tile's VP for a shipping upgrade, however it is made (Terra Nova's tile).
+    private static GameState ScoreShippingUpgrade(GameState state, Faction faction, List<GameEvent> events) =>
+        RoundTilePoints(state, faction, tile => tile.VictoryPointsPerShippingUpgrade) is var points && points > 0
+            ? GainVictoryPoints(state, faction, points, events, new PointsArea.RoundTile(), new PointsArea.Shipping())
+            : state;
 
     private static MoveResult ApplyUpgradeSpades(GameState state, UpgradeSpades move)
     {

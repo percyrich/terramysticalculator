@@ -132,7 +132,9 @@ public abstract class GameConverter
         {
             var core = S.FinalScores.FirstOrDefault(s => s.Faction == f);
             text.AppendLine($"{Factions.Name(f)} ({player}): Core {core?.Total.ToString() ?? "?"}, {Site} {total?.ToString() ?? "?"}");
-            if (core is not null)
+            if (core is not null && S.Ruleset.Game == GameKind.TerraNova)
+                text.AppendLine($"  Core: {core.VictoryPointsBefore} before final scoring; network {core.Network} → {core.NetworkPoints}; coins {core.Coins} → {core.CoinPoints}");
+            else if (core is not null)
                 text.AppendLine($"  Core: {core.VictoryPointsBefore} before final scoring; cults {string.Join("/", core.TrackPoints)} (steps {string.Join("/", core.TrackSteps)}); " +
                     $"network {core.Network} → {core.NetworkPoints}; tile {core.Tile?.ToString() ?? "none"} {core.TileValue} → {core.TilePoints}; coins {core.Coins} → {core.CoinPoints}");
             if (lines is not null)

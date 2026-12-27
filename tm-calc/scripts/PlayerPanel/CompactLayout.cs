@@ -60,6 +60,26 @@ public partial class CompactLayout : Node2D
         Animate(this, new Pose(Position, Scale, compact ? 1f : 0f), seconds);
     }
 
+    // Another place for a part in the full layout than the scene's (Terra Nova's panels), or a part made in code: it goes
+    // there at once if the full layout is shown. Its place in the compact layout is its marker's, as for the others.
+    public void SetFullPlace(CanvasItem part, Vector2 position)
+    {
+        Pose full = _full.TryGetValue(part, out Pose known) ? known : PoseOf(part);
+        if (_full.ContainsKey(part) && full.Position == position)
+            return;
+        _full[part] = full with { Position = position };
+        if (!_applied)
+        {
+            SetPose(part, PoseOf(part) with { Position = position });
+            return;
+        }
+        if (_tweens.Remove(part, out Tween running))
+            running.Kill();
+        SetPose(part, TargetPose(part, _full[part], IsCompact));
+    }
+
+    public Vector2 FullPlace(CanvasItem part) => _full.TryGetValue(part, out Pose full) ? full.Position : PoseOf(part).Position;
+
     // The markers moved while compact (PlayerPanel.ArrangeCompactRow): every part not where its marker now says goes
     // there, over `seconds` (or, while a layout change is still under way, over that change's length).
     public void Reapply(float seconds)

@@ -8,15 +8,17 @@ namespace TMCalc;
 
 // The rest of Main: the game screen, and the chosen final scoring tile on the board. A file of the same class
 // (partial), only to keep Main.cs a manageable size.
-//   The game: the Terra Mystica symbol on a blue square (a round tile's right-hand panel, as on round 6's tile),
-//     GameSymbolScale times the others' size, centred on GameChoiceCentre (the screen's middle).
-//     Selected to start with (white edge highlight, no glints); clicking it deselects
-//     it (and again selects it); the step button's tick chooses the game with the ticked options (ChooseGame).
+//   The games: the Terra Mystica and Terra Nova symbols, each on a blue square (a round tile's right-hand panel, as on
+//     round 6's tile), GameSymbolScale times the others' size, side by side (GameChoiceGap apart), centred on
+//     GameChoiceCentre (the screen's middle). Terra Mystica selected to start with (white edge highlight, no glints);
+//     clicking one selects it, clicking the one selected deselects it; the step button's tick chooses the game with the ticked options (ChooseGame).
 //   The options under it (GameOptionsOffset from the square's bottom middle): one framed stone panel in the top panel's
 //     style (TopPanelArt.DrawerBacking, GameOptionsScale as the top panel's 0.6), a stone tick box a row
 //     (TopPanelCheck): Variable turn order, Mini-expansions, Landscapes (while ticked, under it: Official or
 //     더 IKM revisions, and Nafghar (FF)), Fire & Ice, Fan factions, Set up a game in progress, Calculator (Strict
 //     beside it).
+//   With Terra Nova selected: Variable turn order, its two 2-player variants (Planner, Lucky Digger: one or neither),
+//     Community patch, Community expansion, Set up a game in progress, Calculator (Strict beside it).
 //   Under Fire & Ice: its four final scoring tiles, each its icon on the same panel narrowed to FinalTileWidthRatio of
 //     its height, side by side (GameOptionIndent in). Dimmed and not clickable while Fire & Ice is unticked; otherwise
 //     one or none is selected: clicking one selects it instead of any other, clicking the selected one deselects it.
@@ -25,9 +27,10 @@ namespace TMCalc;
 //     1 the rectangle is round 6's right-hand panel's height there, FinalTileWidthRatio of it across).
 public partial class Main
 {
-    private Node2D _gameChoice; // the Terra Mystica square
+    private Node2D _gameChoice, _novaChoice; // the Terra Mystica and Terra Nova squares
     private readonly Dictionary<FinalScoringTile, Node2D> _finalTileChoices = new();
-    private bool _gameChosen = true; // Terra Mystica selected to start with
+    private GameKind? _gameChosen = GameKind.TerraMystica; // the one selected (null: none)
+    private GameKind _optionsGame = GameKind.TerraMystica;  // whose options are shown: the last one selected
     private FinalScoringTile? _finalTileChosen;
     private Node2D _finalTileShown; // the chosen tile on the board
 
@@ -72,8 +75,12 @@ public partial class Main
     {
         float side = ChoiceSide, big = GameSymbolSide;
         _gameChoice = ChoiceSquare("TerraMysticaChoice", Icon.TerraMysticaSymbol, big);
-        _gameChoice.Position = GameChoiceCentre;
+        float apart = (big + GameChoiceGap) / 2;
+        _gameChoice.Position = GameChoiceCentre - new Vector2(apart, 0);
         _gameSelect.AddChild(_gameChoice);
+        _novaChoice = ChoiceSquare("TerraNovaChoice", Icon.TerraNovaSymbol, big);
+        _novaChoice.Position = GameChoiceCentre + new Vector2(apart, 0);
+        _gameSelect.AddChild(_novaChoice);
 
         for (var i = 0; i < FinalTiles.Length; i++)
         {
@@ -92,15 +99,21 @@ public partial class Main
     // A click on the game screen: the game's square or a final scoring tile toggles; true if it took the click.
     private bool OnPressGameSelect(Vector2 mouse)
     {
-        if (_gameChoice is not null && IsOverSquare(_gameChoice, Vector2.One * GameSymbolSide, mouse))
-        {
-            _gameChosen = !_gameChosen;
-            RenderGameSelect();
-            RenderControls(_history.Current); // the step button: a tick once the game is selected
-            return true;
-        }
+        foreach (var (square, game) in new[] { (_gameChoice, GameKind.TerraMystica), (_novaChoice, GameKind.TerraNova) })
+            if (square is not null && IsOverSquare(square, Vector2.One * GameSymbolSide, mouse))
+            {
+                _gameChosen = _gameChosen == game ? null : game;
+                if (_optionsGame != game)
+                {
+                    _optionsGame = game;
+                    LayoutGameOptions(); // its own options
+                }
+                RenderGameSelect();
+                RenderControls(_history.Current); // the step button: a tick once a game is selected
+                return true;
+            }
         foreach (var (tile, square) in _finalTileChoices)
-            if (_fireAndIce.ButtonPressed && IsOverSquare(square, FinalTileSize, mouse))
+            if (_optionsGame == GameKind.TerraMystica && _fireAndIce.ButtonPressed && IsOverSquare(square, FinalTileSize, mouse))
             {
                 _finalTileChosen = _finalTileChosen == tile ? null : tile;
                 RenderGameSelect();
@@ -114,10 +127,12 @@ public partial class Main
     {
         if (_gameChoice is null)
             return;
-        ShowSelected(_gameChoice, Vector2.One * GameSymbolSide, _gameChosen);
+        ShowSelected(_gameChoice, Vector2.One * GameSymbolSide, _gameChosen == GameKind.TerraMystica);
+        ShowSelected(_novaChoice, Vector2.One * GameSymbolSide, _gameChosen == GameKind.TerraNova);
         bool open = _fireAndIce.ButtonPressed;
         foreach (var (tile, square) in _finalTileChoices)
         {
+            square.Visible = _optionsGame == GameKind.TerraMystica;
             square.Modulate = open ? Colors.White : FinalTileDisabledTint;
             ShowSelected(square, FinalTileSize, open && _finalTileChosen == tile);
         }
@@ -128,22 +143,30 @@ public partial class Main
     {
         if (GetNodeOrNull<Node2D>("%FinalScoring") is not Node2D marker)
             return;
-        FinalScoringTile? tile = state.Phase > Phase.ChoosingGame ? state.Options.FinalScoring : null;
-        string name = tile?.ToString();
+        // Terra Nova with the community expansion: the endgame scoring chosen, just above round 5 (MainTerraNova.cs).
+        (string Name, Icon Icon)? tile = state.Phase <= Phase.ChoosingGame ? null
+            : state.Options.FinalScoring is FinalScoringTile fromFireAndIce ? (fromFireAndIce.ToString(), FinalTileIcon(fromFireAndIce))
+            : state.TerraNova.CommunityExpansion && state.EndgameScoring is EndgameScoring scoring ? (scoring.ToString(), EndgameScoringIcon(scoring))
+            : null;
+        _finalTileHome ??= marker.Position;
+        marker.Position = state.Ruleset.Game == GameKind.TerraNova ? _roundTileRow.GetNode<Node2D>("Round6").Position : _finalTileHome.Value;
+        string name = tile?.Name;
         if (_finalTileShown is not null && (tile is null || _finalTileShown.Name.ToString() != name))
         {
             _finalTileShown.QueueFree();
             _finalTileShown = null;
         }
-        if (tile is FinalScoringTile chosen && _finalTileShown is null)
+        if (tile is { } chosen && _finalTileShown is null)
         {
             // In the marker's pixels: round 6's panel's height in the round tiles' pixels (the marker's scale on top),
             // narrowed as on the game screen.
             float side = IconArt.RoundTilePanel(1).Size.Y * RoundTileScale;
-            _finalTileShown = ChoiceSquare(name, FinalTileIcon(chosen), side, FinalTileWidthRatio);
+            _finalTileShown = ChoiceSquare(name, chosen.Icon, side, FinalTileWidthRatio);
             marker.AddChild(_finalTileShown);
         }
     }
+
+    private Vector2? _finalTileHome; // the marker's place in the scene
 
     // ---------- The game screen's options ----------
 
@@ -155,6 +178,7 @@ public partial class Main
     private TopPanelCheck _variableTurnOrder, _miniExpansion, _fireAndIce, _landscapes, _fanFactions, _setUpInProgress, _calculator;
     private TopPanelCheck _calculatorStrict; // beside Calculator, dimmed while it is unticked
     private TopPanelCheck _landscapesOfficial, _landscapesIkm, _landscapesNafghar; // under Landscapes, while it is ticked
+    private TopPanelCheck _planner, _luckyDigger, _communityPatch, _communityExpansion; // Terra Nova's
     private Control _gameOptions;
     private TextureRect _gameOptionsBacking;
 
@@ -193,6 +217,21 @@ public partial class Main
         _calculator = Check("CalculatorCheck", "Calculator", false, "One faction against a neutral opponent");
         _calculatorStrict = Check("CalculatorStrictCheck", "Strict", false, "Debt is refused; the +1 panel gives only power");
 
+        _planner = Check("PlannerCheck", "Planner (2 players)", false, "Two-player variant: two neutral houses a round, placed by plan");
+        _luckyDigger = Check("LuckyDiggerCheck", "Lucky Digger (2 players)", false, "Two-player variant: two neutral houses drawn before each round");
+        _communityPatch = Check("CommunityPatchCheck", "Community patch", false, "The community's changes to the factions");
+        _communityExpansion = Check("CommunityExpansionCheck", "Community expansion", false,
+            "The community's round tiles, pass tiles, power actions, endgame scorings and snow factions to choose from too");
+        // One variant at most, and not with Calculator (they need two factions).
+        void Exclusive(TopPanelCheck clicked, params TopPanelCheck[] others) => clicked.Toggled += on =>
+        {
+            foreach (TopPanelCheck other in others.Where(other => on && other.ButtonPressed))
+                other.ButtonPressed = false;
+        };
+        Exclusive(_planner, _luckyDigger, _calculator);
+        Exclusive(_luckyDigger, _planner, _calculator);
+        Exclusive(_calculator, _planner, _luckyDigger);
+
         _landscapes.Toggled += _ => LayoutGameOptions();
         // Exactly one set ticked: ticking one unticks the other; unticking the ticked one is undone.
         _landscapesOfficial.Toggled += on => PickLandscapeSet(_landscapesOfficial, _landscapesIkm, on);
@@ -229,7 +268,7 @@ public partial class Main
     }
 
     // The rows top to bottom (the landscape rows only while Landscapes is ticked), the final scoring tiles' row under
-    // Fire & Ice, the backing round them all, and the panel centred under the game's square. Its width fits every row,
+    // Fire & Ice, the backing round them all, and the panel centred under the games' squares. Its width fits every row,
     // shown or not, so it doesn't change as the landscape rows open.
     private void LayoutGameOptions()
     {
@@ -238,30 +277,46 @@ public partial class Main
         void Row(TopPanelCheck check, float x = 0, bool newRow = true)
         {
             check.Position = new Vector2(pad + x, y);
+            check.Visible = true;
             if (newRow)
                 y += GameOptionRowHeight;
         }
-        bool landscapes = _landscapes.ButtonPressed;
-        _landscapesOfficial.Visible = _landscapesIkm.Visible = _landscapesNafghar.Visible = landscapes;
-
+        foreach (TopPanelCheck check in _gameOptions.GetChildren().OfType<TopPanelCheck>())
+            check.Visible = false; // those of the game selected are shown by Row
         Row(_variableTurnOrder);
-        Row(_miniExpansion);
-        Row(_landscapes);
-        float setsY = y;
-        Row(_landscapesOfficial, GameOptionIndent, newRow: false);
-        Row(_landscapesIkm, GameOptionIndent + _landscapesOfficial.Size.X + CalculatorStrictGap);
-        Row(_landscapesNafghar, GameOptionIndent);
-        if (!landscapes)
-            y = setsY; // the two rows closed
-        Row(_fireAndIce);
-        // Its final scoring tiles' row (the tiles themselves are made by ReadyGameChoices, over the panel).
         Vector2 tile = FinalTileSize;
-        float tilesTop = y + FinalTilesGap / k;
-        y = tilesTop + tile.Y / k + FinalTilesGap / k;
-        Row(_fanFactions);
+        float tilesTop = 0;
+        if (_optionsGame == GameKind.TerraNova)
+        {
+            Row(_planner);
+            Row(_luckyDigger);
+            Row(_communityPatch);
+            Row(_communityExpansion);
+        }
+        else
+            LayoutMysticaOptions();
         Row(_setUpInProgress);
         Row(_calculator, newRow: false);
         Row(_calculatorStrict, _calculator.Size.X + CalculatorStrictGap);
+
+        void LayoutMysticaOptions()
+        {
+            bool landscapes = _landscapes.ButtonPressed;
+            Row(_miniExpansion);
+            Row(_landscapes);
+            float setsY = y;
+            Row(_landscapesOfficial, GameOptionIndent, newRow: false);
+            Row(_landscapesIkm, GameOptionIndent + _landscapesOfficial.Size.X + CalculatorStrictGap);
+            Row(_landscapesNafghar, GameOptionIndent);
+            if (!landscapes)
+                y = setsY; // the two rows closed
+            _landscapesOfficial.Visible = _landscapesIkm.Visible = _landscapesNafghar.Visible = landscapes;
+            Row(_fireAndIce);
+            // Its final scoring tiles' row (the tiles themselves are made by ReadyGameChoices, over the panel).
+            tilesTop = y + FinalTilesGap / k;
+            y = tilesTop + tile.Y / k + FinalTilesGap / k;
+            Row(_fanFactions);
+        }
 
         foreach (TopPanelCheck check in _gameOptions.GetChildren().OfType<TopPanelCheck>())
             right = Mathf.Max(right, check.Position.X + check.Size.X);
@@ -272,7 +327,7 @@ public partial class Main
         _gameOptionsBacking.Texture = TopPanelArt.DrawerBacking(size, IconArt.PowerPurple);
         _gameOptions.Size = size;
         _gameOptions.Scale = Vector2.One * k;
-        // Centred under the game's square.
+        // Centred under the games' squares.
         Vector2 squareBottom = GameChoiceCentre + new Vector2(0, GameSymbolSide / 2);
         _gameOptions.Position = squareBottom + GameOptionsOffset - new Vector2(size.X * k / 2, 0);
 
@@ -287,5 +342,9 @@ public partial class Main
             _calculator.ButtonPressed, _landscapes.ButtonPressed, _fanFactions.ButtonPressed,
             _calculator.ButtonPressed && _calculatorStrict.ButtonPressed,
             _landscapes.ButtonPressed && _landscapesIkm.ButtonPressed ? LandscapeSet.Ikm : LandscapeSet.Official,
-            _landscapes.ButtonPressed && _fanFactions.ButtonPressed && _landscapesNafghar.ButtonPressed);
+            _landscapes.ButtonPressed && _fanFactions.ButtonPressed && _landscapesNafghar.ButtonPressed,
+            _gameChosen == GameKind.TerraNova
+                ? new TerraNovaOptions(_planner.ButtonPressed ? TwoPlayerVariant.Planner : _luckyDigger.ButtonPressed ? TwoPlayerVariant.LuckyDigger
+                    : TwoPlayerVariant.None, _communityPatch.ButtonPressed, _communityExpansion.ButtonPressed)
+                : null);
 }

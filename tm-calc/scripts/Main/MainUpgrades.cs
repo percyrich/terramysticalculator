@@ -24,7 +24,7 @@ public partial class Main
         List<PieceKind> upgrades = Buildings.UpgradesOf(kind).ToList();
         if (upgrades.Count == 0)
         {
-            ShowNote($"A {Buildings.Noun(kind)} cannot be upgraded.");
+            ShowNote($"A {Buildings.Noun(kind, state.Ruleset.Game)} cannot be upgraded.");
             return;
         }
 
@@ -33,24 +33,35 @@ public partial class Main
         IReadOnlyList<Issue> firstRefusal = null;
         foreach (PieceKind upgrade in upgrades)
         {
-            if (state[active].NextBuilding(upgrade) is not Piece building)
-                continue;
-            Move move = new UpgradeBuilding(building, hex);
-            MoveResult trial = Rules.Apply(state, move);
-            if (trial.Accepted)
-                possible.Add((upgrade, move));
-            else
-                firstRefusal ??= trial.Issues;
+            // Terra Nova's palaces are two different buildings, and either can be built first: both are offered.
+            IEnumerable<Piece> buildings = state.Ruleset.Game == GameKind.TerraNova && upgrade == PieceKind.Stronghold
+                ? state[active].StrongholdBank.OfType<Piece>()
+                : state[active].NextBuilding(upgrade) is Piece next ? new[] { next } : Array.Empty<Piece>();
+            foreach (Piece building in buildings)
+            {
+                Move move = new UpgradeBuilding(building, hex);
+                MoveResult trial = Rules.Apply(state, move);
+                if (trial.Accepted)
+                    possible.Add((upgrade, move));
+                else
+                    firstRefusal ??= trial.Issues;
+            }
         }
         if (possible.Count == 0)
         {
             if (firstRefusal is not null)
                 ShowIssues(firstRefusal); // e.g. "already taken their action"
             else
-                ShowNote($"The {NameOf(active)} have nothing left to upgrade this {Buildings.Noun(kind)} to.");
+                ShowNote($"The {NameOf(active)} have nothing left to upgrade this {Buildings.Noun(kind, state.Ruleset.Game)} to.");
             return;
         }
 
+        // A power action's free upgrade: made at once, unless it is a palace and either could be built.
+        if (state[active].FreeBuildingOwed is not null && possible.Count == 1)
+        {
+            Submit(possible[0].Move);
+            return;
+        }
         ShowBuildingChoices(hex, state[active].Colour, possible);
     }
 
@@ -78,6 +89,8 @@ public partial class Main
                 Scale = Vector2.One * UpgradeChoiceScale,
             };
             _upgradeChoice.AddChild(sprite);
+            if (PalaceSide(move) is string side) // Terra Nova: which of the two palaces
+                sprite.AddChild(SideLabel(side, sprite.Texture.GetSize().Y / 2));
             _upgradeOptions.Add((sprite, move));
         }
         if (lava is not null)
@@ -151,7 +164,8 @@ public partial class Main
         int shipping = state.ShippingOf(faction); // with this round's bonus, if any
         Amounts priest = Amounts.Of(ResourceKind.Priest, 1);
         // The Alchemists' Gloomy Workshop offers them without the priest.
-        Amounts shippingPriest = player.LandscapeOffers.HasFlag(LandscapeOffer.Shipping) ? Amounts.None : priest;
+        // Terra Nova has no priests.
+        Amounts shippingPriest = player.LandscapeOffers.HasFlag(LandscapeOffer.Shipping) || state.Ruleset.Game == GameKind.TerraNova ? Amounts.None : priest;
         Amounts spadePriest = player.LandscapeOffers.HasFlag(LandscapeOffer.Spades) ? Amounts.None : priest;
         Amounts shippingCost = player.Shipping >= Factions.MaxShipping(faction)
             ? null

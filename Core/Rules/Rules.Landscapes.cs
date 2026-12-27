@@ -423,6 +423,8 @@ public static partial class Rules
         if (spades is int needed && needed > 1 && faction == Faction.Halflings
             && state.LandscapeHex(faction) is int driller && state.Layout.Neighbours(driller).Contains(hex))
             return Math.Max(1, needed - Landscapes.HalflingsSpadesSaved);
+        if (spades == 2 && faction == Faction.Golems && state[faction].LeftPalaceBuilt && !state.TerraNova.CommunityPatch)
+            return 1; // their left palace, as printed (patched: SpadesPaidFor)
         return spades;
     }
 

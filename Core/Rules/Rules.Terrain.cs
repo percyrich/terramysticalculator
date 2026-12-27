@@ -27,12 +27,14 @@ public static partial class Rules
         next = volcano
             ? MakeVolcano(next, move.Player, move.Hex, events) with { ActionTaken = true }
             : Transform(next, move.Player, move.Hex, move.To, freeSpades: 0, events, warnings) with { ActionTaken = true };
+        next = KeepGolemsSpade(next, move.Player, move.Hex, events, // (Rules.TerraNovaFactions.cs)
+            used: SpadesFor(state, move.Player, move.Hex, move.To) ?? 0);
         warnings.AddRange(DebtWarning(next[move.Player]));
         // Made home terrain: a dwelling may now be built there, paid (BuildOnSpadedHex), or the landscape placed
         // (PlaceLandscape), or Done gives that up. (Architects: not on a hex their bridges make cheaper: building there
         // with the discount is done by dragging, as BuildDwelling.)
         var buildable = next with { SpadedHexes = ValueList.Of(move.Hex) };
-        if (SpadingOpen(buildable, move.Player) && ArchitectsDiscount(state, move.Player, move.Hex) == 0)
+        if ((SpadingOpen(buildable, move.Player) || next[move.Player].SpadesOwed > 0) && ArchitectsDiscount(state, move.Player, move.Hex) == 0)
             next = buildable;
         return MoveResult.Ok(next, events, warnings);
     }
@@ -59,6 +61,8 @@ public static partial class Rules
         if (faction == Faction.Halflings)
             next = GainVictoryPoints(next, faction, spades * Config.HalflingsVictoryPointsPerSpade, events,
                 new PointsArea.Portrait(), new PointsArea.OnHex(hex));
+        if (faction == Faction.Leprechauns) // patched: only for spades paid with coins
+            next = GainPower(next, faction, (state.TerraNova.CommunityPatch ? spades - free : spades) * Config.LeprechaunsPowerPerSpade, PowerSource.Spades, events);
         if (faction == Faction.Alchemists && next[faction].StrongholdBuilt)
             next = GainPower(next, faction, spades * Config.AlchemistsPowerPerSpade, PowerSource.Spades, events);
         return next;
@@ -82,7 +86,7 @@ public static partial class Rules
             return GainPower(state, faction, spades * Config.ProspectorsPowerPerSpade, PowerSource.Spades, events);
         }
         if (!Factions.SpadesCostPriests(faction))
-            return state.WithPlayer(player.Pay(player.SpadeCost * spades));
+            return state.WithPlayer(player.Pay(player.SpadeCost * SpadesPaidFor(state, faction, spades)));
         // A priest not in hand is owed (PriestDebt), and counts as paid.
         var paid = spades * Config.DarklingsPriestsPerSpade;
         for (var i = 0; i < paid; i++)
@@ -128,14 +132,17 @@ public static partial class Rules
             return MoveResult.Rejected(state, $"The {Name(faction)} make Volcano only by letting the lava flow.");
         if (player.Kind == FactionKind.Volcano && to != Terrain.Volcano)
             return MoveResult.Rejected(state, $"The {Name(faction)} only ever make hexes Volcano.");
-        var allowed = Terrains.IsBasic(to) || (to == Terrain.Ice && player.Kind == FactionKind.Ice)
+        var allowed = state.Ruleset.Wheel.Contains(to) || (to == Terrain.Ice && player.Kind == FactionKind.Ice)
             || (to == Terrain.Volcano && player.Kind == FactionKind.Volcano);
         if (!allowed)
             return MoveResult.Rejected(state, $"A hex can only be transformed into one of the seven basic terrains, not {to}.");
-        if (!Terrains.IsBasic(from))
+        var nova = state.Ruleset.Game == GameKind.TerraNova;
+        if (!Terrains.IsBasic(from) && !(nova && from == Terrain.Ice)) // (Terra Nova's Snow can be dug away)
             return MoveResult.Rejected(state, $"{from} cannot be transformed.");
         if (from == to)
             return MoveResult.Rejected(state, $"That hex is already {to}.");
+        if (nova && to != player.BuildTerrain)
+            return MoveResult.Rejected(state, $"The {Name(faction)} can only turn hexes into their home terrain, {player.BuildTerrain}.");
         return null;
     }
 
@@ -189,6 +196,7 @@ public static partial class Rules
     {
         if (count == 0)
             return state;
+        count *= SpadesForEach(state, faction); // the Golems' left palace, patched
         state = GoldSeam(state, faction, events); // Nafghar's Gold Seam: 2 coins (Rules.LandscapesNafghar.cs)
         // Not held for the factions below (they get something else); held, to spend, once past them.
         var gained = events.Count;
@@ -246,6 +254,10 @@ public static partial class Rules
         if (state.LandscapeBatchHex is int landscape
             && ReachOf(state with { Map = state.Map.SetItem(landscape, null) }, move.Player, move.Hex, allowSkip: !state.SkipUsed) == Reach.None)
             return MoveResult.Rejected(state, $"That hex is in range only through the {LandscapeSets.Name(state, move.Player)} just placed with these spades.");
+        // Arctic Beavers, passing: only right next to one of their buildings (a bridge counts), not by shipping.
+        if (move.Player == Faction.ArcticBeavers && state.HasPassed(move.Player)
+            && !AdjacentHexes(state, move.Player, move.Hex).Any(next => OwnsBuildingAt(state, move.Player, next)))
+            return MoveResult.Rejected(state, $"The {Name(move.Player)}' spade for passing goes next to one of their buildings.");
         if (state.SpadedHexes.Contains(move.Hex))
             return MoveResult.Rejected(state, "Free spades have already been spent on that hex.");
         if (CheckTransformTo(state, move.Player, move.Hex, move.To) is { } terrainRefusal)
@@ -264,6 +276,9 @@ public static partial class Rules
         if (paidSpades > 0 && state.Phase != Phase.Playing)
             return MoveResult.Rejected(state,
                 $"That needs {spades} spades but only {owed} {(owed == 1 ? "is" : "are")} left: spades between rounds cannot be topped up.");
+        if (paidSpades > 0 && state.NoPaidSpades)
+            return MoveResult.Rejected(state,
+                $"That needs {spades} spades but only {owed} {(owed == 1 ? "is" : "are")} left, and no more can be bought now.");
         // Wisps' trading post spade: next to it (a bridge counts), exactly 1 spade.
         if (state.SpadeAnchorHex is int anchor && !AdjacentHexes(state, move.Player, anchor).Contains(move.Hex))
             return MoveResult.Rejected(state, $"The {Name(move.Player)}' free spade goes on a hex next to their new trading post.");
@@ -278,9 +293,13 @@ public static partial class Rules
         var warnings = new List<Issue>();
         var next = PayForReach(state, move.Player, move.Hex, reach, events, warnings);
         next = Transform(next, move.Player, move.Hex, move.To, free, events, warnings, discount);
+        // The Golems' doubled spades are bought whole: half of one not needed here is left for another hex.
+        var spare = SpadesPaidFor(state, move.Player, paidSpades) * SpadesForEach(state, move.Player) - paidSpades;
+        if (spare > 0)
+            events.Add(new SpadesGained(move.Player, spare, PalaceArea(state, move.Player, 0), PalaceArea(state, move.Player, 0)));
         next = next.WithPlayer(next[move.Player] with
         {
-            SpadesOwed = owed - free,
+            SpadesOwed = owed - free + spare,
             ArchitectsBuildHex = discount > 0 ? move.Hex : next[move.Player].ArchitectsBuildHex,
         }) with { SpadedHexes = next.SpadedHexes.Add(move.Hex) };
         if (paidSpades > 0 || reach == Reach.Tunnel)
@@ -309,6 +328,10 @@ public static partial class Rules
                 $"The {Name(dwelling.Owner)} have free spades left: spend them first (or press Done to give them up), then build.");
         if (!state.SpadedHexes.Contains(move.Hex))
             return MoveResult.Rejected(state, "Only a hex just transformed with free spades can be built on now.");
+        if (dwelling.Owner == Faction.ArcticBeavers && state.HasPassed(dwelling.Owner))
+            return MoveResult.Rejected(state, $"The {Name(dwelling.Owner)}' spade for passing doesn't allow building.");
+        if (GolemsHaveBuilt(state, dwelling.Owner))
+            return MoveResult.Rejected(state, $"The {Name(dwelling.Owner)} have already built a dwelling in this action.");
         if (state[dwelling.Owner].ArchitectsBuildHex is int saved && saved != move.Hex)
             return MoveResult.Rejected(state, $"The {Name(dwelling.Owner)}' bridge saved spades on {GameLog.HexName(state, saved)}: their dwelling goes there.");
         if (CheckDwellingAvailable(state, dwelling) is { } bankRefusal)
@@ -388,7 +411,7 @@ public static partial class Rules
         return state.WithPlayer(state[faction] with { SpadesOwed = 0, ArchitectsBuildHex = null }) with
         {
             SpadedHexes = ValueList<int>.Empty, LandscapeBatchHex = null, SpadeAnchorHex = null, ShippingBoost = false,
-            RewardSpades = false, WinterfallTempleHex = null,
+            RewardSpades = false, WinterfallTempleHex = null, NoPaidSpades = false,
         };
     }
 }

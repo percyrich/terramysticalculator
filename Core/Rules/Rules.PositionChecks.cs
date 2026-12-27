@@ -11,7 +11,7 @@ public static partial class Rules
     private static List<List<int>> TownGroups(GameState state, Faction faction)
     {
         var nodes = state.HexesBuiltOnBy(faction).ToHashSet();
-        if (faction == Faction.Mermaids)
+        if (faction is Faction.Mermaids or Faction.SeaDogs)
             nodes.UnionWith(state.PlacedKeys.Where(key => key.Owner == faction && state.HexTerrain[key.Hex] == Terrain.River)
                 .Select(key => key.Hex));
         var groups = new List<List<int>>();
@@ -41,6 +41,8 @@ public static partial class Rules
     {
         if (!state.IsInGame(faction))
             return ValueList<ValueList<int>>.Empty;
+        if (faction == Faction.ArcticBeavers && state[faction].RightPalaceBuilt)
+            return ValueList<ValueList<int>>.Empty; // they found no more towns
         var needed = TownPowerNeeded(state, faction);
         return new ValueList<ValueList<int>>(TownGroups(state, faction)
             .Where(group => KeyHexesIn(state, faction, group).Count == 0 && IsTown(state, faction, BuildingsIn(state, group), needed))
@@ -216,6 +218,12 @@ public static partial class Rules
         return groups;
     }
 
+    // Terra Nova: the faction may have a house it never had to reach (a power action's; the Water Sprites' and the Fire
+    // Sprites' left palace).
+    private static bool HouseAnywhere(GameState state, Faction faction) => state.Ruleset.Game == GameKind.TerraNova
+        && (state.PowerActionsOnBoard.Any(id => PowerActions.All[id].FreeBuilding == PieceKind.Dwelling)
+            || (faction is Faction.WaterSprites or Faction.FireSprites && state[faction].LeftPalaceBuilt));
+
     // ---------- Setup's Done (and leaving Free) ----------
 
     // Everything that stops a set-up position from being played on, worded for the top line, in the order a player would
@@ -224,7 +232,7 @@ public static partial class Rules
     {
         var issues = new List<string>();
         string Hex(int hex) => GameLog.HexName(state, hex);
-        if (state.Round < 1 || state.Round > Config.Rounds)
+        if (state.Round < 1 || state.Round > state.Ruleset.Rounds)
             issues.Add("No current round: click the round tile being played");
         foreach (var player in state.Players)
         {
@@ -236,7 +244,7 @@ public static partial class Rules
             var starting = Factions.StartingDwellings(f);
             if (buildings.Count < starting)
                 issues.Add($"Too few buildings: {who} ({buildings.Count} on the map, {starting} to start with)");
-            else if (ReachGroups(state, f) > starting)
+            else if (ReachGroups(state, f) > starting && !HouseAnywhere(state, f))
                 issues.Add($"Out of reach: {who} (their buildings can't all have been reached from {starting} starting dwelling{(starting == 1 ? "" : "s")})");
             if (f == Faction.Riverwalkers)
                 foreach (var hex in buildings.Where(hex => state.HexTerrain[hex] != Terrain.River
@@ -261,6 +269,8 @@ public static partial class Rules
                 issues.Add($"Favours to claim: {who} ({claim})");
             if (FavoursOver(state, f) is > 0 and var over)
                 issues.Add($"Too many favours: {who} ({over} more than their buildings give)");
+            if (!BurningAllowed(state, f) && player.Power.Total != Factions.StartingPower(f).Total) // Terra Nova
+                issues.Add($"Power tokens: {who} ({player.Power.Total}, always {Factions.StartingPower(f).Total})");
             if (f is not (Faction.Dragonlords or Faction.Shapeshifters) && player.Power.Total > Config.PowerTokenCap)
                 issues.Add($"Too many power tokens: {who} ({player.Power.Total}, at most {Config.PowerTokenCap})");
             if (player.Keys < 0)

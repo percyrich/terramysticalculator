@@ -92,7 +92,7 @@ public static partial class Rules
         if (state.ActionsOwed == 2 && !state.PortalActionAdded) // (IKM's Chaos Portal: an action is already taken)
             return MoveResult.Rejected(state, $"The {Name(move.Player)} take their first action before passing (passing can be the second).");
 
-        var lastRound = state.Round >= Config.Rounds;
+        var lastRound = state.Round >= state.Ruleset.Rounds;
         if (lastRound && move.PassTile is not null)
             return MoveResult.Rejected(state, "No pass tiles are taken in the last round.");
         if (move.PassTile is int wanted && state.PassTileBank.IndexOf(wanted) < 0)
@@ -160,7 +160,12 @@ public static partial class Rules
                         new PointsArea.PassTile(held), new PointsArea.OnHex(hex));
             next = GainVictoryPoints(next, faction, player.Shipping * tile.PassVictoryPointsPerShipping, events,
                 new PointsArea.PassTile(held), new PointsArea.Shipping());
+            foreach (var bridge in state.Bridges.Where(bridge => bridge.Owner == faction))
+                next = GainVictoryPoints(next, faction, tile.PassVictoryPointsPerBridge, events,
+                    new PointsArea.PassTile(held), new PointsArea.OnBridge(bridge));
         }
+        if (state.Ruleset.Game == GameKind.TerraNova)
+            return ScoreTerraNovaPass(next, faction, events); // (Rules.TerraNovaFactions.cs)
         if (player.StrongholdBuilt)
         {
             // From the stronghold's hex (the portrait if it isn't on the map, as in some tests).
@@ -265,7 +270,7 @@ public static partial class Rules
         events.Add(new RoundEnded(state.Round));
 
         // After the last round: final scoring instead of the round tile's reward.
-        if (state.Round >= Config.Rounds)
+        if (state.Round >= state.Ruleset.Rounds)
             return EndGame.Finish(state with { ActivePlayer = null }, events);
 
         // The pass order becomes the next round's turn order (without variable turn order: the first to pass starts it,
@@ -277,6 +282,8 @@ public static partial class Rules
         var next = state with { TurnOrder = order, PassOrder = ValueList<Faction>.Empty, ActivePlayer = null };
         next = RoundEndRewards(next, events, warnings);
         next = AddCoinsToBankPassTiles(next);
+        if (AnyoneCanConvertBetweenRounds(next)) // Terra Nova: FinishConversions goes on (Rules.TerraNova.cs)
+            return next with { Phase = Phase.RoundEndConversions };
         // The Treasurers with their stronghold may put the cult reward's coins, workers and priests into their Safe
         // before it opens, so doubled at once (as on BGA): the round waits for their choice
         // (TreasuryOfferAfter offers it; ApplyStoreInTreasury goes on).
@@ -293,7 +300,7 @@ public static partial class Rules
     // power; not spades): nothing in the last round, outside the round's play (it is paid once the round ends), or for
     // the Archivists. (The panel's income.)
     public static Income RoundEndIncome(GameState state, Faction faction) =>
-        state.Phase != Phase.Playing || state.Round < 1 || state.Round >= Config.Rounds || state.Round > state.ChosenRoundTiles.Count
+        state.Phase != Phase.Playing || state.Round < 1 || state.Round >= state.Ruleset.Rounds || state.Round > state.ChosenRoundTiles.Count
             || faction == Faction.Archivists || !state.IsInGame(faction)
             ? default
             : RoundEndIncome(state, faction, RoundTiles.All[state.ChosenRoundTiles[state.Round - 1]]) + TimeRiftIncome(state, faction);
@@ -346,7 +353,7 @@ public static partial class Rules
         var owed = state.TurnOrder.Where(faction => OwesBetweenRounds(state[faction]))
             .Select(faction => (Faction?)faction).FirstOrDefault();
         if (owed is not Faction faction)
-            return BeginRound(state, events, warnings);
+            return BeginRoundAfterNeutrals(state, events, warnings);
 
         return state with { Phase = Phase.RoundEndSpades, ActivePlayer = faction, ActionTaken = false, SpadedHexes = ValueList<int>.Empty, SkipUsed = false };
     }
@@ -375,7 +382,7 @@ public static partial class Rules
         foreach (var player in state.Players)
         {
             var income = player.Income + LandscapeIncome(next, player.Faction); // (Nafghar's Sprawling Market)
-            if (player.Faction == Faction.Treasurers && round < Config.Rounds) // what may go into their Safe now
+            if (player.Faction == Faction.Treasurers && round < state.Ruleset.Rounds) // what may go into their Safe now
                 next = next with { TreasuryOffer = new Income(income.Coins, income.Workers, income.Priests, 0) };
             events.Add(new IncomeReceived(player.Faction, income));
             // Every bonus action is available again.

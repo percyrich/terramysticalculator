@@ -6,7 +6,7 @@ namespace TMCalc;
 public enum NeutralPiece { Priest, Bridge, Dwelling }
 
 // Calculator: the neutral opponent's bank, where the other players' boards would be: a small framed bar in the top
-// panel's look (its stone fill, frame in the power purple), holding one priest, one bridge and one dwelling in the power
+// panel's look (its stone fill, frame in the power purple), holding one priest (not in Terra Nova), one bridge and one dwelling in the power
 // purple, each an endless stack (Main drags copies out of it: MainNeutral.cs). Drawn in its own pixels; Main scales it
 // like the player boards. Made in code.
 [GlobalClass]
@@ -18,7 +18,13 @@ public partial class NeutralBank : Node2D
     [Export] public float PieceScale { get; set; } = 1f;
 
     private Vector2 _size = new(420, 150);
-    private static readonly NeutralPiece[] Order = { NeutralPiece.Priest, NeutralPiece.Bridge, NeutralPiece.Dwelling };
+    private static readonly NeutralPiece[] WithPriest = { NeutralPiece.Priest, NeutralPiece.Bridge, NeutralPiece.Dwelling };
+    private static readonly NeutralPiece[] WithoutPriest = { NeutralPiece.Bridge, NeutralPiece.Dwelling };
+    private NeutralPiece[] Order => HasPriest ? WithPriest : WithoutPriest;
+
+    // Terra Nova has no priests: the bridge and the house alone.
+    public bool HasPriest { get => _hasPriest; set { _hasPriest = value; QueueRedraw(); } }
+    private bool _hasPriest = true;
 
     public static Color Purple => IconArt.PowerPurple;
     public static Color PieceOutline => Art.OutlineFor(PlayerColour.Black);
@@ -32,7 +38,7 @@ public partial class NeutralBank : Node2D
 
     // Where each piece sits, in this node's pixels (the bank's middle is the origin).
     public Vector2 Place(NeutralPiece piece) =>
-        new(((int)System.Array.IndexOf(Order, piece) - 1) * _size.X / 3.2f, 0);
+        new((System.Array.IndexOf(Order, piece) - (Order.Length - 1) / 2f) * _size.X / 3.2f, 0);
 
     public NeutralPiece? PieceAt(Vector2 globalPoint)
     {

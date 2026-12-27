@@ -44,9 +44,13 @@ public partial class Main
         bool Can(Move move) => Rules.Apply(state, move).Accepted;
         return state.Phase switch
         {
-            Phase.ChoosingGame => _gameChosen ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
+            Phase.ChoosingGame => _gameChosen is not null ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
             Phase.ChoosingRoundTiles => Can(new ConfirmRoundTiles()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting, // Calculator: any number
             Phase.ChoosingPassTiles => Can(new ConfirmPassTiles()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
+            Phase.ChoosingPowerActions => Can(new ConfirmPowerActions()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
+            Phase.ChoosingEndgameScoring or Phase.ChoosingNeutralHouses => PlayerButton.Mode.Waiting,
+            Phase.PlacingNeutralHouses => Rules.CanDiscardNeutralHouse(state) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting, // nowhere for it
+            Phase.RoundEndConversions => PlayerButton.Mode.Confirm, // on to the next round
             Phase.ChoosingFactions => Can(new ConfirmFactions()) ? PlayerButton.Mode.Confirm : PlayerButton.Mode.Waiting,
             Phase.SettingStartingVictoryPoints => PlayerButton.Mode.Confirm, // Start
             Phase.ChoosingSpecialTerrain or Phase.ChoosingMap or Phase.PlacingDwellings or Phase.PickingPassTiles => PlayerButton.Mode.Waiting,
@@ -65,6 +69,8 @@ public partial class Main
         if (state.ActivePlayer is not Faction active)
             return null;
         PlayerState player = state[active];
+        if (OwesFreeHouse(player)) // Terra Nova: a free house given up
+            return new SkipFreeDwelling(active);
         if (player.BridgesOptional && player.BridgesOwed > 0)
             return new SkipBridges(active);
         if (state.SpadesPending || player.RockMovesOwed > 0) // (fan factions: the Geologists' rock moves given up)
@@ -87,7 +93,7 @@ public partial class Main
         switch (state.Phase)
         {
             case Phase.ChoosingGame or Phase.ChoosingRoundTiles or Phase.ChoosingPassTiles or Phase.ChoosingFactions
-                or Phase.SettingStartingVictoryPoints:
+                or Phase.SettingStartingVictoryPoints or Phase.ChoosingPowerActions:
                 OnProceed();
                 break;
             case Phase.SettingUp:
@@ -95,6 +101,12 @@ public partial class Main
                 break;
             case Phase.Playing or Phase.RoundEndSpades when StepMove(state) is Move move:
                 Submit(move);
+                break;
+            case Phase.PlacingNeutralHouses:
+                Submit(new DiscardNeutralHouse());
+                break;
+            case Phase.RoundEndConversions:
+                Submit(new FinishConversions());
                 break;
             case Phase.Finished:
                 OpenEndgame(); // the scores again (MainEndgame.cs)

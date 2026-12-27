@@ -3,19 +3,28 @@ namespace Core;
 // A move is pure data describing an intention. It does nothing by itself.
 public abstract record Move;
 
-// ----- Setup, in order: game, map, round tiles, pass tiles, factions (in turn order), special terrains, starting VP,
+// ----- Setup, in order: game, map, round tiles, (Terra Nova's community expansion) endgame scoring and power actions, pass tiles, factions (in turn order), special terrains, starting VP,
 // Start. Nothing is unchosen: Undo takes a choice back. -----
 // Options: what the game includes (null: everything, GameOptions.All).
 public sealed record ChooseGame(GameKind Game, GameOptions? Options = null) : Move;
 public sealed record ChooseMap(MapId Map) : Move;
 // A map made in the custom map editor (MapId.Custom): one letter per hex, rows separated by '/' (Maps.Rows). Nine rows,
 // alternating 13 and 12 hexes, or ten alternating 14 and 13 (Maps.CustomLayout); river and the seven wheel terrains only, at least
-// Config.CustomMapMinimumHexes of each of those seven.
-public sealed record ChooseCustomMap(string Rows) : Move;
+// Config.CustomMapMinimumHexes of each of those seven. Terra Nova: nine rows of 10, and its five terrains.
+// NeutralMarks (Terra Nova's two-player variants only): the hexes marked for neutral houses, four of each terrain.
+public sealed record ChooseCustomMap(string Rows,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ValueList<int>? NeutralMarks = null) : Move;
 // That tile becomes the next round's tile (round 1 first).
 public sealed record ChooseRoundTile(int Tile) : Move;
-// The tick: all six round tiles are chosen (Calculator: any number); pass tiles are chosen next.
+// The tick: a round tile is chosen for every round (Calculator: any number); pass tiles are chosen next.
 public sealed record ConfirmRoundTiles() : Move;
+// Terra Nova with the community expansion: what is scored at the end, besides coins. The power actions are chosen next.
+public sealed record ChooseEndgameScoring(EndgameScoring Scoring) : Move;
+// The same: a power action onto the board, in the next place.
+public sealed record ChoosePowerAction(int Action) : Move;
+// The tick: every place has a power action (6; 5 in a two-player variant); pass tiles are chosen next.
+public sealed record ConfirmPowerActions() : Move;
 // A pass tile into the bank, in the next slot. Also the Archivists' one more, straight after they are chosen.
 public sealed record AddPassTile(int Tile) : Move;
 // The tick: the pass tiles are final, and so is the number of factions (3 fewer; Calculator: 1, and none chosen means
@@ -40,6 +49,29 @@ public sealed record PlaceStartingDwelling(Piece Dwelling, int Hex) : Move;
 // Takes a pass tile from the bank: after the starting dwellings (each player, in reverse turn order),
 // and after passing in rounds 1-5 (swapping it for the player's own).
 public sealed record PickPassTile(Faction Player, int Tile) : Move;
+
+// Terra Nova. The community expansion's pass tile: a bridge for nothing, placed at once (PlaceBridge). The turn's action.
+public sealed record BonusBridge(Faction Player, BonusSource Source) : Move;
+// Inventors' left palace: 6 power, and the hex (empty, in reach) is made home terrain with their next trading post on it.
+// The turn's action, any number of times a round.
+public sealed record BonusPowerTradingPost(Faction Player, BonusSource Source, int Hex) : Move;
+// Druids: 3 power from bowl 3 for 2 VP; a free action like the conversions.
+public sealed record ConvertPowerToVictoryPoints(Faction Player) : Move;
+// Snow Sprites: their special token (left palace) from bowl 3 to bowl 1 for 3 coins; a free action like the conversions.
+public sealed record ConvertSpecialToken(Faction Player) : Move;
+// Water Sprites with the community patch, after forming a town: 8 coins instead of their 4 VP.
+public sealed record ChooseTownReward(Faction Player, bool Coins) : Move;
+
+// Terra Nova's two-player variants: a neutral house on a marked hex, of that hex's colour. Planner: the first two before the
+// factions are chosen (the first one chooses the neutral colour). Lucky Digger: two before each round, of different colours
+// nobody plays.
+public sealed record PlaceNeutralHouse(int Hex) : Move;
+// Lucky Digger: the colour drawn has no marked hex free, so its house is discarded.
+public sealed record DiscardNeutralHouse() : Move;
+
+// Terra Nova, between two rounds (Phase.RoundEndConversions): everyone has converted what they want to
+// (ConvertPowerToCoin, in any order); the next round begins.
+public sealed record FinishConversions() : Move;
 
 // ----- Actions: one per turn. The turn continues until EndTurn. -----
 // Transform the hex to the builder's home terrain if needed, and build on it, as one action.
@@ -81,6 +113,7 @@ public sealed record BonusShapeshift(Faction Player, BonusSource Source, Terrain
 
 // Engineers' book action (any number of times, each the turn's action): 2 workers for a bridge, placed at once.
 // Also the Architects' (1 priest) and the Atlanteans' (2 workers).
+// Terra Nova: everyone's (10 coins).
 public sealed record BuildBridge(Faction Player) : Move;
 
 // Upgrades, each the turn's action: shipping (+1, 1 priest and coins) and spades (cheaper spades).

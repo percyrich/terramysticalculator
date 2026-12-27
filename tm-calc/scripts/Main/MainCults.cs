@@ -126,7 +126,7 @@ public partial class Main
 
         // Trackers sharing a step sit side by side, centred on it, in the order they arrived there
         // (from the game state, so an undo puts them back in the same order).
-        foreach (Track track in AllTracks)
+        foreach (Track track in state.Ruleset.Game == GameKind.TerraMystica ? AllTracks : Array.Empty<Track>()) // (Terra Nova has none)
         {
             for (var step = 0; step <= Config.TrackMax; step++)
             {

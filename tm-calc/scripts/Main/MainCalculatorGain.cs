@@ -55,7 +55,9 @@ public partial class Main
         // In the panel's own pixels, at its place and scale: each cell over its income icon (full layout).
         _gainBar.Scale = panel.Scale;
         _gainBar.Position = _panelTargets.TryGetValue(panel, out Vector2 target) ? target : panel.Position;
-        IEnumerable<GainKind> kinds = state.Options.CalculatorStrict ? new[] { GainKind.Power } : CalculatorGainBar.Order;
+        IEnumerable<GainKind> kinds = state.Options.CalculatorStrict ? new[] { GainKind.Power }
+            : state.Ruleset.Game == GameKind.TerraNova ? CalculatorGainBar.Order.Where(kind => kind is GainKind.Coin or GainKind.Power)
+            : CalculatorGainBar.Order;
         var cells = new List<(GainKind, Vector2)>();
         foreach (GainKind kind in kinds)
             if (panel.FullIncomeIconCentre(KindOf(kind)) is Vector2 icon)

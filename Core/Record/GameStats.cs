@@ -82,6 +82,16 @@ public static class FactionStats
         Faction.Firewalkers => StatEffects.VictoryPoints | StatEffects.VictoryPointsLost | StatEffects.Power
             | StatEffects.StrongholdVictoryPoints,                     // temple VP; volcano price; pyro; groups
         Faction.KingdomOfEmber => StatEffects.Power,                   // 1 power an upgrade
+        // Terra Nova ("stronghold": either palace).
+        Faction.WaterSprites => StatEffects.VictoryPoints | StatEffects.Coins, // 4 VP a town (patched: or 8 coins)
+        Faction.SeaDogs => StatEffects.None,
+        Faction.Leprechauns => StatEffects.Power | StatEffects.StrongholdPower, // spades; 6 power
+        Faction.Inventors => StatEffects.StrongholdVictoryPoints,      // their houses (others' houses: Buildings)
+        Faction.Druids => StatEffects.VictoryPoints | StatEffects.StrongholdVictoryPoints | StatEffects.StrongholdPower,
+        Faction.Golems => StatEffects.VictoryPoints,                   // trading posts when passing
+        Faction.SnowSprites => StatEffects.StrongholdVictoryPoints,    // a piece of a kind not on the map
+        Faction.FireSprites => StatEffects.StrongholdVictoryPoints,    // settlements at the edge when passing
+        Faction.SandCats => StatEffects.Coins | StatEffects.StrongholdVictoryPoints, // others' upgrades; dry buildings
         _ => StatEffects.None,
     };
 
@@ -109,6 +119,8 @@ public static class GameStatistics
             values[c] += amount;
         }
         int[] Sum(string key) => sums.TryGetValue(key, out int[]? values) ? values : new int[n];
+
+        bool terraNova = final.Ruleset.Game == GameKind.TerraNova; // no cults, favours, workers, priests; its own names
 
         // Play begins with the first record into play (its before: the starting VP).
         int start = Enumerable.Range(0, played.Count).FirstOrDefault(i => played[i].Before is GameState b && b.Phase < Phase.OrderingTurns
@@ -238,20 +250,24 @@ public static class GameStatistics
         int[] starting = factions.Select(f => startState is not null && startState.IsInGame(f) ? startState[f].VictoryPoints : 0).ToArray();
         vp.Add(new StatRow("Starting VPs", Values(starting)));
         vp.Add(new StatRow("Gains", null));
-        foreach (string label in new[] { "Round bonus", "Favor tiles", "Pass tiles", "Towns" })
+        foreach (string label in terraNova ? new[] { "Round bonus", "Pass tiles", "Towns" } : new[] { "Round bonus", "Favor tiles", "Pass tiles", "Towns" })
             vp.Add(new StatRow(label, Values(Sum(label))));
         if (final.Options.Landscapes)
             vp.Add(new StatRow("Landscapes", Values(Sum("Landscapes"))));
         vp.Add(new StatRow("Faction ability", Applying(Sum("Faction ability"), f => Has(f, StatEffects.VictoryPoints))));
-        vp.Add(new StatRow("Faction Stronghold", Applying(Sum("Faction Stronghold"), f => Has(f, StatEffects.StrongholdVictoryPoints))));
+        vp.Add(new StatRow(terraNova ? "Palaces" : "Faction Stronghold", Applying(Sum("Faction Stronghold"), f => Has(f, StatEffects.StrongholdVictoryPoints))));
         vp.Add(new StatRow("Spade upgrade", Applying(Sum("Spade upgrade"), FactionStats.CanUpgradeSpades)));
         vp.Add(new StatRow("Shipping upgrade", Applying(Sum("Shipping upgrade"), FactionStats.CanUpgradeShipping)));
-        vp.Add(new StatRow("Losses", null));
-        vp.Add(new StatRow("Paid for power", Values(Sum("Paid for power"))));
-        vp.Add(new StatRow("Faction ability", Applying(Sum("Faction ability lost"), f => Has(f, StatEffects.VictoryPointsLost))));
+        if (!terraNova)
+        {
+            vp.Add(new StatRow("Losses", null));
+            vp.Add(new StatRow("Paid for power", Values(Sum("Paid for power"))));
+            vp.Add(new StatRow("Faction ability", Applying(Sum("Faction ability lost"), f => Has(f, StatEffects.VictoryPointsLost))));
+        }
         vp.Add(new StatRow("Endgame", null));
-        vp.Add(new StatRow("Area scoring", factions.Select((_, c) => (int?)(finals[c]?.NetworkPoints ?? 0)).ToArray()));
-        vp.Add(new StatRow("Cult scoring", factions.Select((_, c) => (int?)(finals[c]?.TrackPoints.Sum() ?? 0)).ToArray()));
+        vp.Add(new StatRow(final.EndgameScoring switch { EndgameScoring.Settlements => "Settlement scoring", EndgameScoring.BestTown => "Best town scoring", _ => "Area scoring" }, factions.Select((_, c) => (int?)(finals[c]?.NetworkPoints ?? 0)).ToArray()));
+        if (!terraNova)
+            vp.Add(new StatRow("Cult scoring", factions.Select((_, c) => (int?)(finals[c]?.TrackPoints.Sum() ?? 0)).ToArray()));
         if (final.Options.FinalScoring is not null || finals.Any(score => score?.Tile is not null))
             vp.Add(new StatRow("Fire & Ice scoring", factions.Select((_, c) => (int?)(finals[c]?.TilePoints ?? 0)).ToArray()));
         vp.Add(new StatRow("Resource scoring", factions.Select((_, c) => (int?)(finals[c]?.CoinPoints ?? 0)).ToArray()));
@@ -265,7 +281,15 @@ public static class GameStatistics
         vp.Add(new StatRow("Total", Values(totals)));
 
         // Actions.
-        var actions = new List<StatRow>
+        var actions = terraNova ? new List<StatRow>
+        {
+            new("Number of actions taken", Values(Sum("actions"))),
+            new("Houses built", Values(Sum("built Dwelling"))),
+            new("Trading posts built", Values(Sum("built TradingPost"))),
+            new("Palaces built", Values(Sum("built Stronghold"))),
+            new("Bridges built", Values(factions.Select(f => final.Bridges.Count(bridge => bridge.Owner == f)).ToArray())),
+        }
+        : new List<StatRow>
         {
             new("Number of actions taken", Values(Sum("actions"))),
             new("Dwellings built", Values(Sum("built Dwelling"))),
@@ -277,11 +301,16 @@ public static class GameStatistics
         if (final.Options.Landscapes)
             actions.Add(new StatRow("Landscapes built", Values(Sum("landscapes"))));
         actions.Add(new StatRow("Towns founded", Values(Sum("towns"))));
-        actions.Add(new StatRow("Favor tiles taken", Values(Sum("favours"))));
+        if (!terraNova)
+            actions.Add(new StatRow("Favor tiles taken", Values(Sum("favours"))));
         actions.Add(new StatRow("Transforms to home terrain", Values(Sum("transform home"))));
-        actions.Add(new StatRow("Transforms to other terrain", Values(Sum("transform other"))));
+        if (!terraNova)
+            actions.Add(new StatRow("Transforms to other terrain", Values(Sum("transform other"))));
         string[] powerActions = { "Bridge", "Priest", "Coins", "Workers", "1 Spade", "2 Spades" }; // PowerActions' ids
-        foreach (int id in new[] { 0, 1, 3, 2, 4, 5 }) // the sheet's order
+        if (terraNova)
+            foreach (int id in final.PowerActionsOnBoard)
+                actions.Add(new StatRow(PowerActions.Describe(id), Values(Sum($"power action {id}"))));
+        else foreach (int id in new[] { 0, 1, 3, 2, 4, 5 }) // the sheet's order
             actions.Add(new StatRow($"{powerActions[id]} power actions", Values(Sum($"power action {id}"))));
 
         // Resources.
@@ -294,7 +323,7 @@ public static class GameStatistics
             {
                 int?[] values = row switch
                 {
-                    "Faction Stronghold" => Applying(Sum($"{key} Stronghold"), f => Has(f, stronghold)),
+                    "Faction Stronghold" or "Palaces" => Applying(Sum($"{key} Stronghold"), f => Has(f, stronghold)),
                     "Faction Ability" => Applying(Sum($"{key} Ability"), f => Has(f, ability)),
                     _ => Values(Sum($"{key} {row}")),
                 };
@@ -305,13 +334,21 @@ public static class GameStatistics
             }
             resources.Add(new StatRow("Total", Enumerable.Range(0, n).Select(c => (int?)section.Sum(values => values[c] ?? 0)).ToArray()));
         }
+        if (terraNova)
+        {
+            Section("Coins", "coins", new[] { "Income", "Pass tiles", "Power actions", "Towns", "Conversions", "Faction Ability" }, StatEffects.Coins, StatEffects.None);
+            Section("Power", "power", new[] { "Income", "Buildings", "Towns", "Palaces", "Faction Ability" }, StatEffects.Power, StatEffects.StrongholdPower);
+        }
         string[] usual = { "Income", "Power actions", "Towns", "Round bonus", "Conversions", "Faction Stronghold", "Faction Ability" };
-        Section("Coins", "coins", new[] { "Income", "Pass tiles", "Power actions", "Towns", "Round bonus", "Conversions", "Faction Stronghold", "Faction Ability" },
-            StatEffects.Coins, StatEffects.StrongholdCoins);
-        Section("Workers", "workers", usual, StatEffects.Workers, StatEffects.StrongholdWorkers);
-        Section("Priests", "priests", usual, StatEffects.Priests, StatEffects.StrongholdPriests);
-        Section("Power", "power", new[] { "Income", "Buildings", "Cult tracks", "Towns", "Round bonus", "Burning", "Faction Stronghold", "Faction Ability" },
-            StatEffects.Power, StatEffects.StrongholdPower);
+        if (!terraNova)
+        {
+            Section("Coins", "coins", new[] { "Income", "Pass tiles", "Power actions", "Towns", "Round bonus", "Conversions", "Faction Stronghold", "Faction Ability" },
+                StatEffects.Coins, StatEffects.StrongholdCoins);
+            Section("Workers", "workers", usual, StatEffects.Workers, StatEffects.StrongholdWorkers);
+            Section("Priests", "priests", usual, StatEffects.Priests, StatEffects.StrongholdPriests);
+            Section("Power", "power", new[] { "Income", "Buildings", "Cult tracks", "Towns", "Round bonus", "Burning", "Faction Stronghold", "Faction Ability" },
+                StatEffects.Power, StatEffects.StrongholdPower);
+        }
 
         // Rows nobody here can have (all dashes) go.
         List<StatRow> Kept(List<StatRow> rows) => rows.Where(row => row.IsSection || row.Values!.Any(value => value is not null)).ToList();

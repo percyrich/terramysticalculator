@@ -9,6 +9,15 @@ public static class BonusActions
         BonusAction.OneSpade => 1,
         BonusAction.TwoSpades => 2,
         BonusAction.SelkiesSpade => 1,
+        BonusAction.PowerSpade => 1,
+        _ => 0,
+    };
+
+    // The power a bonus action costs (bowl 3); 0 for the others.
+    public static int PowerCost(BonusAction action) => action switch
+    {
+        BonusAction.PowerSpade => Config.FaeriesSpadePower,
+        BonusAction.PowerTradingPost => Config.InventorsTradingPostPower,
         _ => 0,
     };
 
@@ -19,6 +28,9 @@ public static class BonusActions
         BonusAction.TwoSpades          => "2 free spades",
         BonusAction.BuildOnHomeTerrain => "free dwelling on any home terrain",
         BonusAction.FreeTradingPost    => "free trading post",
+        BonusAction.FreeBridge         => "free bridge",
+        BonusAction.PowerSpade         => $"{Config.FaeriesSpadePower} power: 1 spade",
+        BonusAction.PowerTradingPost   => $"{Config.InventorsTradingPostPower} power: a hex in reach made home terrain with a trading post",
         _ => action.ToString(),
     };
 }

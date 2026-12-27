@@ -53,6 +53,9 @@ public partial class MapView : Node2D
     private readonly Dictionary<int, HexFlip> _flips = new();      // hexes turning over now
     private Node2D _flipLayer;                                     // over every hex, under the glows
 
+    private Node2D _markLayer;                                     // the marks for neutral houses
+    private readonly Dictionary<int, Sprite2D> _neutralMarks = new(); // by hex
+
     private readonly List<Sprite2D> _hexes = new();
     // _neighbours[hex][d]: the hex across edge d (0 = E, 1 = SE, ... 5 = NE), or -1 off the map.
     private readonly List<int[]> _neighbours = new();
@@ -157,6 +160,8 @@ public partial class MapView : Node2D
 
         _flipLayer = new Node2D { Name = "Flips" };
         AddChild(_flipLayer);
+        _markLayer = new Node2D { Name = "NeutralMarks" };
+        _flipLayer.AddChild(_markLayer); // its first child: under every hex turning over
         _glow = new MapGlow { Name = "Glow" };
         AddChild(_glow);
         _reach = new ReachOverlay { Name = "Reach" };
@@ -194,6 +199,7 @@ public partial class MapView : Node2D
         _neighbours.Clear();
         _riversMovedBack.Clear();
         _flips.Clear();
+        _neutralMarks.Clear(); // (freed with the flip layer)
         _shownTerrain = null;
         _flipLayer = null;
         _glow = null;
@@ -312,6 +318,28 @@ public partial class MapView : Node2D
         };
         _flips[hex] = flip;
         _flipLayer.AddChild(flip);
+    }
+
+    // Terra Nova's two-player variants: a mark on each of these hexes, over the map's hexes and under everything else.
+    public void ShowNeutralMarks(IReadOnlyCollection<NeutralMark> marks)
+    {
+        if (_markLayer is null)
+            return;
+        foreach (int gone in _neutralMarks.Keys.Except(marks.Select(mark => mark.Hex)).ToList())
+        {
+            _neutralMarks[gone].QueueFree();
+            _neutralMarks.Remove(gone);
+        }
+        foreach (NeutralMark mark in marks)
+        {
+            if (!_neutralMarks.TryGetValue(mark.Hex, out Sprite2D sprite))
+            {
+                sprite = new Sprite2D { Name = $"NeutralMark{mark.Hex}", Position = _hexes[mark.Hex].Position };
+                _markLayer.AddChild(sprite);
+                _neutralMarks[mark.Hex] = sprite;
+            }
+            sprite.Texture = IconArt.NeutralMark(HexArt.TerrainColour(mark.Terrain), Radius);
+        }
     }
 
     // For a piece put on a hex as it is transformed: the seconds until that hex has landed (null if it isn't

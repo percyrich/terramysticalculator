@@ -16,12 +16,13 @@ public static partial class Rules
         return state.WithPlayer(player with { Power = after });
     }
 
-    // Spends this much power from bowl 3, burning first as needed. Null if even burning can't make enough.
+    // Spends this much power from bowl 3, burning first as needed. Null if even burning can't make enough (or isn't allowed
+    // in this game).
     private static GameState? BurnAndSpend(GameState state, Faction faction, int cost, List<GameEvent> events)
     {
         var player = state[faction];
         var wyrm = faction == Faction.ChildrenOfTheWyrm; // 2 tokens on for every one burned
-        if (player.Power.BurnsFor(cost, wyrm) is not int burns)
+        if (player.Power.BurnsFor(cost, wyrm) is not int burns || (burns > 0 && !BurningAllowed(state, faction)))
             return null;
         var power = player.Power;
         for (var i = 0; i < burns; i++)
@@ -65,6 +66,8 @@ public static partial class Rules
     {
         if (state.IsPlanning)
             return state; // Free play: nobody is offered power (and the Cultists and Shapeshifters get nothing for it)
+        if (state.Ruleset.Game == GameKind.TerraNova)
+            return TerraNovaNeighboursGainPower(state, builder, hex, events); // no offers: Rules.TerraNova.cs
         state = SiphonReset(state, builder); // a new build for Nafghar's Siphon
         var start = state.TurnOrder.IndexOf(builder);
         var others = Enumerable.Range(1, state.TurnOrder.Count - 1)
@@ -202,7 +205,7 @@ public static partial class Rules
     {
         if (CheckAction(state, move.Player) is { } refusal)
             return refusal;
-        if (move.Action < 0 || move.Action >= PowerActions.Count)
+        if (!state.PowerActionsOnBoard.Contains(move.Action))
             return MoveResult.Rejected(state, "There is no such power action.");
         if (!PowerActionOpen(state, move.Player, move.Action))
             return MoveResult.Rejected(state, "That power action has already been taken this round.");
@@ -210,6 +213,8 @@ public static partial class Rules
             return insight;
 
         var action = PowerActions.All[move.Action];
+        if (action.FreeBuilding is PieceKind building && CheckFreeBuilding(state, move.Player, building) is { } nowhere)
+            return nowhere;
         var cost = PowerActionCost(state, move.Player, move.Action);
         var events = new List<GameEvent>();
         var warnings = new List<Issue>();
@@ -236,7 +241,13 @@ public static partial class Rules
         next = Receive(next, move.Player, action.Income * times, PowerSource.Income, events, warnings);
         if (action.Spades > 0)
             next = GainSpades(next with { SpadedHexes = ValueList<int>.Empty }, move.Player, action.Spades * times, events, warnings,
-                source: new PointsArea.PowerAction(move.Action));
+                source: new PointsArea.PowerAction(move.Action)) with { NoPaidSpades = action.NoPaidSpades };
+        next = GainVictoryPoints(next, move.Player, RoundTilePoints(next, move.Player, tile => tile.VictoryPointsPerPowerAction), events,
+            new PointsArea.RoundTile(), new PointsArea.PowerAction(move.Action));
+        if (action.FreeBuilding is PieceKind owed) // placed next: PlaceFreeDwelling, UpgradeBuilding
+            next = next.WithPlayer(next[move.Player] with { FreeBuildingOwed = owed });
+        if (action.ShippingUpgrade)
+            next = FreeShippingUpgrade(next, move.Player, new PointsArea.PowerAction(move.Action), events, warnings);
         if (action.Bridges > 0)
         {
             if (next.BridgesLeft(move.Player) - next[move.Player].BridgesOwed > 0 && BridgeSpots(next, move.Player).Count > 0)

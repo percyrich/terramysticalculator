@@ -50,8 +50,9 @@ public partial class Main
     [Export] public float CalculatorStrictGap { get; set; } = 40f; // from Calculator's words to Strict's box
     [Export] public float GameChoiceScale { get; set; } = 1f;       // the squares, of round 6's panel on the board
     [Export] public float GameChoiceIconScale { get; set; } = 0.9f; // an icon's size, of its square's (rectangle's) height
-    [Export] public Vector2 GameChoiceCentre { get; set; } = new(960, 540); // screen pixels: the Terra Mystica square's centre
-    [Export] public float GameSymbolScale { get; set; } = 3f;       // the Terra Mystica square, of the others' size
+    [Export] public Vector2 GameChoiceCentre { get; set; } = new(960, 540); // screen pixels: the middle of the games' squares
+    [Export] public float GameSymbolScale { get; set; } = 3f;       // the games' squares, of the others' size
+    [Export] public float GameChoiceGap { get; set; } = 40f;        // between them
     [Export] public float FinalTileWidthRatio { get; set; } = 0.8f; // a final scoring tile's width, of its height (also on the board)
     [Export] public float FinalTileGap { get; set; } = 12f;         // between the final scoring tiles' squares
     [Export] public float FinalTilesGap { get; set; } = 8f;         // screen pixels above and below the tiles' row
@@ -158,4 +159,22 @@ public partial class Main
 
     [ExportGroup("Saving")]
     [Export] public float AutosaveSeconds { get; set; } = 2f;
+
+    [ExportGroup("Terra Nova")]
+    // Its choices, on the setup screens' left: the round tiles (from the screen's place), the pass tiles (from one to the next),
+    // and the middle of the endgame scorings and power actions (screen pixels).
+    [Export] public Vector2 NovaRoundTileStart { get; set; } = new(-70, 0);
+    [Export] public Vector2 NovaRoundTileStep { get; set; } = new(180, 150);
+    [Export] public int NovaRoundTilesPerRow { get; set; } = 4;
+    [Export] public float NovaPassTileStep { get; set; } = 86f;
+    [Export] public float NovaPassTileScale { get; set; } = 0.69f;
+    [Export] public Vector2 NovaSelectCentre { get; set; } = new(480, 540);
+    [Export] public float EndgameSquareSide { get; set; } = 200f;
+    [Export] public float EndgameSquareStep { get; set; } = 270f;
+    [Export] public int NovaPowerActionsPerRow { get; set; } = 3;
+    [Export] public float NovaPowerActionScale { get; set; } = 0.8f;
+    [Export] public Vector2 NovaPowerActionStep { get; set; } = new(240, 130);
+    [Export] public float NovaPassTileBankGap { get; set; } = 50f;  // pass tiles below the power actions (Board pixels)
+    [Export] public float TownRewardRadius { get; set; } = 44f;     // the Water Sprites' chips (Board pixels)
+    [Export] public float TownRewardSpacing { get; set; } = 70f;    // screen pixels
 }

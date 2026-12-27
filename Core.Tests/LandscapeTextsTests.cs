@@ -9,7 +9,7 @@ public class LandscapeTextsTests
     [Fact]
     public void Every_base_and_Fire_and_Ice_faction_has_its_landscapes_text()
     {
-        foreach (Faction faction in Enum.GetValues<Faction>().Where(f => !Factions.IsFanFaction(f)))
+        foreach (Faction faction in Factions.For(GameKind.TerraMystica).Where(f => !Factions.IsFanFaction(f)))
         {
             LandscapeText? text = LandscapeTexts.For(faction);
             Assert.NotNull(text);

@@ -2,7 +2,8 @@ namespace Core;
 
 // The shape of a map: how many hexes are in each row. Hexes are numbered row by row, left to right,
 // starting at 0. Rows alternate between long and short; a short row sits half a hex to the right,
-// tucked between the long rows above and below it.
+// tucked between the long rows above and below it. If every row is the same length (Terra Nova's map), every second
+// row sits half a hex to the right, starting with the second.
 public sealed record MapLayout(ValueList<int> RowLengths)
 {
     // The six directions from a hex, in "doubled" columns (see Neighbours).
@@ -14,8 +15,12 @@ public sealed record MapLayout(ValueList<int> RowLengths)
     public int HexCount => RowLengths.Sum();
     public int RowCount => RowLengths.Count;
 
-    // True for short rows, which are drawn half a hex to the right.
-    public bool IsShifted(int row) => RowLengths[row] < RowLengths.Max();
+    // True for the rows drawn half a hex to the right: the short ones, or every second row if none is shorter.
+    public bool IsShifted(int row)
+    {
+        var longest = RowLengths.Max();
+        return RowLengths.All(length => length == longest) ? row % 2 == 1 : RowLengths[row] < longest;
+    }
 
     public bool Contains(int hex) => hex >= 0 && hex < HexCount;
 

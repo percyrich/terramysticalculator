@@ -103,6 +103,9 @@ public abstract record PointsArea
     public sealed record FinalTile : PointsArea;                        // Fire & Ice's final scoring tile
 }
 
+// Terra Nova's Planner variant, after round 3: the neutral colour's other houses, placed without anyone's choice.
+public sealed record NeutralHousesPlaced(ValueList<int> Hexes) : GameEvent;
+
 // ---------- Faction abilities ----------
 public sealed record TownBonusOwed(Faction Faction, int Hex) : GameEvent;                 // Witches' Raven's Blunder
 public sealed record TreasureGained(Faction Faction, int Treasures) : GameEvent;           // Goblins: the new count

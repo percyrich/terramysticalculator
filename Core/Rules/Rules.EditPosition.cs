@@ -21,6 +21,9 @@ public static partial class Rules
     {
         var all = events ?? new List<GameEvent>();
         next = KeepTownsConsistent(next, all);
+        // The Snow Sprites' special token comes and goes with their left palace.
+        if (next.IsInGame(Faction.SnowSprites) && next[Faction.SnowSprites] is var sprites && sprites.LeftPalaceBuilt != sprites.Power.Special > 0)
+            next = next.WithPlayer(sprites with { Power = sprites.LeftPalaceBuilt ? sprites.Power.WithSpecial() : sprites.Power.WithoutSpecial() });
         foreach (var player in next.Players)
             if (FavoursToClaim(next, player.Faction) is var owed && owed != player.FavoursOwed)
                 next = next.WithPlayer(player with { FavoursOwed = owed });
@@ -67,6 +70,13 @@ public static partial class Rules
         {
             if (Bowl(power, from) == 0)
                 return MoveResult.Rejected(state, $"Bowl {from} is empty.");
+            // The Snow Sprites' special token: last out of its bowl, and only into another.
+            if (power.Special == from && Bowl(power, from) == 1)
+            {
+                if (move.ToBowl is not int bowl)
+                    return MoveResult.Rejected(state, "The special token stays in the game while the left palace stands.");
+                power = power with { Special = bowl };
+            }
             power = from switch
             {
                 1 => power with { Bowl1 = power.Bowl1 - 1 },
@@ -74,6 +84,8 @@ public static partial class Rules
                 _ => power with { Bowl3 = power.Bowl3 - 1 },
             };
         }
+        if (move.FromBowl is null && state.Ruleset.Game == GameKind.TerraNova && power.Total - (power.Special > 0 ? 1 : 0) >= Factions.StartingPower(move.Player).Total)
+            return MoveResult.Rejected(state, $"The {Name(move.Player)} have all their {power.Total} power tokens."); // Terra Nova: none ever leave
         if (move.ToBowl is int to)
             power = power.AddTokens(to, 1);
         return Edited(state.WithPlayer(state[move.Player] with { Power = power }));
@@ -438,7 +450,7 @@ public static partial class Rules
             return MoveResult.Rejected(state, "Rivers stay rivers, and land stays land.");
         if (state.IsOccupied(move.Hex))
             return MoveResult.Rejected(state, "Only an empty hex's terrain can be changed.");
-        var allowed = Terrains.IsBasic(move.To)
+        var allowed = state.Ruleset.Wheel.Contains(move.To)
             || (move.To == Terrain.Ice && state.Players.Any(p => p.Kind == FactionKind.Ice))
             || (move.To == Terrain.Volcano && state.Players.Any(p => p.Kind == FactionKind.Volcano));
         if (!allowed)
@@ -497,33 +509,32 @@ public static partial class Rules
     {
         if (CheckEditing(state, move.Player) is { } refusal)
             return refusal;
-        if (move.Token < 0 || move.Token >= KeyTiles.Count)
+        if (move.Token < 0 || move.Token >= KeyTiles.Count || KeyTiles.All[move.Token].Game != state.Ruleset.Game)
             return MoveResult.Rejected(state, "There is no such key token.");
-        var stack = state.KeyBank[move.Token];
-        if (stack.Count == 0)
-            return MoveResult.Rejected(state, "That key token has run out.");
+        if (KeyToPlace(state, move.Player, move.Token) is not KeyTile tile)
+            return MoveResult.Rejected(state, state.Ruleset.PersonalKeys
+                ? $"The {Name(move.Player)} have already used that key token."
+                : "That key token has run out.");
         if (!state.Layout.Contains(move.Hex))
             return MoveResult.Rejected(state, "There is no such hex.");
         if (state.PlacedKeys.Any(key => key.Hex == move.Hex))
             return MoveResult.Rejected(state, "There is already a key on that hex.");
         var onRiver = state.HexTerrain[move.Hex] == Terrain.River;
-        if (onRiver && !(move.Player == Faction.Mermaids && state.Layout.Neighbours(move.Hex).Any(n => OwnsBuildingAt(state, move.Player, n))))
-            return MoveResult.Rejected(state, "Only the Mermaids place a key on a river hex, beside their buildings.");
+        if (onRiver && !(move.Player is Faction.Mermaids or Faction.SeaDogs && state.Layout.Neighbours(move.Hex).Any(n => OwnsBuildingAt(state, move.Player, n))))
+            return MoveResult.Rejected(state, $"Only the {Name(state.Ruleset.Game == GameKind.TerraNova ? Faction.SeaDogs : Faction.Mermaids)} place a key on a river hex, beside their buildings.");
         if (!onRiver && !OwnsBuildingAt(state, move.Player, move.Hex))
             return MoveResult.Rejected(state, $"A key goes on one of the {Name(move.Player)}' buildings.");
 
-        var tile = stack[stack.Count - 1];
         var player = state[move.Player];
-        var next = state.WithPlayer(player with { Keys = player.Keys + KeyTiles.All[move.Token].Keys }) with
+        var next = TakeKey(state.WithPlayer(player with { Keys = player.Keys + KeyTiles.All[move.Token].Keys }), move.Player, tile) with
         {
-            KeyBank = state.KeyBank.SetItem(move.Token, stack.RemoveAt(stack.Count - 1)),
             PlacedKeys = state.PlacedKeys.Add(new PlacedKey(tile, move.Player, move.Hex)),
         };
         var group = TownGroups(next, move.Player).First(g => g.Contains(move.Hex));
         var keyHexes = KeyHexesIn(next, move.Player, group);
         if (!KeysFit(next, move.Player, group, keyHexes))
             return MoveResult.Rejected(state, keyHexes.Count == 1
-                ? $"Those buildings are not a town: it needs {TownPowerNeeded(state, move.Player)} power and {Config.TownBuildings} buildings ({Config.TownBuildingsWithSanctuary} with the sanctuary)."
+                ? $"Those buildings are not a town: it needs {TownPowerNeeded(state, move.Player)} power and {Config.TownBuildings} buildings{(state.Ruleset.Game == GameKind.TerraNova ? "" : $" ({Config.TownBuildingsWithSanctuary} with the sanctuary)")}."
                 : $"Those buildings can't hold another key: they could not have been formed as {keyHexes.Count} separate towns.");
         return Edited(next);
     }
@@ -539,11 +550,19 @@ public static partial class Rules
         return Edited(RemoveKey(state, index));
     }
 
-    // The key back on top of its stack in the bank; its faction loses the keys it gave.
+    // The key off the bank's stack, or out of the faction's own (Terra Nova).
+    private static GameState TakeKey(GameState state, Faction faction, KeyTile tile) =>
+        state[faction].PersonalKeys is { } own ? state.WithPlayer(state[faction] with { PersonalKeys = own.RemoveAt(own.IndexOf(tile)) })
+        : state with { KeyBank = state.KeyBank.SetItem(tile.Id, state.KeyBank[tile.Id].RemoveAt(state.KeyBank[tile.Id].Count - 1)) };
+
+    // The key back on top of its stack in the bank (Terra Nova: among its faction's own, in their order); its faction loses
+    // the keys it gave.
     private static GameState RemoveKey(GameState state, int index)
     {
         var key = state.PlacedKeys[index];
         var owner = state[key.Owner];
+        if (owner.PersonalKeys is { } own)
+            return state.WithPlayer(owner with { PersonalKeys = new(own.Append(key.Tile).OrderBy(tile => tile.Id)) }) with { PlacedKeys = state.PlacedKeys.RemoveAt(index) };
         return state.WithPlayer(owner with { Keys = owner.Keys - KeyTiles.All[key.Tile.Id].Keys }) with
         {
             PlacedKeys = state.PlacedKeys.RemoveAt(index),
@@ -557,7 +576,7 @@ public static partial class Rules
     {
         if (CheckEditing(state) is { } refusal)
             return refusal;
-        if (move.Round < 1 || move.Round > Config.Rounds)
+        if (move.Round < 1 || move.Round > state.Ruleset.Rounds)
             return MoveResult.Rejected(state, "There is no such round.");
         if (move.Round == state.Round)
             return MoveResult.Rejected(state, $"Round {move.Round} is already the current round.");
@@ -606,7 +625,7 @@ public static partial class Rules
     {
         if (CheckEditing(state) is { } refusal)
             return refusal;
-        if (move.Action < 0 || move.Action >= PowerActions.Count)
+        if (!state.PowerActionsOnBoard.Contains(move.Action))
             return MoveResult.Rejected(state, "There is no such power action.");
         var taken = state.PowerActionsTaken.Contains(move.Action)
             ? state.PowerActionsTaken.RemoveAt(state.PowerActionsTaken.IndexOf(move.Action))

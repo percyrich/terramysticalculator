@@ -174,7 +174,7 @@ public class ModeTests
         Assert.Equal(9, nine.PassTileBank.Count);
         Assert.Equal(1, nine.FactionCount); // Calculator: one faction, however many pass tiles
         var all = PlayFrom(s, new ConfirmPassTiles()); // none: all of them, in tile order
-        Assert.Equal(Enumerable.Range(0, PassTiles.Count).Select(t => (int?)t).ToArray(), all.PassTileBank.ToArray());
+        Assert.Equal(PassTiles.For(GameKind.TerraMystica).Select(t => (int?)t).ToArray(), all.PassTileBank.ToArray());
     }
 
     [Fact]

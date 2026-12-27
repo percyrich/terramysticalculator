@@ -49,6 +49,11 @@ public sealed partial class BgaConverter
                 Do(new SkipBridges(active), n);
                 continue;
             }
+            if (s[active].EdgeHouseOwed) // Terra Nova's Fire Sprites: their palace's free house not taken
+            {
+                Do(new SkipFreeDwelling(active), n);
+                continue;
+            }
             if (_deferred.Count > 0)
             {
                 FlushDeferred();
@@ -87,6 +92,8 @@ public sealed partial class BgaConverter
                 Do(new DeclineLandscapeBonus(active), n);
             else if (s[active].PriestChoicesOwed > 0)
                 Do(new ChoosePriest(active, null), n);
+            else if (s[active].EdgeHouseOwed)
+                Do(new SkipFreeDwelling(active), n);
             else if (_deferred.Count > 0)
             {
                 FlushDeferred();

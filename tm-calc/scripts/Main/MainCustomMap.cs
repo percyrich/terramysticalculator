@@ -36,6 +36,7 @@ public partial class Main
         _customMapButton.Pressed += () =>
         {
             _customMapOpen = true;
+            _customMap.SetGame(Game, HasNeutralHouses(_history.Current));
             _customMap.Open();
             Render(animate: false);
         };
@@ -52,7 +53,7 @@ public partial class Main
             _customMapOpen = false;
             Render(animate: false);
         };
-        _customMap.ProceedPressed += rows => Submit(new ChooseCustomMap(rows));
+        _customMap.ProceedPressed += rows => Submit(new ChooseCustomMap(rows, _customMap.Marks));
         _customMap.SaveRequested += SaveCustomMap;
         _customMap.SaveAsRequested += SaveCustomMapAs;
         _customMap.LoadRequested += OpenCustomMapLoad;
@@ -73,7 +74,10 @@ public partial class Main
         if (state.Phase != Phase.ChoosingMap)
             _customMapOpen = false;
         else
+        {
+            ShowMapsOf(state.Ruleset.Game);
             _mapChoices.ShowAll(); // back on the map screen (an undo): the miniature that flew away too
+        }
         _customMap.Visible = _customMapOpen;
         _mapChoices.Visible = !_customMapOpen;
         _customMapButton.Visible = !_customMapOpen;
@@ -85,6 +89,8 @@ public partial class Main
         var missing = _customMap.Shortfall;
         string still = missing.Count == 0 ? "ready: click Proceed"
             : "still needed: " + string.Join(", ", missing.Select(part => $"{part.Missing} {part.Terrain}"));
+        if (missing.Count == 0 && _customMap.MarkProblem is string marks)
+            still = marks;
         return $"Custom map: choose a terrain on the wheel, then click or drag over hexes · {still}";
     }
 
@@ -117,7 +123,7 @@ public partial class Main
     {
         try
         {
-            File.WriteAllText(ProjectSettings.GlobalizePath(path), MapFile.ToJson(_customMap.Layout, _customMap.Hexes));
+            File.WriteAllText(ProjectSettings.GlobalizePath(path), MapFile.ToJson(_customMap.Layout, _customMap.Hexes, _customMap.Marks));
             ShowNote($"Saved {Path.GetFileName(path)}");
             return true;
         }
@@ -146,8 +152,13 @@ public partial class Main
             ShowNote($"Couldn't load {Path.GetFileName(path)}: {loaded.Error}");
             return;
         }
+        if (!Maps.CustomShapesFor(Game).Contains(loaded.Shape))
+        {
+            ShowNote($"{Path.GetFileName(path)} is a map for another game.");
+            return;
+        }
         _mapSavePath = path;
-        _customMap.Replace(loaded.Shape, map.HexTerrain);
+        _customMap.Replace(loaded.Shape, map.HexTerrain, loaded.NeutralHouses);
         ShowNote($"Loaded {Path.GetFileName(path)}");
     }
 
@@ -161,7 +172,9 @@ public partial class Main
         GameState now = _history.Current;
         if (was.ChosenMap != MapId.Custom || now.Phase != Phase.ChoosingMap || now.ChosenMap is not null || _customMap is null)
             return;
-        _customMap.Load(Maps.CustomShapeOf(was.Layout) ?? CustomShape.ThirteenTop, was.HexTerrain);
+        _customMap.SetGame(was.Ruleset.Game, HasNeutralHouses(was));
+        _customMap.Load(Maps.CustomShapeOf(was.Layout, was.Ruleset.Game) ?? Maps.CustomShapesFor(was.Ruleset.Game)[0], was.HexTerrain,
+            was.NeutralMarks?.Select(mark => mark.Hex));
         _customMapOpen = true;
     }
 }

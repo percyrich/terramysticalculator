@@ -63,7 +63,7 @@ public sealed partial class BgaConverter : GameConverter
     // The key's hex matters to no score, so it goes on a land hex of the same town instead.
     private int KeyHex(Faction f, int hex)
     {
-        if (f == Faction.Mermaids || !S.Layout.Contains(hex) || S.HexTerrain[hex] != Terrain.River)
+        if (f is Faction.Mermaids or Faction.SeaDogs || !S.Layout.Contains(hex) || S.HexTerrain[hex] != Terrain.River)
             return hex;
         foreach (var town in Rules.FormableTowns(S, f))
             if (town.Contains(hex))

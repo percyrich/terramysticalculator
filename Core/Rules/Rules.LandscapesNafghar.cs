@@ -193,7 +193,7 @@ public static partial class Rules
     // Architects' Planning Office in round 6.
     private static GameState PassedWithNafghar(GameState state, Faction faction, List<GameEvent> events)
     {
-        if (faction == Faction.Architects && Plays(state, faction, 2) && state.Round == Config.Rounds)
+        if (faction == Faction.Architects && Plays(state, faction, 2) && state.Round == state.Ruleset.Rounds)
             return PlanningOffice(state, faction, events);
         if (faction != Faction.SnowShamans || !Plays(state, faction, 1))
             return state;
@@ -231,9 +231,9 @@ public static partial class Rules
     // Time Travellers with their Time Rift: the other round's tile for this round's cult bonus (null: none).
     private static RoundTileDefinition? TimeRiftTile(GameState state, Faction faction)
     {
-        if (faction != Faction.TimeTravellers || !Plays(state, faction, 2) || state.Round < 1 || state.Round >= Config.Rounds)
+        if (faction != Faction.TimeTravellers || !Plays(state, faction, 2) || state.Round < 1 || state.Round >= state.Ruleset.Rounds)
             return null;
-        var last = Config.Rounds - 1; // round 5: the last with a cult bonus
+        var last = state.Ruleset.Rounds - 1; // round 5: the last with a cult bonus
         var round = state.Round;
         var other = state[faction].LandscapeSide == LandscapeSide.B ? (round == 1 ? last : round - 1) : (round == last ? 1 : round + 1);
         return other <= state.ChosenRoundTiles.Count ? RoundTiles.All[state.ChosenRoundTiles[other - 1]] : null;

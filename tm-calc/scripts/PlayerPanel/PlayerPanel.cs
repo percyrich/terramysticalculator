@@ -461,12 +461,12 @@ public partial class PlayerPanel : Node2D
         // In the player's colour (the variable factions take their starting terrain's).
         Color frame = Art.PieceColour(player.Colour);
         Board?.ShowFaction(player.Faction, frame); // frame colour, slot incomes, base income, costs, power values
-        Board?.ShowStrongholdBuilt(player.StrongholdBuilt); // its bonus's spent effects faded
+        Board?.ShowStrongholdBuilt(Game == GameKind.TerraNova ? player.LeftPalaceBuilt : player.StrongholdBuilt); // its bonus's spent effects faded
         Board?.ShowMilestones(player.AtlanteansRewards);     // the Atlanteans' thresholds reached faded
         ShowBackings(frame);
         // Spade upgrades mean nothing to factions without spades (volcano factions, Riverwalkers).
         if (GetNodeOrNull<CanvasItem>("Spades") is CanvasItem spades)
-            spades.Visible = player.Kind != FactionKind.Volcano && player.Faction != Faction.Riverwalkers && player.Faction != Faction.Geologists;
+            spades.Visible = Game == GameKind.TerraMystica && player.Kind != FactionKind.Volcano && player.Faction != Faction.Riverwalkers && player.Faction != Faction.Geologists;
         ShowTerrain(player);
     }
 
@@ -476,9 +476,9 @@ public partial class PlayerPanel : Node2D
     private void ShowBackings(Color frame)
     {
         if (GetNodeOrNull<Sprite2D>("Background") is Sprite2D full)
-            full.Texture = FactionBoardArt.Backing(frame);
+            full.Texture = FactionBoardArt.Backing(frame, game: Game);
         if (_layout?.GetNodeOrNull<Sprite2D>("CompactBackground") is Sprite2D compact)
-            compact.Texture = FactionBoardArt.Backing(frame, compact: true);
+            compact.Texture = FactionBoardArt.Backing(frame, compact: true, game: Game);
         // The board belongs centred on the full backing's bottom edge, its frame's bottom line on the backing's.
         if (Board is not null && !_boardChecked && FactionBoardArt.BackingLayout(false).Board is Rect2 room)
         {
@@ -564,6 +564,7 @@ public partial class PlayerPanel : Node2D
             _scoreBadge.ZIndex = compact ? ScoreBadgeCompactZIndex : ScoreBadgeZIndex;
         ShowUpgradeCosts(); // hidden in the compact layout
         PlaceBonusActions(); // most book actions only in the full layout (BookView.InCompact)
+        ArrangePersonalKeys(); // Terra Nova (PlayerPanelTerraNova.cs)
         FadeSpadesOwed(compact, seconds); // the full layout only (PlayerPanelSpadesOwed.cs)
     }
 
@@ -695,7 +696,8 @@ public partial class PlayerPanel : Node2D
 
     // The player's network (and final scoring tile) values, and what final scoring would give now with the VP total it
     // would make from `points` (shown while open); outlined in `colour` (the player's).
-    public void ShowScores(ScorePreview scores, int points, Color colour)
+    // networkIcon: what the network's value counts (Terra Nova's endgame scoring).
+    public void ShowScores(ScorePreview scores, int points, Color colour, Icon networkIcon = Icon.Network)
     {
         ResourceBundle count = _holdings.FirstOrDefault(bundle => bundle.IconFor(ResourceKind.VictoryPoint) is not null);
         Node2D parent = (Node2D)count ?? Portrait;
@@ -725,6 +727,8 @@ public partial class PlayerPanel : Node2D
         _scoreBadge.CornerRadius = ScoreCornerRadius * k;
         _scoreBadge.StrokeWidth = ScoreStrokeWidth * k;
         _scoreBadge.Fill = ScoreBoxColour;
+        _scoreBadge.NetworkIcon = networkIcon;
+        _scoreBadge.Cults = Game == GameKind.TerraMystica;
         _scoreBadge.Show(scores, points, colour);
     }
 

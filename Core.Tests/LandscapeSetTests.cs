@@ -149,7 +149,7 @@ public class LandscapeSetTests
         Assert.Empty(LandscapeTexts.Nafghar(Faction.KingdomOfEmber));
         Assert.Equal(4, LandscapeTexts.Nafghar(Tr).Count);
         Assert.Equal("2", LandscapeSets.Text(LandscapeTexts.Nafghar(Faction.DynionGeifr)[0]).Power);
-        foreach (Faction faction in Enum.GetValues<Faction>().Where(f => !Factions.IsFanFaction(f)))
+        foreach (Faction faction in Factions.For(GameKind.TerraMystica).Where(f => !Factions.IsFanFaction(f)))
             Assert.Equal(Landscapes.Name(faction), LandscapeTexts.Ikm(faction)!.Name);
     }
 }

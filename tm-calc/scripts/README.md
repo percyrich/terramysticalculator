@@ -35,11 +35,12 @@ All files are in the namespace `TMCalc`. Folders only organise them.
 | `MainConvert.cs` | Loading a game from Board Game Arena or Snellman, and the bookmarklets' message boxes |
 | `MainEndgame.cs` | The end-of-game scores and statistics |
 | `MainModes.cs`, `MainNeutral.cs`, `MainCalculatorGain.cs` | Play modes and setting up a position; Calculator's neutral opponent and +1 bar |
+| `MainTerraNova.cs` | What only Terra Nova has: its setup screens, personal keys, neutral houses and their marks, free houses and upgrades, power conversions between rounds. Its drawing is in `Art/IconArt.TerraNova.cs`, its boards in `PlayerPanel/BuildingBoard.TerraNova.cs` and `PlayerPanel/PlayerPanelTerraNova.cs` |
 | `MainSafeEditor.cs` | Setting up a game in progress: filling the Treasurers' Safe |
 | `MainPoints.cs`, `MainScorePreview.cs`, `MainBackground.cs` | Victory point lights, the score preview, the background |
 | `MainFireAndIce.cs`, `MainLandscapes.cs` | The two expansions |
 | `MainLandscapeChoice.cs` | A fan faction's choice of landscape, two-sided landscapes, and which token to draw |
-| `MainLandscapeTooltips.cs` | The landscapes' tooltips on a full player board |
+| `MainLandscapeTooltips.cs` | The tooltips: a faction's portrait (its passive ability), a landscape on a full player board |
 | `MainLandscapesIkm.cs`, `MainLandscapesNafghar.cs` | The clicks that 더 IKM's and Nafghar's landscapes need |
 | `MainFanFactions.cs` | Fan factions: books and stronghold octagons |
 | `MainFanFactionsOnMap.cs` | Fan factions that act on the map: lava, the Wyrm's tokens, Selkies, Snow Shamans, pyro, Atlanteans |

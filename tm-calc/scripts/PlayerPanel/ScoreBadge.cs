@@ -32,6 +32,10 @@ public partial class ScoreBadge : Node2D
     public int TotalFontSize = 40;
     public Vector2 TotalNumberOffset = new(0, -2);
 
+    // What the first icon counts (Terra Nova: the endgame scoring chosen for the game), and whether there are cults to score.
+    public Icon NetworkIcon = Icon.Network;
+    public bool Cults = true;
+
     public bool IsOpen { get; private set; }
 
     private ScorePreview _scores;
@@ -73,7 +77,7 @@ public partial class ScoreBadge : Node2D
         Texture2D points = Art.ResourceIcon(ResourceKind.VictoryPoint, size: IconSize);
         var items = new List<(Texture2D Picture, string Number, float Gap)>
         {
-            (IconArt.Texture(Icon.Network, IconSize), _scores.Network.ToString(), 0f),
+            (IconArt.Texture(NetworkIcon, IconSize), _scores.Network.ToString(), 0f),
         };
         if (IsOpen)
             items.Add((points, _scores.NetworkPoints.ToString(), PairGap));
@@ -83,7 +87,7 @@ public partial class ScoreBadge : Node2D
             if (IsOpen)
                 items.Add((points, _scores.TilePoints.ToString(), PairGap));
         }
-        if (IsOpen)
+        if (IsOpen && Cults)
         {
             items.Add((IconArt.Texture(Icon.CultScoring, IconSize), null, GroupGap));
             items.Add((points, _scores.CultPoints.ToString(), PairGap));

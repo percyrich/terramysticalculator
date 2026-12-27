@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Core;
 using Godot;
@@ -77,7 +78,7 @@ public partial class Main
     {
         if (NextDwelling(state, faction) is not Piece dwelling)
         {
-            ShowNote($"The {NameOf(faction)} have no dwellings left to build.");
+            ShowNote($"The {NameOf(faction)} have no {Buildings.Noun(PieceKind.Dwelling, state.Ruleset.Game)}s left to build.");
             return;
         }
         var build = new BuildDwelling(dwelling, hex);
@@ -109,11 +110,12 @@ public partial class Main
             return;
         }
 
-        Terrain target = state[active].BuildTerrain ?? Terrains.Wheel[0];
+        ImmutableArray<Terrain> wheel = state.Ruleset.Wheel;
+        Terrain target = state[active].BuildTerrain ?? wheel[0];
         ValueList<TransformChoice> choices = Rules.TransformChoices(state, active, hex);
         if (choices.Count == 0)
         {
-            Terrain anyOther = state.HexTerrain[hex] == target ? Terrains.Wheel.First(t => t != target) : target;
+            Terrain anyOther = state.HexTerrain[hex] == target ? wheel.First(t => t != target) : target;
             ShowIssues(Rules.Apply(state, new SpendSpades(active, hex, anyOther)).Issues);
             return;
         }
@@ -141,11 +143,15 @@ public partial class Main
         float costScale = _map.Hex(hex).GlobalScale.X / Mathf.Max(0.0001f, _wheel.GlobalScale.X);
         _wheel.SetCostSize(Mathf.RoundToInt(_map.CostIconSize * costScale), Mathf.RoundToInt(_map.CostFontSize * costScale));
         Terrain top = player.Kind == FactionKind.Volcano ? from : player.Home ?? player.StartingTerrain ?? from;
-        _wheel.Ring = player.Kind == FactionKind.Ice || active == Faction.Shapeshifters ? top : null;
+        bool nova = state.Ruleset.Game == GameKind.TerraNova;
+        _wheel.Ring = !nova && player.Kind == FactionKind.Ice || active == Faction.Shapeshifters ? top : null;
         _wheel.RingIcon = player.Kind == FactionKind.Ice ? Icon.IceRing : Icon.VariableRing;
-        _wheel.RingChooses = player.Kind == FactionKind.Ice ? Terrain.Ice : null;
-        _wheel.RingOutside = player.Kind == FactionKind.Ice; // above the starting terrain, touching it: all of it is Ice
-        _wheel.Centre = player.Kind == FactionKind.Volcano ? Terrain.Volcano : null;
+        _wheel.RingChooses = !nova && player.Kind == FactionKind.Ice ? Terrain.Ice : null;
+        _wheel.RingOutside = !nova && player.Kind == FactionKind.Ice; // above the starting terrain, touching it: all of it is Ice
+        // Terra Nova: its five terrains, and Snow in the middle for a snow faction or on a Snow hex.
+        _wheel.Wheel = state.Ruleset.Wheel;
+        _wheel.Centre = player.Kind == FactionKind.Volcano ? Terrain.Volcano
+            : nova && (player.Kind == FactionKind.Ice || from == Terrain.Ice) ? Terrain.Ice : null;
         // A volcano faction has one choice: just the Volcano circle where the top circle would be, its cost on the hex.
         _wheel.CentreOnly = player.Kind == FactionKind.Volcano;
         _wheel.ShowFor(top, from, to =>
@@ -154,10 +160,10 @@ public partial class Main
                 return (Amounts.From(legal.Cost) + (legal.VolcanoPrice > 0 ? VolcanoPriceAmounts(active, legal.VolcanoPrice) : Amounts.None), true);
             if (to == Terrain.Volcano && Rules.VolcanoPrice(state, active, hex) is int price)
                 return (VolcanoPriceAmounts(active, price), false);
-            if (player.SpadesNeeded(from, to) is not int spades || spades == 0)
+            if (Rules.SpadesFor(state, active, hex, to) is not int spades || spades == 0)
                 return (Amounts.None, false);
             int free = state.SpadesPending ? Math.Min(spades, player.SpadesOwed) : 0;
-            return (Amounts.From(player.SpadeCost * (spades - free)), false);
+            return (Amounts.From(player.SpadeCost * Rules.SpadesPaidFor(state, active, spades - free)), false);
         });
         KeepWheelOnScreen();
         _wheel.Show();
@@ -233,7 +239,7 @@ public partial class Main
             || panel.Board is not BuildingBoard board)
             return (null, default);
         PlayerState player = state[faction];
-        int slot = player.ExtraDwelling == dwelling ? Buildings.PerPlayer(PieceKind.Dwelling) : player.DwellingBank.IndexOf(dwelling);
+        int slot = player.ExtraDwelling == dwelling ? Buildings.PerPlayer(player.Faction, PieceKind.Dwelling) : player.DwellingBank.IndexOf(dwelling);
         if (slot < 0 || board.Slot(PieceKind.Dwelling, slot) is not Node2D marker || board.SlotRect(PieceKind.Dwelling, slot) is not Rect2 well)
             return (null, default);
         if (marker.GetNodeOrNull<Node2D>("BuildOfferLight") is not Node2D holder)

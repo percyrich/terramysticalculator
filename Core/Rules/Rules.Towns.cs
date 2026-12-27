@@ -90,12 +90,14 @@ public static partial class Rules
             !state.IsBridged(edge.HexA, edge.HexB)
             && (OwnsBuildingAt(state, faction, edge.HexA) || OwnsBuildingAt(state, faction, edge.HexB))));
 
-    // Engineers' book action: 2 workers for a bridge, placed at once (PlaceBridge). The turn's action.
+    // Engineers' book action: 2 workers for a bridge, placed at once (PlaceBridge). The turn's action. Terra Nova:
+    // everyone's, for 10 coins.
     private static MoveResult ApplyBuildBridge(GameState state, BuildBridge move)
     {
         if (CheckAction(state, move.Player) is { } refusal)
             return refusal;
-        if (move.Player is not (Faction.Engineers or Faction.Architects or Faction.Atlanteans))
+        var terraNova = state.Ruleset.Game == GameKind.TerraNova; // everyone, for coins
+        if (!terraNova && move.Player is not (Faction.Engineers or Faction.Architects or Faction.Atlanteans))
             return MoveResult.Rejected(state, state.Options.FanFactions
                 ? "Only the Engineers, Architects and Atlanteans can build a bridge as an action."
                 : "Only the Engineers can build a bridge as an action.");
@@ -117,7 +119,9 @@ public static partial class Rules
         }
         else
         {
-            var paid = player.Pay(new Cost(Coins: 0, Workers: BridgeWorkers(state, move.Player))) with { BridgesOwed = player.BridgesOwed + 1 }; // (Nafghar's Abyssal Quarry)
+            var cost = terraNova ? new Cost(Coins: Config.TerraNovaBridgeCoins, Workers: 0)
+                : new Cost(Coins: 0, Workers: BridgeWorkers(state, move.Player)); // (Nafghar's Abyssal Quarry)
+            var paid = player.Pay(cost) with { BridgesOwed = player.BridgesOwed + 1 };
             next = state.WithPlayer(paid) with { ActionTaken = true };
             events.Add(new BridgesGained(move.Player, 1, new PointsArea.BookAction()));
         }
@@ -146,7 +150,13 @@ public static partial class Rules
         {
             Bridges = state.Bridges.Add(bridge),
         };
-        return MoveResult.Ok(next);
+        var points = RoundTilePoints(next, move.Player, tile => tile.VictoryPointsPerBridge); // (Terra Nova's community expansion)
+        var events = new List<GameEvent>();
+        next = ScoreNewKind(state, next, move.Player, null, new PointsArea.OnBridge(bridge), events); // (the Snow Sprites)
+        if (points == 0)
+            return MoveResult.Ok(next, events, MoveResult.NoIssues);
+        next = GainVictoryPoints(next, move.Player, points, events, new PointsArea.RoundTile(), new PointsArea.OnBridge(bridge));
+        return MoveResult.Ok(next, events, MoveResult.NoIssues);
     }
 
     // Riverwalkers' stronghold bridges: the ones not placed yet are given up.
@@ -180,17 +190,32 @@ public static partial class Rules
 
     // The power a town needs for this faction (less with the favour that lowers it).
     public static int TownPowerNeeded(GameState state, Faction faction) =>
-        Config.TownPower - state[faction].FavourBonus(f => f.TownPowerReduction);
+        Config.TownPower - state[faction].FavourBonus(f => f.TownPowerReduction)
+        - (Factions.Of(faction).RightPalaceTownsAtSix && state[faction].RightPalaceBuilt ? 1 : 0); // Terra Nova
+
+    // The key token of this kind the faction would place on a town: the top one in the bank, or in Terra Nova its own. Null
+    // if there is none (left).
+    private static KeyTile? KeyToPlace(GameState state, Faction faction, int token) =>
+        state[faction].PersonalKeys is { } own ? own.Where(key => key.Id == token).Select(key => (KeyTile?)key).FirstOrDefault()
+        : state.KeyBank[token] is { Count: > 0 } stack ? stack[stack.Count - 1]
+        : null;
+
+    private static bool AnyKeyLeft(GameState state, Faction faction) =>
+        state[faction].PersonalKeys is { } own ? own.Count > 0 : state.KeyBank.Any(stack => stack.Count > 0);
 
     // Every group of this faction's buildings that would form a town now: joined by adjacency (its
     // bridges included, shipping not), none of them already in a town, with enough power and enough
     // buildings (fewer with the sanctuary). Empty when no key token is left to form one with.
     public static ValueList<ValueList<int>> FormableTowns(GameState state, Faction faction)
     {
-        if (!state.IsInGame(faction) || state.KeyBank.All(stack => stack.Count == 0))
+        if (!state.IsInGame(faction) || !AnyKeyLeft(state, faction))
             return ValueList<ValueList<int>>.Empty;
 
         var player = state[faction];
+        // Arctic Beavers: once their right palace stands, only the town with it, at once and of any size; no other ever.
+        if (faction == Faction.ArcticBeavers && player.RightPalaceBuilt)
+            return !player.PalaceTownOwed ? ValueList<ValueList<int>>.Empty
+                : new(BuildingGroups(state, faction).Where(group => HasRightPalace(state, group)).Select(group => new ValueList<int>(group.OrderBy(hex => hex))));
         var needed = TownPowerNeeded(state, faction);
         var towns = BuildingGroups(state, faction, withoutReef: true)
             .Where(group => (!group.Any(player.TownHexes.Contains) && IsTown(state, faction, group, needed))
@@ -199,12 +224,15 @@ public static partial class Rules
         return new ValueList<ValueList<int>>(towns);
     }
 
-    // Mermaids only: every river hex (without a key on it) where a key token would join two or more groups of
+    private static bool HasRightPalace(GameState state, IEnumerable<int> hexes) =>
+        hexes.Any(hex => state.Map[hex] is { Kind: PieceKind.Stronghold, Number: 1 });
+
+    // Mermaids (and Terra Nova's Sea Dogs) only: every river hex (without a key on it) where a key token would join two or more groups of
     // their buildings, none already in a town, into a town (enough power and buildings together). Optional:
     // unlike FormableTowns, these never hold up the end of the turn.
     public static ValueList<RiverTown> RiverTowns(GameState state, Faction faction)
     {
-        if (faction != Faction.Mermaids || !state.IsInGame(faction) || state.KeyBank.All(stack => stack.Count == 0))
+        if (faction is not (Faction.Mermaids or Faction.SeaDogs) || !state.IsInGame(faction) || !AnyKeyLeft(state, faction))
             return ValueList<RiverTown>.Empty;
 
         // A river town is always the Mermaids' free choice, never forced. The Coral Reef
@@ -270,6 +298,8 @@ public static partial class Rules
     // Enough power and enough buildings (fewer with the sanctuary) for a town.
     private static bool IsTown(GameState state, Faction faction, IReadOnlyCollection<int> hexes, int powerNeeded)
     {
+        if (faction == Faction.ArcticBeavers && HasRightPalace(state, hexes)) // (a position set up: any size with it)
+            return true;
         var power = hexes.Sum(hex => Factions.BuildingPower(faction, state.Map[hex]!.Value.Kind)) + BridgePower(state, faction, hexes);
         // The sanctuary lowers the buildings needed (and the Dynion Geifr's stronghold does the same).
         var hasSanctuary = hexes.Any(hex => state.Map[hex]!.Value.Kind == PieceKind.Sanctuary
@@ -286,11 +316,14 @@ public static partial class Rules
         var startingTown = state.Phase is Phase.PlacingDwellings or Phase.PickingPassTiles && state.IsInGame(move.Player) && state[move.Player].StartingTownOwed;
         if (!startingTown && (CheckTurn(state, move.Player) ?? CheckOffersAnswered(state)) is { } refusal)
             return refusal;
-        if (move.Token < 0 || move.Token >= KeyTiles.Count)
+        if (move.Token < 0 || move.Token >= KeyTiles.Count || KeyTiles.All[move.Token].Game != state.Ruleset.Game)
             return MoveResult.Rejected(state, "There is no such key token.");
-        var stack = state.KeyBank[move.Token];
-        if (stack.Count == 0)
-            return MoveResult.Rejected(state, "That key token has run out.");
+        if (KeyToPlace(state, move.Player, move.Token) is not KeyTile tile)
+            return MoveResult.Rejected(state, state.Ruleset.PersonalKeys
+                ? $"The {Name(move.Player)} have already used that key token."
+                : "That key token has run out.");
+        if (state[move.Player].TownRewardOwed is not null)
+            return MidAction(state, move.Player, endingTurn: false)!;
         if (state.PlacedKeys.Any(placed => placed.Hex == move.Hex))
             return MoveResult.Rejected(state, "A key already lies on that hex.");
         // A key on an empty river hex: a Mermaids' river town. Never on another faction's landscape on a river.
@@ -299,7 +332,7 @@ public static partial class Rules
         // A key on a river hex: only the Mermaids' river town (an empty river hex, or their Coral Reef); no one else's,
         // not even on their own piece there (the Riverwalkers' landscape, a Selkies' dwelling).
         var onRiver = state.Layout.Contains(move.Hex) && state.HexTerrain[move.Hex] == Terrain.River;
-        if (onRiver && !startingTown && move.Player != Faction.Mermaids)
+        if (onRiver && !startingTown && move.Player is not (Faction.Mermaids or Faction.SeaDogs))
             return MoveResult.Rejected(state, "A key can't go on a river hex.");
         var group = startingTown ? (StrongholdHex(state, move.Player) == move.Hex ? ValueList.Of(move.Hex) : (ValueList<int>?)null)
             : onRiver
@@ -315,21 +348,20 @@ public static partial class Rules
             && town.Any(hex => Factions.BuildingPower(move.Player, state.Map[hex]!.Value.Kind) > Factions.BuildingPower(move.Player, under.Kind)))
             return MoveResult.Rejected(state, $"The {Name(move.Player)} put the key under one of the town's structures with the most power.");
 
-        var tile = stack[stack.Count - 1];
         var token = KeyTiles.All[move.Token];
         var player = state[move.Player];
         var events = new List<GameEvent> { new TownFormed(move.Player, tile, move.Hex, town) };
         var warnings = new List<Issue>();
         var repaid = Math.Min(player.KeysBorrowed, token.Keys); // keys already used on a step onto 10 (ClimbTrack)
-        var next = state.WithPlayer(player with
+        var next = TakeKey(state.WithPlayer(player with
         {
             TownHexes = new ValueList<int>(player.TownHexes.Concat(town).Distinct()),
             Keys = player.Keys + token.Keys - repaid,
             KeysBorrowed = player.KeysBorrowed - repaid,
             StartingTownOwed = false,
-        }) with
+            PalaceTownOwed = false,
+        }), move.Player, tile) with
         {
-            KeyBank = state.KeyBank.SetItem(move.Token, stack.RemoveAt(stack.Count - 1)),
             PlacedKeys = state.PlacedKeys.Add(new PlacedKey(tile, move.Player, move.Hex)),
         };
 
@@ -348,6 +380,11 @@ public static partial class Rules
         {
             events.Add(new TownBonusOwed(move.Player, move.Hex));
             next = next.WithPlayer(next[move.Player] with { WitchesTownBonusHex = move.Hex });
+        }
+        else if (move.Player == Faction.WaterSprites && state.TerraNova.CommunityPatch) // 4 VP or 8 coins, chosen next
+        {
+            events.Add(new TownBonusOwed(move.Player, move.Hex));
+            next = next.WithPlayer(next[move.Player] with { TownRewardOwed = move.Hex });
         }
         else
             next = GainVictoryPoints(next, move.Player, Factions.TownVictoryPoints(move.Player), events, new PointsArea.Portrait(), key);
@@ -416,7 +453,8 @@ public static partial class Rules
         var upgradesBefore = player.Shipping - Factions.StartingShipping(faction);
         var next = state.WithPlayer(player with { Shipping = player.Shipping + 1 });
         events.Add(new ShippingUpgraded(faction, player.Shipping + 1));
-        return GainVictoryPoints(next, faction, Config.ShippingUpgradeVictoryPoints(upgradesBefore), events, source,
+        next = GainVictoryPoints(next, faction, Config.ShippingUpgradeVictoryPoints(upgradesBefore), events, source,
             new PointsArea.Shipping());
+        return ScoreShippingUpgrade(next, faction, events);
     }
 }

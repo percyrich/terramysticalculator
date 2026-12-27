@@ -20,9 +20,8 @@ namespace TMCalc;
 // under the player button (each icon appears as its light lands; a count like the others: PlayerPanel's spades owed);
 // bridges gained to the player's bridges; a power action's coins and workers to their counts (which wait for them) and
 // its priest to the priest going into the hand; the coins or workers a treasure of the Goblins' brings, from their book
-// to their counts (its power or cult steps: no light at all); and, as a cue, a light on each octagon used (a bonus action, the book
-// action, a power action giving nothing else shown) that rises and falls back onto it, unless its spades or bridge
-// already fly from it. Final scoring's
+// to their counts (its power or cult steps: no light at all); and a light that rises from and falls back onto an octagon that brought
+// power (Cues). An action that gives neither points nor resources has no light. Final scoring's
 // points (FinalPointsScored) fly like any others, the largest network's from each of its buildings in turn; the scores
 // table waits for the last of them (RenderFinalScores).
 // A file of the same class (partial), only to keep Main.cs a manageable size.
@@ -135,8 +134,9 @@ public partial class Main
         return gains;
     }
 
-    // A light on each octagon the move used (a bonus action, the book action, a power action), rising from it and falling
-    // back onto it: unless its spades or bridges fly from it (they are its light). Not for Setup's marks (used or not).
+    // A light on an octagon the move used that brought power, rising from it and falling back onto it. Only for what gives
+    // the player resources or points: those that fly to a count of their own (spades, bridges, points, a power action's
+    // coins) are its light, and an action that gives neither (a free building, a transform, cult steps) has none.
     private IEnumerable<Gain> Cues(MoveResult result, GameState before, Move move)
     {
         if (move is ToggleBonusAction or TogglePowerAction)
@@ -154,11 +154,13 @@ public partial class Main
         }
         foreach (PlayerState player in result.State.Players.Where(player => before.IsInGame(player.Faction)))
             foreach (BonusActionId used in player.BonusActionsUsed.Except(before[player.Faction].BonusActionsUsed))
-                if (Cue(player.Faction, new PointsArea.Octagon(used)) is Gain octagon)
+                if ((used.Action is BonusAction.FourPower or BonusAction.TokensToBowlThree
+                        || (used.Action == BonusAction.CoinsForTradingPosts && player.Coins > before[player.Faction].Coins))
+                    && Cue(player.Faction, new PointsArea.Octagon(used)) is Gain octagon)
                     yield return octagon;
         if (move is TakePowerAction power)
         {
-            foreach (Gain gain in PowerActionGains(result, power, flying))
+            foreach (Gain gain in PowerActionGains(result, power))
                 yield return gain;
             yield break;
         }
@@ -173,27 +175,17 @@ public partial class Main
                 yield return new Gain(spent.Player, ResourceKind.Worker, has.Workers - had.Workers, book, book);
             yield break;
         }
-        Gain cue = move switch
-        {
-            BuildBridge built => Cue(built.Player, new PointsArea.BookAction()),
-            SwapTracks swapped => Cue(swapped.Player, new PointsArea.BookAction()),
-            AdvanceIncomeTrack advanced => Cue(advanced.Player, new PointsArea.BookAction()),
-            _ => null,
-        };
-        if (cue is not null)
-            yield return cue;
     }
 
     // A power action's light: to what it gives (coins and workers to their counts, counted as they land; each priest to
     // its sprite as it goes into the player's hand); its spades and bridges fly from it already (SpadesGained,
-    // BridgesGained); otherwise a cue on it.
-    private IEnumerable<Gain> PowerActionGains(MoveResult result, TakePowerAction taken, HashSet<(Faction, PointsArea)> flying)
+    // BridgesGained). Nothing for a free building; a shipping upgrade's points fly by themselves.
+    private IEnumerable<Gain> PowerActionGains(MoveResult result, TakePowerAction taken)
     {
         Faction faction = taken.Player;
         var token = new PointsArea.PowerAction(taken.Action);
         Func<LightArea?> area = () => AreaFor(token, faction, _history.Current);
         Income income = PowerActions.All[taken.Action].Income;
-        bool routed = flying.Contains((faction, token));
         if (income.Coins > 0)
             yield return new Gain(faction, ResourceKind.Coin, income.Coins, area, area);
         if (income.Workers > 0)
@@ -208,8 +200,6 @@ public partial class Main
                     ? (Vector2?)sprite.GlobalPosition
                     : PanelFor(faction)?.PriestStack is Node2D stack ? (Vector2?)stack.GlobalPosition : null);
         }
-        if (!routed && income.Coins <= 0 && income.Workers <= 0 && income.Priests <= 0)
-            yield return new Gain(faction, null, 1, area, area, _ => area() is LightArea at ? (Vector2?)_board.ToGlobal(at.Centre) : null);
     }
 
     // A round's cult reward in coins and workers: from that round's tile (the round the move ended) and the player's

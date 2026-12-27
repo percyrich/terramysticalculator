@@ -41,10 +41,12 @@ public partial class Main
             return;
         bool calculator = state.Options.Calculator && BoardsShown(state);
         _neutralBank.Visible = calculator;
+        _neutralBank.HasPriest = _history.Current.Ruleset.Game != GameKind.TerraNova;
         if (calculator)
             _map.ShowNeutral(state.Neutrals.Hexes, NeutralBank.Purple);
 
-        Sync<int>(_neutralDwellings, calculator ? state.Neutrals.Hexes : Enumerable.Empty<int>(), NeutralPiece.Dwelling, (sprite, hex) =>
+        // Terra Nova's two-player variants: their neutral houses too, standing on their own terrain.
+        Sync<int>(_neutralDwellings, calculator || HasNeutralHouses(state) ? state.Neutrals.Hexes : Enumerable.Empty<int>(), NeutralPiece.Dwelling, (sprite, hex) =>
         {
             sprite.GlobalPosition = _map.Hex(hex).GlobalPosition;
             sprite.Scale = Vector2.One * MapToPieces; // (a shrunk map: MainMaps.FitMap)

@@ -63,8 +63,9 @@ public partial class PassTileView : Node2D
 
         Amounts counted = tile.PassVictoryPointsPerBuilding > 0 ? Amounts.Each(tile.PassScoredBuildings.Select(Amounts.KindOf))
             : tile.PassVictoryPointsPerShipping > 0 ? Amounts.Of(ResourceKind.Shipping, 1)
+            : tile.PassVictoryPointsPerBridge > 0 ? Amounts.Of(ResourceKind.Bridge, 1)
             : Amounts.None;
-        int points = tile.PassVictoryPointsPerBuilding + tile.PassVictoryPointsPerShipping;
+        int points = tile.PassVictoryPointsPerBuilding + tile.PassVictoryPointsPerShipping + tile.PassVictoryPointsPerBridge;
         Part<TriggerView>("PassScoring")?.ShowTrigger(counted, Amounts.Of(ResourceKind.VictoryPoint, points));
 
         ShowPart<ResourceBundle>("Shipping", bundle => bundle.ShowAmounts(Amounts.Of(ResourceKind.Shipping, tile.ShippingBonus)),

@@ -16,6 +16,10 @@ public static partial class Rules
         if (state.Phase != Phase.ChoosingGame)
             return MoveResult.Rejected(state, "The game has already been chosen.");
         var options = move.Options ?? GameOptions.All;
+        if (move.Game == GameKind.TerraNova)
+            return ChooseTerraNova(state, options); // Rules.TerraNova.cs
+        if (options.TerraNova is not null)
+            return MoveResult.Rejected(state, "The two-player variants, the community patch and the community expansion are Terra Nova's.");
         if (options.FinalScoring is not null && !options.FireAndIce)
             return MoveResult.Rejected(state, "The final scoring tiles are from Fire & Ice, which is not in this game.");
         if (options.FanFactionLandscapes && !(options.FanFactions && options.Landscapes))
@@ -26,7 +30,7 @@ public static partial class Rules
         {
             Game = move.Game, Phase = Phase.ChoosingMap, ChosenOptions = options,
             Mode = options.Calculator ? PlayMode.Free : options.StartingMode, // Calculator: always Free
-            KeyBank = KeyTiles.FullBank(options.MiniExpansion),
+            KeyBank = KeyTiles.FullBank(options.MiniExpansion, move.Game),
         });
     }
 
@@ -39,7 +43,9 @@ public static partial class Rules
 
         if (move.Map == MapId.Custom)
             return MoveResult.Rejected(state, "A custom map is made in the custom map editor.");
-        return MoveResult.Ok(WithMap(state, move.Map, Maps.ById(move.Map)));
+        if (!Maps.PremadeFor(state.Ruleset.Game).Contains(move.Map))
+            return MoveResult.Rejected(state, "That map is from another game.");
+        return MoveResult.Ok(WithNeutralMarks(WithMap(state, move.Map, Maps.ById(move.Map)), marks: null)); // (Rules.TerraNovaNeutral.cs)
     }
 
     private static MoveResult ApplyChooseCustomMap(GameState state, ChooseCustomMap move)
@@ -48,14 +54,17 @@ public static partial class Rules
             return MoveResult.Rejected(state, "The map is not being chosen now.");
         if (Maps.FromRows(move.Rows) is not MapDefinition map)
             return MoveResult.Rejected(state, "That is not a map.");
-        if (Maps.CustomShapeOf(map.Layout) is null)
-            return MoveResult.Rejected(state, Maps.CustomShapeRule);
-        if (map.HexTerrain.Any(terrain => terrain != Terrain.River && !Terrains.IsBasic(terrain)))
-            return MoveResult.Rejected(state, "A custom map has river and the seven terrains of the wheel only.");
-        if (Maps.Shortfall(map.HexTerrain) is { Count: > 0 } missing)
+        var (game, wheel) = (state.Ruleset.Game, state.Ruleset.Wheel);
+        if (Maps.CustomShapeOf(map.Layout, game) is null)
+            return MoveResult.Rejected(state, game == GameKind.TerraNova ? Maps.TerraNovaCustomShapeRule : Maps.CustomShapeRule);
+        if (map.HexTerrain.Any(terrain => terrain != Terrain.River && !wheel.Contains(terrain)))
+            return MoveResult.Rejected(state, $"A custom map has river and the {(game == GameKind.TerraNova ? "five" : "seven")} terrains of the wheel only.");
+        if (Maps.Shortfall(map.HexTerrain, game) is { Count: > 0 } missing)
             return MoveResult.Rejected(state, $"Every terrain needs at least {Config.CustomMapMinimumHexes} hexes: "
                 + string.Join(", ", missing.Select(part => $"{part.Missing} more {part.Terrain}")) + ".");
-        return MoveResult.Ok(WithMap(state, MapId.Custom, map));
+        if (CheckNeutralMarks(state, map, move.NeutralMarks) is { } marksRefusal) // (Rules.TerraNovaNeutral.cs)
+            return marksRefusal;
+        return MoveResult.Ok(WithNeutralMarks(WithMap(state, MapId.Custom, map), move.NeutralMarks));
     }
 
     private static GameState WithMap(GameState state, MapId id, MapDefinition map) => state with
@@ -71,14 +80,16 @@ public static partial class Rules
     {
         if (state.Phase != Phase.ChoosingRoundTiles)
             return MoveResult.Rejected(state, "Round tiles are not being chosen now.");
-        if (move.Tile < 0 || move.Tile >= RoundTiles.Count)
+        if (move.Tile < 0 || move.Tile >= RoundTiles.Count || RoundTiles.All[move.Tile].Game != state.Ruleset.Game)
             return MoveResult.Rejected(state, "There is no such round tile.");
         if (state.ChosenRoundTiles.Contains(move.Tile))
             return MoveResult.Rejected(state, "That round tile has already been chosen.");
         if (RoundTiles.All[move.Tile].MiniExpansion && !state.Options.MiniExpansion)
             return MoveResult.Rejected(state, "That round tile is from the mini-expansion, which is not in this game.");
-        if (state.ChosenRoundTiles.Count == Config.Rounds)
-            return MoveResult.Rejected(state, $"All {Config.Rounds} round tiles have been chosen.");
+        if (RoundTiles.All[move.Tile].CommunityExpansion && !state.TerraNova.CommunityExpansion)
+            return MoveResult.Rejected(state, "That round tile is from the community expansion, which is not in this game.");
+        if (state.ChosenRoundTiles.Count == state.Ruleset.Rounds)
+            return MoveResult.Rejected(state, $"All {state.Ruleset.Rounds} round tiles have been chosen.");
 
         var next = state with { ChosenRoundTiles = state.ChosenRoundTiles.Add(move.Tile) };
         return MoveResult.Ok(next, new RoundTileChosen(move.Tile, next.ChosenRoundTiles.Count));
@@ -88,21 +99,26 @@ public static partial class Rules
     {
         if (state.Phase != Phase.ChoosingRoundTiles)
             return MoveResult.Rejected(state, "Round tiles are not being chosen now.");
-        if (state.ChosenRoundTiles.Count != Config.Rounds && !state.Options.Calculator) // Calculator: the rest blank
-            return MoveResult.Rejected(state, $"Choose a round tile for each of the {Config.Rounds} rounds first.");
-        return MoveResult.Ok(state with { Phase = Phase.ChoosingPassTiles });
+        if (state.ChosenRoundTiles.Count != state.Ruleset.Rounds && !state.Options.Calculator) // Calculator: the rest blank
+            return MoveResult.Rejected(state, $"Choose a round tile for each of the {state.Ruleset.Rounds} rounds first.");
+        return MoveResult.Ok(state.Ruleset.Game == GameKind.TerraNova
+            ? AfterTerraNovaRoundTiles(state) // Rules.TerraNova.cs
+            : state with { Phase = Phase.ChoosingPassTiles });
     }
 
     // ---------- Pass tiles ----------
 
-    // As many as two to five factions need (Calculator: at least as many as two factions, no most).
-    public static int FewestPassTiles => Config.MinPlayers + Config.ExtraPassTiles;
-    public static int MostPassTiles => Config.MaxPlayers + Config.ExtraPassTiles;
+    // As many as the fewest to the most factions need (Ruleset.FewestPassTiles, MostPassTiles; Terra Nova's two-player
+    // variants: exactly two factions' worth); Calculator: at least the fewest, no most.
+    public static int MostPassTiles(GameState state) => state.TerraNova.Variant == TwoPlayerVariant.None
+        ? state.Ruleset.MostPassTiles
+        : 2 + Config.ExtraPassTiles;
 
-    // The pass tiles this game could still add to the bank (the mini-expansion's only with it).
+    // The pass tiles this game could still add to the bank (its own; an expansion's only with it).
     public static IEnumerable<int> UnchosenPassTiles(GameState state) =>
         Enumerable.Range(0, PassTiles.Count)
-            .Where(tile => (state.Options.MiniExpansion || !PassTiles.All[tile].MiniExpansion) && state.PassTileBank.IndexOf(tile) < 0);
+            .Where(tile => PassTiles.All[tile].Game == state.Ruleset.Game && (state.Options.MiniExpansion || !PassTiles.All[tile].MiniExpansion)
+                && (state.TerraNova.CommunityExpansion || !PassTiles.All[tile].CommunityExpansion) && state.PassTileBank.IndexOf(tile) < 0);
 
     // Into the bank's next slot: while the pass tiles are chosen, or the Archivists' extra one just after they are.
     private static MoveResult ApplyAddPassTile(GameState state, AddPassTile move)
@@ -111,20 +127,22 @@ public static partial class Rules
             ? state.Players.FirstOrDefault(player => player.ExtraBankTileOwed) : null;
         if (state.Phase != Phase.ChoosingPassTiles && archivists is null)
             return MoveResult.Rejected(state, "Pass tiles are not being chosen now.");
-        if (move.Tile < 0 || move.Tile >= PassTiles.Count)
+        if (move.Tile < 0 || move.Tile >= PassTiles.Count || PassTiles.All[move.Tile].Game != state.Ruleset.Game)
             return MoveResult.Rejected(state, "There is no such pass tile.");
         if (state.PassTileBank.IndexOf(move.Tile) >= 0)
             return MoveResult.Rejected(state, "That pass tile is already in the game.");
         if (PassTiles.All[move.Tile].MiniExpansion && !state.Options.MiniExpansion)
             return MoveResult.Rejected(state, "That pass tile is from the mini-expansion, which is not in this game.");
+        if (PassTiles.All[move.Tile].CommunityExpansion && !state.TerraNova.CommunityExpansion)
+            return MoveResult.Rejected(state, "That pass tile is from the community expansion, which is not in this game.");
         if (archivists is not null)
             return MoveResult.Ok(state.WithPlayer(archivists with { ExtraBankTileOwed = false }) with
             {
                 PassTileBank = state.PassTileBank.Add(move.Tile),
             });
-        if (!state.Options.Calculator && state.PassTileBank.Count >= MostPassTiles)
+        if (!state.Options.Calculator && state.PassTileBank.Count >= MostPassTiles(state))
             return MoveResult.Rejected(state,
-                $"At most {MostPassTiles} pass tiles: at most {Config.MaxPlayers} factions play, with {Config.ExtraPassTiles} more pass tiles than factions.");
+                $"At most {MostPassTiles(state)} pass tiles: at most {MostPassTiles(state) - Config.ExtraPassTiles} factions play, with {Config.ExtraPassTiles} more pass tiles than factions.");
         return MoveResult.Ok(state with { PassTileBank = state.PassTileBank.Add(move.Tile) });
     }
 
@@ -137,12 +155,13 @@ public static partial class Rules
         var bank = state.PassTileBank;
         if (state.Options.Calculator && bank.Count == 0)
             bank = new ValueList<int?>(UnchosenPassTiles(state).Select(tile => (int?)tile));
-        if (bank.Count < FewestPassTiles)
+        if (bank.Count < state.Ruleset.FewestPassTiles)
             return MoveResult.Rejected(state, state.Options.Calculator
-                ? $"Choose at least {FewestPassTiles} pass tiles, or none for all of them."
-                : $"Choose at least {FewestPassTiles} pass tiles ({Config.ExtraPassTiles} more than the number of factions, at least {Config.MinPlayers}).");
+                ? $"Choose at least {state.Ruleset.FewestPassTiles} pass tiles, or none for all of them."
+                : $"Choose at least {state.Ruleset.FewestPassTiles} pass tiles ({Config.ExtraPassTiles} more than the number of factions, at least {state.Ruleset.MinPlayers}).");
         var factions = state.Options.Calculator ? 1 : bank.Count - Config.ExtraPassTiles;
-        return MoveResult.Ok(state with { Phase = Phase.ChoosingFactions, PassTileBank = bank, FactionCount = factions });
+        var phase = state.TerraNova.Variant == TwoPlayerVariant.Planner ? Phase.ChoosingNeutralHouses : Phase.ChoosingFactions;
+        return MoveResult.Ok(state with { Phase = phase, PassTileBank = bank, FactionCount = factions });
     }
 
     // ---------- Factions ----------
@@ -152,8 +171,12 @@ public static partial class Rules
     {
         if (state.Phase != Phase.ChoosingFactions)
             return MoveResult.Rejected(state, "Factions are chosen once the pass tiles are confirmed.");
+        if (Factions.GameOf(move.Faction) != state.Ruleset.Game)
+            return MoveResult.Rejected(state, $"The {Name(move.Faction)} are from another game.");
         if (state.IsInGame(move.Faction))
             return MoveResult.Rejected(state, $"The {Name(move.Faction)} are already in the game.");
+        if (state.NeutralTerrain is Terrain neutral && Factions.HomeTerrain(move.Faction) == neutral)
+            return MoveResult.Rejected(state, $"{neutral} is the neutral colour, so the {Name(move.Faction)} can't play.");
         if (state.Players.Count >= state.FactionCount)
             return MoveResult.Rejected(state, state.Options.Calculator
                 ? "Calculator plays one faction."
@@ -165,13 +188,16 @@ public static partial class Rules
         if (Factions.IsFanFaction(move.Faction) && !state.Options.FanFactions)
             return MoveResult.Rejected(state, $"The {Name(move.Faction)} are a fan faction, and the fan factions are not in this game.");
         var kind = Factions.Kind(move.Faction);
-        if (kind != FactionKind.Base && !state.Options.FireAndIce)
+        var nova = state.Ruleset.Game == GameKind.TerraNova;
+        if (nova && kind != FactionKind.Base && !state.TerraNova.CommunityExpansion)
+            return MoveResult.Rejected(state, $"The {Name(move.Faction)} are from the community expansion, which is not in this game.");
+        if (!nova && kind != FactionKind.Base && !state.Options.FireAndIce)
             return MoveResult.Rejected(state, $"The {Name(move.Faction)} are from Fire & Ice, which is not in this game.");
         // One faction of each Fire & Ice kind: one ice, one volcano, one variable (Riverwalkers or Shapeshifters).
         if (kind != FactionKind.Base
             && state.Players.FirstOrDefault(player => player.Kind == kind) is PlayerState sameKind)
         {
-            var kindName = kind switch { FactionKind.Ice => "ice", FactionKind.Volcano => "volcano", _ => "variable" };
+            var kindName = kind switch { FactionKind.Ice => nova ? "snow" : "ice", FactionKind.Volcano => "volcano", _ => "variable" };
             return MoveResult.Rejected(state, $"The {Name(sameKind.Faction)} are already in the game: only one {kindName} faction can play.");
         }
         if (kind == FactionKind.Base)
@@ -182,7 +208,7 @@ public static partial class Rules
                     ? $"The {Name(sameColour.Faction)} already have {home} as their home terrain: only one faction of each colour can play."
                     : $"The {Name(sameColour.Faction)} have chosen {home} as their starting terrain: only one faction of each colour can play.");
         }
-        if (kind is FactionKind.Ice or FactionKind.Variable && !Terrains.Wheel.Except(state.TakenTerrains()).Any())
+        if (kind is FactionKind.Ice or FactionKind.Variable && !state.Ruleset.Wheel.Except(state.TakenTerrains()).Any(terrain => terrain != state.NeutralTerrain))
             return MoveResult.Rejected(state, $"Every terrain is taken: the {Name(move.Faction)} would have no starting terrain to choose.");
 
         var added = PlayerState.New(move.Faction);
@@ -217,6 +243,10 @@ public static partial class Rules
     // A basic terrain no other faction in the game has taken (as its home or its starting terrain).
     private static MoveResult? CheckStartingTerrain(GameState state, Faction faction, Terrain terrain)
     {
+        if (state.Ruleset.Game == GameKind.TerraNova && !state.Ruleset.Wheel.Contains(terrain))
+            return MoveResult.Rejected(state, $"The starting terrain must be one of the five on the map, not {terrain}.");
+        if (terrain == state.NeutralTerrain)
+            return MoveResult.Rejected(state, $"{terrain} is the neutral colour: choose another.");
         if (!Terrains.IsBasic(terrain))
             return MoveResult.Rejected(state, $"The starting terrain must be one of the seven basic terrains, not {terrain}.");
         if (state.Players.FirstOrDefault(player => player.Faction != faction
@@ -314,7 +344,7 @@ public static partial class Rules
         return null;
     }
 
-    // With nobody left to choose a special terrain: starting resources, then the starting VP. Calculator: straight on to
+    // With nobody left to choose a special terrain: starting resources, then the starting VP. Calculator, Terra Nova: straight on to
     // the starting dwellings. A game in progress: the board opens for editing, the first faction selected.
     private static GameState AfterSpecialTerrains(GameState state, List<GameEvent> events, List<Issue> warnings)
     {
@@ -323,7 +353,7 @@ public static partial class Rules
         var next = GiveStartingResources(state, events, warnings);
         if (next.Options.SetUpInProgress)
             return next with { Phase = Phase.SettingUp, ActivePlayer = next.TurnOrder[0], Round = 1 };
-        if (next.Options.Calculator)
+        if (next.Options.Calculator || !next.Ruleset.StartingVictoryPointsStep)
             return BeginPlacements(next);
         return next with { Phase = Phase.SettingStartingVictoryPoints };
     }
@@ -337,9 +367,9 @@ public static partial class Rules
         {
             var paid = player with
             {
-                Coins = player.Coins + Factions.StartingCoins(player.Faction),
+                Coins = player.Coins + Factions.StartingCoins(player.Faction) + PatchedStartingCoins(state, player.Faction),
                 Workers = player.Workers + Factions.StartingWorkers(player.Faction),
-                VictoryPoints = player.VictoryPoints + Config.StartingVictoryPoints,
+                VictoryPoints = player.VictoryPoints + state.Ruleset.StartingVictoryPoints,
             };
             if (player.Faction == Faction.Firewalkers)
                 paid = paid with { Pyro = PyroAtStart(paid.VictoryPoints) };
@@ -391,9 +421,11 @@ public static partial class Rules
     private static GameState BeginPlacements(GameState state)
     {
         var twice = state.TurnOrder.Where(faction => Factions.StartingDwellings(faction) >= 2).ToList();
-        var placements = new ValueList<Faction>(twice
+        // Terra Nova's community patch: the Sun Worshippers' extra house goes down first, before anyone's.
+        var first = state.TurnOrder.Where(faction => faction == Faction.SunWorshippers && state.TerraNova.CommunityPatch).ToList();
+        var placements = new ValueList<Faction>(first.Concat(twice)
             .Concat(Enumerable.Reverse(twice))
-            .Concat(state.TurnOrder.Where(faction => Factions.StartingDwellings(faction) >= 3))
+            .Concat(state.TurnOrder.Where(faction => Factions.StartingDwellings(faction) >= 3 && !first.Contains(faction)))
             .Concat(state.TurnOrder.Where(faction => Factions.StartingDwellings(faction) == 1 || faction == Faction.Djinni)));
         return state with
         {
@@ -522,7 +554,7 @@ public static partial class Rules
         if (next.PlacementQueue.Count == 0)
         {
             next = AddCoinsToBankPassTiles(next);
-            next = BeginRound(next, events, warnings);
+            next = BeginRoundAfterNeutrals(next, events, warnings);
         }
         else
         {

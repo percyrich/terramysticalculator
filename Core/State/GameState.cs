@@ -9,7 +9,7 @@ public sealed record GameState(
     ValueList<int?> PassTileBank,             // one slot per pass tile in the game, filled as they are chosen (in that
                                               // order; the Archivists' one last); null = empty slot
     ValueList<int> PassTileCoins,             // [pass tile id] = coins lying on that tile
-    int Round,                                // 0 before round 1 begins; then 1..Config.Rounds
+    int Round,                                // 0 before round 1 begins; then 1..Ruleset.Rounds
     ValueList<PlayerState> Players,           // factions in the game, in the order they were added
     ValueList<Faction> TurnOrder,             // this round's order
     ValueList<Faction> PassOrder,             // who has passed this round, in order of passing
@@ -65,8 +65,17 @@ public sealed record GameState(
                                               // (ChooseForSafe; null: nothing); settled with StoreInTreasury
     bool SafeOpeningHeld = false,             // Treasurers: the round's end waits for their round-end cult reward's Safe
                                               // choice; the next round (and the Safe's opening) follows StoreInTreasury
-    int FactionCount = 0)                     // how many factions play, fixed with the pass tiles (ConfirmPassTiles): 3
+    int FactionCount = 0,                     // how many factions play, fixed with the pass tiles (ConfirmPassTiles): 3
                                               // fewer than them (Calculator: 1); 0 before
+    EndgameScoring? EndgameScoring = null,    // Terra Nova: what is scored at the end besides coins; null until chosen
+    bool NoPaidSpades = false,                // the free spades being spent can't be topped up with paid ones
+                                              // (PowerActionDefinition.NoPaidSpades)
+    ValueList<NeutralMark>? NeutralMarks = null, // Terra Nova's two-player variants: where neutral houses may go (null: none)
+    Terrain? NeutralTerrain = null,           // Planner: the neutral colour's terrain
+    ValueList<Terrain>? NeutralHousesDrawn = null, // Lucky Digger, before a round: the colours placed so far
+    int NeutralHousesDiscarded = 0,           // ... and how many were discarded
+    ValueList<int>? ChosenPowerActions = null) // Terra Nova: the power actions on the board, in the order chosen (null: none
+                                              // yet); Terra Mystica's are always the same (PowerActionsOnBoard)
 {
     // Kingdom of Ember: the lava tiles under this hex beyond its own.
     public int LavaAt(int hex) => Lava is { } lava && hex < lava.Count ? lava[hex] : 0;
@@ -85,6 +94,17 @@ public sealed record GameState(
     public bool IsSlotTaken(Track track, int slot) => PriestZones[(int)track][slot] is not null || Neutrals.Priests.Contains((track, slot));
 
     public GameOptions Options => ChosenOptions ?? GameOptions.All;
+
+    // The rules that differ from game to game (rounds, players, wheel, ...). Before a game is chosen: Terra Mystica's.
+    public Ruleset Ruleset => Rulesets.Of(Game ?? GameKind.TerraMystica);
+
+    // Terra Nova's own options (for Terra Mystica: none of them).
+    public TerraNovaOptions TerraNova => Options.TerraNova ?? new TerraNovaOptions();
+
+    // The ids of the power actions on the board.
+    public IReadOnlyList<int> PowerActionsOnBoard => Ruleset.Game == GameKind.TerraNova
+        ? ChosenPowerActions ?? ValueList<int>.Empty
+        : PowerActions.For(GameKind.TerraMystica);
 
     // Free play is under way: the selected faction (ActivePlayer) acts without the turn order.
     public bool IsPlanning => Planning is not null;

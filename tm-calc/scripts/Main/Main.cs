@@ -27,7 +27,7 @@ public partial class Main : Control
     private static readonly Vector2 FavourStackOffset = new(6, -6);  // between copies in one bank stack
     private static readonly Color PastRoundTint = new(0.45f, 0.45f, 0.45f); // round tiles already played
     private static readonly Track[] AllTracks = Enum.GetValues<Track>();
-    private static readonly Faction[] AllFactions = Enum.GetValues<Faction>();
+    private static readonly Faction[] AllFactions = Factions.For(GameKind.TerraMystica).Concat(Factions.For(GameKind.TerraNova)).ToArray();
 
     private History _history = new(GameState.Initial); // replaced by Load (MainSaveLoad.cs)
 
@@ -145,10 +145,11 @@ public partial class Main : Control
         _passTileBank = GetNode<Node2D>("%PassTileBank");
 
         // The tile choices always show the same tiles, so their views are made once.
-        for (var tile = 0; tile < RoundTiles.Count; tile++)
+        foreach (int tile in RoundTiles.For(GameKind.TerraMystica))
             SetUpTileChoice(TileChoice(_roundTileSelect, tile), RoundTileView.Create(tile));
-        for (var tile = 0; tile < PassTiles.Count; tile++)
+        foreach (int tile in PassTiles.For(GameKind.TerraMystica))
             SetUpTileChoice(TileChoice(_passTileSelect, tile), PassTileView.Create(tile));
+        ReadyTerraNova(); // Terra Nova's, and its screens (MainTerraNova.cs)
 
         // The large setup portraits always show the same factions, so they are made once (MainFactions.cs).
         BuildFactionSelect();
@@ -214,9 +215,10 @@ public partial class Main : Control
     {
         switch (_history.Current.Phase)
         {
-            case Phase.ChoosingGame when _gameChosen: Submit(new ChooseGame(GameKind.TerraMystica, ChosenOptions())); break;
+            case Phase.ChoosingGame when _gameChosen is GameKind game: Submit(new ChooseGame(game, ChosenOptions())); break;
             case Phase.ChoosingRoundTiles: Submit(new ConfirmRoundTiles()); break;
             case Phase.ChoosingPassTiles: Submit(new ConfirmPassTiles()); break;
+            case Phase.ChoosingPowerActions: Submit(new ConfirmPowerActions()); break;
             case Phase.ChoosingFactions: Submit(new ConfirmFactions()); break;
             case Phase.SettingStartingVictoryPoints: Submit(new StartGame()); break;
         }
@@ -242,16 +244,16 @@ public partial class Main : Control
                 return FavourUnder(point) is int favour ? new TakeFavour(owing.Faction, favour) : null;
             case Phase.ChoosingFactions when ChoiceUnder(point) is Faction faction && !state.IsInGame(faction):
                 return JoinMove(state, faction); // a fan faction with a choice of landscape: the choice first (MainLandscapeChoice.cs)
-            case Phase.ChoosingRoundTiles when TileChoiceUnder(_roundTileSelect, RoundTiles.Count, point) is int tile
+            case Phase.ChoosingRoundTiles when TileChoiceUnder(_roundTileSelect, RoundTiles.For(Game), point) is int tile
                 && !state.ChosenRoundTiles.Contains(tile):
                 return new ChooseRoundTile(tile);
-            case Phase.ChoosingPassTiles when TileChoiceUnder(_passTileSelect, PassTiles.Count, point) is int tile
+            case Phase.ChoosingPassTiles when TileChoiceUnder(_passTileSelect, PassTiles.For(Game), point) is int tile
                 && state.PassTileBank.IndexOf(tile) < 0:
                 return new AddPassTile(tile);
             case Phase.ChoosingMap when _mapChoices.MapAt(point) is MapId map:
                 return new ChooseMap(map);
             default:
-                return null;
+                return TerraNovaSetupMoveAt(state, point); // MainTerraNova.cs
         }
     }
 
@@ -333,6 +335,8 @@ public partial class Main : Control
         RenderCustomMap(state); // the custom map editor or the six maps (MainCustomMap.cs)
         ShowScreen(_roundTileSelect, state.Phase == Phase.ChoosingRoundTiles, animate);
         ShowScreen(_passTileSelect, state.Phase == Phase.ChoosingPassTiles, animate);
+        RenderTerraNovaScreens(state, animate); // endgame scoring, power actions (MainTerraNova.cs)
+        ShowGameParts(); // the tracks, priest zones, favours and shared keys only in the game that has them
         bool mapChosenNow = animate && boardShown && !_board.Visible;
         ShowScreen(_board, boardShown, animate);
         GameState board = BoardState(state);
@@ -375,13 +379,14 @@ public partial class Main : Control
         RenderHistory(); // the history buttons, and the bookmark map if open (MainHistory.cs)
         RenderConversions(board); // the conversions under bowl III, if open: which can be made now (MainPower.cs)
         RenderSafeEditor(board);  // Setup: the Treasurers' Safe editor, if open (MainSafeEditor.cs)
+        RenderTerraNova(board);   // neutral houses, free buildings, the town reward (MainTerraNova.cs)
         RenderNafghar(board);     // Nafghar's Mirage Gallery priests, the Safe's take-out (MainLandscapesNafghar.cs)
         UpdatePowerHover(GetGlobalMousePosition()); // what is clickable may have changed
     }
 
     private void RenderControls(GameState state)
     {
-        SetInstruction(WithGameLine(TopLine(state))); // the top panel's top line (MainTopPanel.cs; Setup and Free: MainModes.cs; game line: MainSaveLoad.cs)
+        SetInstruction(WithGameLine(InWordsOf(state, TopLine(state)))); // the top panel's top line (MainTopPanel.cs; Setup and Free: MainModes.cs; game line: MainSaveLoad.cs)
 
         RenderStepButton(state); // MainStepButton.cs
     }
@@ -394,19 +399,22 @@ public partial class Main : Control
         string Who(Faction? faction) => NameOf(faction);
         PlayerState Owing(Func<PlayerState, bool> owes) => state.Players.FirstOrDefault(owes);
         PlayerState me = state.ActivePlayer is Faction active ? state[active] : null;
-        string round = $"Round {state.Round} of {Config.Rounds}";
+        int rounds = state.Ruleset.Rounds;
+        string round = $"Round {state.Round} of {rounds}";
+        if (TerraNovaInstruction(state) is string nova) // MainTerraNova.cs
+            return nova;
         if (state.Options.FanFactions && FanInstruction(state) is string fan) // MainFanFactionsEmberGeologistsChangelings.cs
             return fan;
         switch (state.Phase)
         {
             case Phase.ChoosingGame:
-                return _gameChosen ? "Click confirm to start with these options" : "Choose a game";
+                return _gameChosen is not null ? "Click confirm to start with these options" : "Choose a game";
             case Phase.ChoosingMap:
                 return _customMapOpen ? CustomMapInstruction() : "Choose a map";
             case Phase.ChoosingRoundTiles:
-                return state.ChosenRoundTiles.Count == Config.Rounds
+                return state.ChosenRoundTiles.Count == rounds
                     ? "Round tiles set: click confirm"
-                    : $"Click the round tiles in round order ({state.ChosenRoundTiles.Count} of {Config.Rounds})"
+                    : $"Click the round tiles in round order ({state.ChosenRoundTiles.Count} of {rounds})"
                       + (state.Options.Calculator && state.ChosenRoundTiles.Count == 0 ? " - or proceed without" : "");
             case Phase.ChoosingPassTiles:
                 return PassTilesInstruction(state);
@@ -498,11 +506,11 @@ public partial class Main : Control
     {
         int count = state.PassTileBank.Count;
         if (state.Options.Calculator)
-            return count >= Rules.FewestPassTiles ? $"Click more pass tiles, or click confirm ({count} chosen)"
-                : $"Click the pass tiles in this game ({count} chosen, at least {Rules.FewestPassTiles})" + (count == 0 ? " - or proceed with all" : "");
-        if (count < Rules.FewestPassTiles)
-            return $"Click the pass tiles in this game ({count} chosen, at least {Rules.FewestPassTiles}: {Config.ExtraPassTiles} more than the factions)";
-        return count < Rules.MostPassTiles
+            return count >= state.Ruleset.FewestPassTiles ? $"Click more pass tiles, or click confirm ({count} chosen)"
+                : $"Click the pass tiles in this game ({count} chosen, at least {state.Ruleset.FewestPassTiles})" + (count == 0 ? " - or proceed with all" : "");
+        if (count < state.Ruleset.FewestPassTiles)
+            return $"Click the pass tiles in this game ({count} chosen, at least {state.Ruleset.FewestPassTiles}: {Config.ExtraPassTiles} more than the factions)";
+        return count < state.Ruleset.MostPassTiles
             ? $"Click more pass tiles, or click confirm for {count - Config.ExtraPassTiles} factions ({count} pass tiles)"
             : $"Click confirm for {count - Config.ExtraPassTiles} factions ({count} pass tiles)";
     }

@@ -17,7 +17,7 @@ From `godot\`:
 | `run-convert.bat` | The sample game, `GameConvert\samples\EP1-333098289.json` |
 | `run-convert.bat <game>.json` | One game exported with either bookmarklet |
 | `run-convert.bat log.json gamedatas.json` | One BGA game given as two separate files |
-| `run-convert-all.bat <folder>` | Every `.json` file in a folder (`run-convert-all.bat GameConvert\samples` runs the whole test set) |
+| `run-convert-all.bat <folder>` | Every `.json` file in a folder (`run-convert-all.bat GameConvert\samples` runs the Terra Mystica test set, `run-convert-all.bat GameConvert\samples\terra-nova` the Terra Nova one) |
 
 The scripts write to `ConvertTool\out\`, and copy the console output to `godot\convert-results.txt`.
 

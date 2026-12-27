@@ -18,7 +18,8 @@ public class GameOptionsTests
     {
         var s = Play(ChooseTM);
         Assert.Equal(GameOptions.All, s.Options);
-        Assert.All(s.KeyBank, stack => Assert.NotEmpty(stack));
+        for (var id = 0; id < KeyTiles.Count; id++) // Terra Nova's tokens are never in the bank
+            Assert.Equal(KeyTiles.All[id].Game == GameKind.TerraMystica, s.KeyBank[id].Count > 0);
     }
 
     [Theory]
@@ -47,13 +48,13 @@ public class GameOptionsTests
 
         var tiles = PlayFrom(s, new ChooseMap(MapId.Original));
         Assert.Equal("That round tile is from the mini-expansion, which is not in this game.",
-            Assert.Single(Rules.Apply(tiles, new ChooseRoundTile(RoundTiles.Count - 1)).Issues).Message);
+            Assert.Single(Rules.Apply(tiles, new ChooseRoundTile(RoundTiles.For(GameKind.TerraMystica).Last())).Issues).Message);
         tiles = PlayFrom(tiles, new ChooseRoundTile(0), new ChooseRoundTile(1), new ChooseRoundTile(2), new ChooseRoundTile(3),
             new ChooseRoundTile(4), new ChooseRoundTile(5), new ConfirmRoundTiles());
         Assert.Equal("That pass tile is from the mini-expansion, which is not in this game.",
-            Assert.Single(Rules.Apply(tiles, new AddPassTile(PassTiles.Count - 1)).Issues).Message);
+            Assert.Single(Rules.Apply(tiles, new AddPassTile(PassTiles.For(GameKind.TerraMystica).Last())).Issues).Message);
         Assert.True(Rules.Apply(tiles, new AddPassTile(0)).Accepted);
-        Assert.Equal(PassTiles.Count - 1, PlayFrom(tiles, new ConfirmPassTiles()).PassTileBank.Count); // none chosen: every one but its own
+        Assert.Equal(PassTiles.For(GameKind.TerraMystica).Length - 1, PlayFrom(tiles, new ConfirmPassTiles()).PassTileBank.Count); // none chosen: every one but its own
     }
 
     [Fact]

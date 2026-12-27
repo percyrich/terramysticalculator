@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Core;
 using Godot;
 
 namespace TMCalc;
 
-// The colour wheel. The seven basic terrains as circles evenly spaced round a thick black
+// The colour wheel. The game's basic terrains (Wheel: Terra Mystica's seven, unless set to Terra Nova's five) as circles evenly spaced round a thick black
 // ring, in the transformation cycle's order (Terrains.Wheel: red, yellow, brown, black, blue, green, grey), clockwise,
 // turned so a chosen terrain (the player's home) is at the top. Nothing else is drawn, so the map shows through
 // (unless BackingColour is set). Centred on this node. Three ways of showing it:
@@ -69,9 +70,29 @@ public partial class ColourWheel : Node2D
 
     private static readonly Color RingColour = new("161a18"), EdgeColour = new("161a18");
     private const float EdgeWidth = 4f, TurnSpeed = 10f;      // how quickly the ring settles after turning
-    private const int RingSlot = 7, CentreSlot = 8, Slots = 9; // after the seven terrains: the ring, the middle circle
+    private const int RingSlot = 7, CentreSlot = 8, Slots = 9; // after the terrains (seven at most): the ring, the middle circle
 
-    private int _home = 3, _from = -1, _hover = -1;            // slots (0-6: indexes into Terrains.Wheel)
+    // The terrains on it, in order (Ruleset.Wheel); at most seven.
+    public ImmutableArray<Terrain> Wheel
+    {
+        get => _wheel;
+        set
+        {
+            if (_wheel.SequenceEqual(value))
+                return;
+            _wheel = value;
+            // slots now mean other terrains: whatever is shown next says these again
+            (_home, _from, _hover, _turn) = (0, -1, -1, 0);
+            _lit.Clear();
+            _disabled.Clear();
+            _priests.Clear();
+            _rocks.Clear();
+            Refresh();
+        }
+    }
+    private ImmutableArray<Terrain> _wheel = Terrains.Wheel;
+
+    private int _home = 3, _from = -1, _hover = -1;            // slots (0-6: indexes into Wheel)
     private bool _choosing;
     private Func<Terrain, (Amounts Cost, bool Allowed)> _costOf;
     private readonly Dictionary<int, HighlightArt.Colour> _lit = new(); // ShowChoices' slots, and their colours
@@ -150,10 +171,12 @@ public partial class ColourWheel : Node2D
     // costOf: what turning the hex into a terrain costs, and whether the player can do it now.
     public void ShowFor(Terrain top, Terrain clicked, Func<Terrain, (Amounts Cost, bool Allowed)> costOf)
     {
-        int newHome = Terrains.Wheel.IndexOf(top), from = Terrains.Wheel.IndexOf(clicked);
+        int newHome = _wheel.IndexOf(top), from = _wheel.IndexOf(clicked);
+        if (from < 0 && clicked == _centre)
+            from = CentreSlot; // (Terra Nova's Snow, in the middle)
         if (newHome < 0 || from < 0)
             return;
-        if (newHome != _home && _from >= 0)
+        if (newHome != _home && _from >= 0 && _from < _wheel.Length)
         {
             // Turn so the clicked terrain's circle starts where it was, then ease round.
             float before = Angle(_from), after;
@@ -225,7 +248,7 @@ public partial class ColourWheel : Node2D
     public void SetDisabled(IEnumerable<Terrain> terrains)
     {
         _disabled.Clear();
-        _disabled.UnionWith(terrains.Select(t => Terrains.Wheel.IndexOf(t)).Where(i => i >= 0));
+        _disabled.UnionWith(terrains.Select(t => _wheel.IndexOf(t)).Where(i => i >= 0));
         QueueRedraw();
     }
 
@@ -234,7 +257,7 @@ public partial class ColourWheel : Node2D
 
     public void SetRocks(IEnumerable<Terrain> terrains)
     {
-        var slots = terrains.Select(t => Terrains.Wheel.IndexOf(t)).Where(i => i >= 0).ToList();
+        var slots = terrains.Select(t => _wheel.IndexOf(t)).Where(i => i >= 0).ToList();
         if (_rocks.SetEquals(slots))
             return;
         _rocks.Clear();
@@ -246,7 +269,7 @@ public partial class ColourWheel : Node2D
     public void SetPriests(IEnumerable<Terrain> terrains, Color colour, Color outline)
     {
         _priests.Clear();
-        _priests.UnionWith(terrains.Select(t => Terrains.Wheel.IndexOf(t)).Where(i => i >= 0));
+        _priests.UnionWith(terrains.Select(t => _wheel.IndexOf(t)).Where(i => i >= 0));
         _priest = _priests.Count > 0 ? PieceArt.TextureFor(PieceKind.Priest, colour, outline) : null;
         QueueRedraw();
     }
@@ -278,7 +301,7 @@ public partial class ColourWheel : Node2D
             if (_centreOnly)
                 return RingRadius + CircleRadius;
             float reach = RingRadius + CircleRadius + (BackingColour.A > 0 ? BackingMargin : 0);
-            if (_ring is Terrain r && Terrains.Wheel.IndexOf(r) is int i and >= 0)
+            if (_ring is Terrain r && _wheel.IndexOf(r) is int i and >= 0)
                 reach = Mathf.Max(reach, RingCentre(Vector2.FromAngle(Angle(i)) * RingRadius).Length() + RingOuter);
             return reach;
         }
@@ -293,7 +316,7 @@ public partial class ColourWheel : Node2D
     // Where a terrain's circle is now, in global coordinates (null for a terrain not on the wheel).
     public Vector2? CircleGlobalPosition(Terrain terrain)
     {
-        int i = Terrains.Wheel.IndexOf(terrain);
+        int i = _wheel.IndexOf(terrain);
         return i < 0 ? null : ToGlobal(SlotCentre(i));
     }
 
@@ -337,7 +360,7 @@ public partial class ColourWheel : Node2D
 
     private void SetTop(Terrain top)
     {
-        int i = Terrains.Wheel.IndexOf(top);
+        int i = _wheel.IndexOf(top);
         if (i >= 0)
             _home = i;
     }
@@ -350,14 +373,14 @@ public partial class ColourWheel : Node2D
 
     // Where terrain i sits: its place round from the top (home is 0), as an angle, plus any turn still easing out.
     private float Angle(int i) =>
-        -Mathf.Pi / 2 + (Anticlockwise ? -1 : 1) * Mathf.PosMod(i - _home, 7) * Mathf.Tau / 7 + _turn;
+        -Mathf.Pi / 2 + (Anticlockwise ? -1 : 1) * Mathf.PosMod(i - _home, _wheel.Length) * Mathf.Tau / _wheel.Length + _turn;
 
-    private int FocusSlot => _focus is Terrain f && Terrains.Wheel.IndexOf(f) is int i and >= 0 ? i : _home;
+    private int FocusSlot => _focus is Terrain f && _wheel.IndexOf(f) is int i and >= 0 ? i : _home;
 
     // A slot's centre: a terrain's circle (drawn in from the ring as Spread falls), the ring, or the middle circle.
     private Vector2 SlotCentre(int slot) => slot switch
     {
-        RingSlot => _ring is Terrain r && Terrains.Wheel.IndexOf(r) is int i and >= 0 ? RingCentre(SlotCentre(i)) : CentreOffset,
+        RingSlot => _ring is Terrain r && _wheel.IndexOf(r) is int i and >= 0 ? RingCentre(SlotCentre(i)) : CentreOffset,
         CentreSlot => _centreOnly ? Vector2.Up * RingRadius : CentreOffset,
         _ => Vector2.FromAngle(Angle(slot)) * RingRadius * _spread,
     };
@@ -376,7 +399,7 @@ public partial class ColourWheel : Node2D
     // The slots that choose a terrain: its circle, and the ring if it chooses it, the middle circle if it is it.
     private IEnumerable<int> SlotsOf(Terrain terrain)
     {
-        int i = Terrains.Wheel.IndexOf(terrain);
+        int i = _wheel.IndexOf(terrain);
         if (i >= 0)
             yield return i;
         if (_ring is not null && RingChooses == terrain)
@@ -390,21 +413,21 @@ public partial class ColourWheel : Node2D
         < 0 => null,
         RingSlot => RingChooses,
         CentreSlot => _centre,
-        _ => Terrains.Wheel[slot],
+        _ => slot < _wheel.Length ? _wheel[slot] : null,
     };
 
     // Whether a slot is drawn now (only the focus while gathered in the middle).
     private bool IsShown(int slot) => _centreOnly ? slot == CentreSlot && _centre is not null : slot switch
     {
-        RingSlot => _ring is Terrain r && (_spread > 0.01f || Terrains.Wheel.IndexOf(r) == FocusSlot),
+        RingSlot => _ring is Terrain r && (_spread > 0.01f || _wheel.IndexOf(r) == FocusSlot),
         CentreSlot => _centre is not null && _spread > 0.01f,
-        _ => _spread > 0.01f || slot == FocusSlot,
+        _ => slot < _wheel.Length && (_spread > 0.01f || slot == FocusSlot),
     };
 
     // The slot under a point (the ring, outside its hole, before the circles; in a choice, only the lit ones).
     private int SlotAt(Vector2 local)
     {
-        IEnumerable<int> order = new[] { RingSlot, CentreSlot }.Concat(Enumerable.Range(0, 7));
+        IEnumerable<int> order = new[] { RingSlot, CentreSlot }.Concat(Enumerable.Range(0, _wheel.Length));
         foreach (int slot in order)
         {
             if (!IsShown(slot) || (slot == RingSlot && RingChooses is null))
@@ -430,12 +453,12 @@ public partial class ColourWheel : Node2D
         if (_spread > 0.01f && !_centreOnly)
             DrawArc(Vector2.Zero, RingRadius * _spread, 0, Mathf.Tau, 128, new Color(RingColour, alpha), RingWidth, true);
         int focus = FocusSlot;
-        foreach (int i in Enumerable.Range(0, 7).Where(i => i != focus).Append(focus))
+        foreach (int i in Enumerable.Range(0, _wheel.Length).Where(i => i != focus).Append(focus))
         {
             if (!IsShown(i))
                 continue;
             float a = i == focus ? 1f : alpha;
-            DrawTerrainCircle(SlotCentre(i), Terrains.Wheel[i], _disabled.Contains(i), a);
+            DrawTerrainCircle(SlotCentre(i), _wheel[i], _disabled.Contains(i), a);
         }
         if (IsShown(CentreSlot) && _centre is Terrain centre)
             DrawTerrainCircle(SlotCentre(CentreSlot), centre, false, alpha);

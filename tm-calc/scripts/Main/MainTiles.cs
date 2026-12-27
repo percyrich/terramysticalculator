@@ -77,7 +77,7 @@ public partial class Main
         // The favours the player owing one already has: those can't be taken again, so aren't lit.
         var held = new HashSet<int>(owing?.FavourTiles.Select(owned => owned.Id) ?? Enumerable.Empty<int>());
 
-        for (var id = 0; id < state.FavourBank.Count; id++)
+        for (var id = 0; id < state.FavourBank.Count && state.Ruleset.Game == GameKind.TerraMystica; id++) // (Terra Nova: none on show)
         {
             ValueList<FavourTile> stack = state.FavourBank[id];
             Node2D anchor = _favourBank.GetNode<Node2D>($"Stack{FavourBankPlace(id)}");
@@ -196,7 +196,9 @@ public partial class Main
 
     // ---------- Setup tile screens ----------
 
-    private static Node2D TileChoice(Node2D screen, int tile) => screen.GetNode<Node2D>($"Tile{tile}");
+    // (Terra Nova's are under a node of their own: MainTerraNova.AddTileChoices.)
+    private static Node2D TileChoice(Node2D screen, int tile) =>
+        screen.GetNodeOrNull<Node2D>($"Tile{tile}") ?? screen.GetNode<Node2D>($"{NovaChoices}/Tile{tile}");
 
     // A choice shows the tile's view on its Tile sprite (which draws nothing itself).
     private static void SetUpTileChoice(Node2D choice, Node2D view)
@@ -205,8 +207,8 @@ public partial class Main
         choice.GetNode<Sprite2D>("Tile").AddChild(view);
     }
 
-    private static int? TileChoiceUnder(Node2D screen, int count, Vector2 point) =>
-        Enumerable.Range(0, count)
+    private static int? TileChoiceUnder(Node2D screen, IEnumerable<int> tiles, Vector2 point) =>
+        tiles
             .Where(tile => Hit.IsOver(TileChoice(screen, tile).GetNode<Sprite2D>("Tile"), point))
             .Select(tile => (int?)tile)
             .FirstOrDefault();
@@ -217,17 +219,17 @@ public partial class Main
     // mini-expansion's tiles are dimmed without it.
     private void RenderTileSelects(GameState state)
     {
-        for (var tile = 0; tile < RoundTiles.Count; tile++)
+        foreach (int tile in AllRoundTiles)
         {
             Node2D choice = TileChoice(_roundTileSelect, tile);
-            choice.Visible = !state.ChosenRoundTiles.Contains(tile);
+            choice.Visible = InThisGame(state, RoundTiles.All[tile]) && !state.ChosenRoundTiles.Contains(tile);
             choice.Modulate = RoundTiles.All[tile].MiniExpansion && !state.Options.MiniExpansion ? UnchosenTint : Colors.White;
             choice.GetNode<Label>("OrderLabel").Text = "";
         }
-        for (var tile = 0; tile < PassTiles.Count; tile++)
+        foreach (int tile in AllPassTiles)
         {
             Node2D choice = TileChoice(_passTileSelect, tile);
-            choice.Visible = state.PassTileBank.IndexOf(tile) < 0;
+            choice.Visible = InThisGame(state, PassTiles.All[tile]) && state.PassTileBank.IndexOf(tile) < 0;
             choice.Modulate = PassTiles.All[tile].MiniExpansion && !state.Options.MiniExpansion ? UnchosenTint : Colors.White;
             choice.GetNode<Label>("OrderLabel").Text = "";
         }
@@ -248,28 +250,30 @@ public partial class Main
         {
             int index = round - 1;
             Node2D marker = _roundTileRow.GetNode<Node2D>($"Round{round}");
-            int? tile = round <= state.ChosenRoundTiles.Count ? state.ChosenRoundTiles[index] : -1;
+            // (Terra Nova: five rounds, and a square blank tile, shown as -2.)
+            int? tile = round <= state.ChosenRoundTiles.Count ? state.ChosenRoundTiles[index]
+                : round > state.Ruleset.Rounds ? null : state.Ruleset.Game == GameKind.TerraNova ? BlankSquareTile : -1;
             if (_roundTileShown[index] != tile) // the choice changed (e.g. undone during setup)
             {
                 if (_roundTileSprites[index] is Node2D old)
                 {
                     if (choosing && _roundTileShown[index] is int gone and >= 0)
                         FlyBackAndFree(old, TileChoice(_roundTileSelect, gone).GetNode<Node2D>("Tile"));
-                    else if (choosing && _roundTileShown[index] == -1 && tile >= 0)
+                    else if (choosing && _roundTileShown[index] is -1 or BlankSquareTile && tile >= 0)
                         FreeAfterSlide(old); // the blank stays under the tile flying in until it has landed
                     else
                         old.QueueFree();
                 }
                 _roundTileSprites[index] = null;
-                if (tile == -1)
+                if (tile is -1 or BlankSquareTile)
                 {
-                    _roundTileSprites[index] = new Sprite2D { Texture = Art.RoundTileTexture() }; // a blank round
+                    _roundTileSprites[index] = new Sprite2D { Texture = Art.RoundTileTexture(square: tile == BlankSquareTile) }; // a blank round
                     marker.AddChild(_roundTileSprites[index]);
                     marker.MoveChild(_roundTileSprites[index], 0); // under a tile flying back out
                 }
                 else if (tile is int chosen)
                 {
-                    _roundTileSprites[index] = RoundTileView.Create(chosen, endOfRound: round < Config.Rounds);
+                    _roundTileSprites[index] = RoundTileView.Create(chosen, endOfRound: round < state.Ruleset.Rounds);
                     marker.AddChild(_roundTileSprites[index]);
                     if (choosing)
                         FlyIn(_roundTileSprites[index], TileChoice(_roundTileSelect, chosen).GetNode<Node2D>("Tile"));

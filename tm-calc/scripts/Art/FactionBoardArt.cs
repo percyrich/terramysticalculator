@@ -21,6 +21,9 @@ public sealed record SlotRow(Rect2 Panel, Rect2 Cost, Rect2 Power, Rect2[] Slots
 // Where everything is on the building-slots board: its size, and a row per building kind.
 public sealed record BuildingSlotsLayout(Vector2 Size, IReadOnlyDictionary<PieceKind, SlotRow> Rows);
 
+// Which building board: the usual, the one with a special landscape's well, or Terra Nova's.
+public enum BoardVariant { Usual, Landscapes, TerraNova }
+
 // Parts of a faction board: the building slots, and the power bowls (see PowerBowls).
 // The building slots: a frame in the faction's colour round slate stone, and a parchment panel per building kind.
 // Stronghold (left) and sanctuary (right) on top; four trading posts (left) and three temples (right); eight
@@ -50,24 +53,35 @@ public static class FactionBoardArt
     };
 
     // The board in the faction's colour, at `scale` times its natural size (Layout's rectangles scale the same).
-    // landscapes: the variant with a well for the special landscape in the dwelling row (LandscapeLayout).
-    public static Texture2D BuildingSlots(Color frame, float scale = 1f, bool landscapes = false)
+    // variant: with a well for the special landscape in the dwelling row (LandscapeLayout), or Terra Nova's.
+    public static Texture2D BuildingSlots(Color frame, float scale = 1f, BoardVariant variant = BoardVariant.Usual)
     {
-        Vector2 size = LayoutFor(landscapes).Size * scale;
-        return IconArt.Cached(("building slots", frame, scale, landscapes),
-            () => IconArt.Rasterise(SvgText(frame, landscapes), new Vector2I(Mathf.RoundToInt(size.X), Mathf.RoundToInt(size.Y)), scale));
+        Vector2 size = LayoutFor(variant).Size * scale;
+        return IconArt.Cached(("building slots", frame, scale, variant),
+            () => IconArt.Rasterise(SvgText(frame, variant), new Vector2I(Mathf.RoundToInt(size.X), Mathf.RoundToInt(size.Y)), scale));
     }
 
-    public static BuildingSlotsLayout Layout => _layout ??= MakeLayout(false);
+    public static BuildingSlotsLayout Layout => _layout ??= MakeLayout(BoardVariant.Usual);
     private static BuildingSlotsLayout _layout;
 
     // With the Landscapes expansion: the dwelling row makes room for the landscape's well just before its power column.
     // The board keeps its size; the eight dwelling slots narrow (equally, only as far as needed) and close up, never
     // nearer than SlotGap.
-    public static BuildingSlotsLayout LandscapeLayout => _landscapeLayout ??= MakeLayout(true);
+    public static BuildingSlotsLayout LandscapeLayout => _landscapeLayout ??= MakeLayout(BoardVariant.Landscapes);
     private static BuildingSlotsLayout _landscapeLayout;
 
-    public static BuildingSlotsLayout LayoutFor(bool landscapes) => landscapes ? LandscapeLayout : Layout;
+    // Terra Nova: two palaces of equal width on top, the left one's row under Stronghold and the right one's under
+    // Sanctuary; trading posts; the "10 coins for a bridge" action where the temples are (Temple: a panel with no slots,
+    // cost or value); houses. The same outside size and rows as the usual board, so it sits in the same place.
+    public static BuildingSlotsLayout TerraNovaLayout => _terraNovaLayout ??= MakeLayout(BoardVariant.TerraNova);
+    private static BuildingSlotsLayout _terraNovaLayout;
+
+    public static BuildingSlotsLayout LayoutFor(BoardVariant variant) => variant switch
+    {
+        BoardVariant.Landscapes => LandscapeLayout,
+        BoardVariant.TerraNova => TerraNovaLayout,
+        _ => Layout,
+    };
 
     // ---------- Sizes (board pixels) ----------
 
@@ -79,8 +93,9 @@ public static class FactionBoardArt
 
     // ---------- The layout ----------
 
-    private static BuildingSlotsLayout MakeLayout(bool landscapes)
+    private static BuildingSlotsLayout MakeLayout(BoardVariant variant)
     {
+        bool landscapes = variant == BoardVariant.Landscapes, terraNova = variant == BoardVariant.TerraNova;
         // How big each building is drawn at LayoutUnit, with its outline's thickness.
         Vector2 SizeOf(PieceKind kind)
         {
@@ -134,11 +149,16 @@ public static class FactionBoardArt
             rows[kind] = new SlotRow(new Rect2(x, y, width, height), cost, power, slots, baseIncome, spare, landscape);
         }
         float rowY = inset;
-        Row(PieceKind.Stronghold, inset, rowY, leftWidth, RowHeight(big), 1, big.X);
-        Row(PieceKind.Sanctuary, inset + leftWidth + Gap, rowY, rightWidth, RowHeight(big), 1, big.X);
+        float topLeft = terraNova ? (inner - Gap) / 2 : leftWidth; // Terra Nova's palaces share the width equally
+        Row(PieceKind.Stronghold, inset, rowY, topLeft, RowHeight(big), 1, big.X);
+        Row(PieceKind.Sanctuary, inset + topLeft + Gap, rowY, inner - Gap - topLeft, RowHeight(big), 1, big.X);
         rowY += RowHeight(big) + Gap;
         Row(PieceKind.TradingPost, inset, rowY, leftWidth, RowHeight(mid), 4, mid.X);
-        Row(PieceKind.Temple, inset + leftWidth + Gap, rowY, rightWidth, RowHeight(mid), 3, mid.X);
+        var right = new Rect2(inset + leftWidth + Gap, rowY, rightWidth, RowHeight(mid));
+        if (terraNova)
+            rows[PieceKind.Temple] = new SlotRow(right, default, default, Array.Empty<Rect2>(), null, null); // the bridge action's panel
+        else
+            Row(PieceKind.Temple, right.Position.X, right.Position.Y, right.Size.X, right.Size.Y, 3, mid.X);
         rowY += RowHeight(mid) + Gap;
         Row(PieceKind.Dwelling, inset, rowY, inner, RowHeight(dwelling), 8, dwelling.X);
         rowY += RowHeight(dwelling);
@@ -147,9 +167,9 @@ public static class FactionBoardArt
 
     // ---------- Drawing ----------
 
-    private static string SvgText(Color frame, bool landscapes)
+    private static string SvgText(Color frame, BoardVariant variant)
     {
-        Vector2 size = LayoutFor(landscapes).Size;
+        Vector2 size = LayoutFor(variant).Size;
         float w = size.X, h = size.Y;
         var svg = new Svg(w, h);
         Color edge = frame.Luminance < 0.25f ? new Color("d6d0c8") : new Color("1b1b1b"); // a black frame gets light edges so it shows
@@ -160,7 +180,7 @@ public static class FactionBoardArt
         svg.Fill(new SvgPath().RoundRect(Frame - 1.5f, Frame - 1.5f, w - 2 * Frame + 3, h - 2 * Frame + 3, 12.5f), edge);
         IconArt.UiStone(svg, new SvgPath().RoundRect(Frame, Frame, w - 2 * Frame, h - 2 * Frame, 11), w, h);
 
-        foreach (SlotRow row in LayoutFor(landscapes).Rows.Values)
+        foreach (SlotRow row in LayoutFor(variant).Rows.Values)
         {
             // the panel: parchment; then its slots as wells and its power column as a lilac strip (the cost column
             // and the base income space are plain parchment)
@@ -170,7 +190,13 @@ public static class FactionBoardArt
             svg.Stroke(panel, new Color("7d683a"), 1.2f);
             foreach (Rect2 slot in row.Slots)
                 Well(svg, slot, 6, new Color("d8c38a"), new Color("6e5528", 0.75f));
-            Well(svg, row.Power, PowerWidth / 2, new Color("d9c6dc"), new Color("693c73", 0.55f));
+            if (!row.Power.HasArea())
+                continue; // Terra Nova's bridge action: nothing but the panel
+            // the value column: lilac for power, a pale green for Terra Nova's town value
+            if (variant == BoardVariant.TerraNova)
+                Well(svg, row.Power, PowerWidth / 2, new Color("cbd3c4"), new Color("3c553c", 0.6f));
+            else
+                Well(svg, row.Power, PowerWidth / 2, new Color("d9c6dc"), new Color("693c73", 0.55f));
             if (row.Landscape is Rect2 well)
                 Well(svg, well, well.Size.X / 2, new Color("d8c38a"), new Color("6e5528", 0.75f)); // round: the token is
         }
@@ -242,6 +268,10 @@ public static class FactionBoardArt
     public const float BackingBoardScale = 1.3f;
     private const float BackingWidth = 1400, FullBackingHeight = 600, CompactBackingHeight = 300;
     public const float PassColumnWidth = 120 + 2 * 12; // a pass tile's width, plus BackingMargin either side
+    // Terra Nova has no favours, so no section at the right: both backings end after the building board's right edge and
+    // the pass tile's column (the tile centred between the board and the frame); the compact parchment panel ends level
+    // with the building board.
+    public const float TerraNovaWidth = 1352, TerraNovaPassTileX = 1272;
     private static float TotalWidth => BackingWidth + PassColumnWidth;
 
     private const float BackingMargin = 12, BackingGap = 12, BackingRadius = 24, SectionRadius = 14, CompactRightWidth = 175;
@@ -255,8 +285,10 @@ public static class FactionBoardArt
     // Board: where the building board goes (full only, at BackingBoardScale); Strip: the parchment panel (compact only).
     public sealed record BackingParts(Vector2 Size, Rect2 Top, Rect2 Left, Rect2 Right, Rect2? Board, Rect2? Strip);
 
-    public static BackingParts BackingLayout(bool compact)
+    public static BackingParts BackingLayout(bool compact, GameKind game = GameKind.TerraMystica)
     {
+        bool terraNova = game == GameKind.TerraNova;
+        float totalWidth = terraNova ? TerraNovaWidth : TotalWidth;
         float m = Frame * BackingBoardScale + BackingMargin, g = BackingGap;
         Vector2 board = Layout.Size * BackingBoardScale;
         var boardRect = new Rect2((BackingWidth - board.X) / 2, FullBackingHeight - board.Y, board);
@@ -268,35 +300,37 @@ public static class FactionBoardArt
             // each side.
             top = new Rect2(top.Position.X + SectionShade, m, top.Size.X - 2 * SectionShade, stripY - g - m);
             float y = boardRect.Position.Y, h = FullBackingHeight - m - y, rightX = boardRect.End.X + g;
-            return new BackingParts(new Vector2(TotalWidth, FullBackingHeight), top,
-                new Rect2(m, y, boardRect.Position.X - g - m, h), new Rect2(rightX, y, BackingWidth - m - rightX, h), boardRect, null);
+            return new BackingParts(new Vector2(totalWidth, FullBackingHeight), top, new Rect2(m, y, boardRect.Position.X - g - m, h),
+                terraNova ? default : new Rect2(rightX, y, BackingWidth - m - rightX, h), boardRect, null);
         }
         var right = new Rect2(BackingWidth - m - CompactRightWidth, m, CompactRightWidth, CompactBackingHeight - 2 * m);
         // The parchment panel and the low section beside it keep to the top section's full width; the section itself is
         // narrower by SectionShade on each side, as the full one.
         float x = top.Position.X;
-        var strip = new Rect2(x, stripY, right.Position.X - g - x, CompactBackingHeight - stripY);
+        float stripEnd = terraNova ? boardRect.End.X : right.Position.X - g;
+        var strip = new Rect2(x, stripY, stripEnd - x, CompactBackingHeight - stripY);
         top = new Rect2(x + SectionShade, m, top.Size.X - 2 * SectionShade, stripY - g - m);
-        return new BackingParts(new Vector2(TotalWidth, CompactBackingHeight), top,
-            new Rect2(m, stripY, x - g - m, CompactBackingHeight - m - stripY), right, null, strip);
+        return new BackingParts(new Vector2(totalWidth, CompactBackingHeight), top,
+            new Rect2(m, stripY, x - g - m, CompactBackingHeight - m - stripY), terraNova ? default : right, null, strip);
     }
 
-    public static Texture2D Backing(Color frame, bool compact = false, float scale = 1f)
+    public static Texture2D Backing(Color frame, bool compact = false, float scale = 1f, GameKind game = GameKind.TerraMystica)
     {
-        Vector2 size = BackingLayout(compact).Size * scale;
-        return IconArt.Cached(("backing", frame, compact, scale),
-            () => IconArt.Rasterise(BackingSvg(frame, compact), new Vector2I(Mathf.RoundToInt(size.X), Mathf.RoundToInt(size.Y)), scale));
+        Vector2 size = BackingLayout(compact, game).Size * scale;
+        return IconArt.Cached(("backing", frame, compact, scale, game),
+            () => IconArt.Rasterise(BackingSvg(frame, compact, game), new Vector2I(Mathf.RoundToInt(size.X), Mathf.RoundToInt(size.Y)), scale));
     }
 
-    private static string BackingSvg(Color frame, bool compact)
+    private static string BackingSvg(Color frame, bool compact, GameKind game)
     {
-        BackingParts parts = BackingLayout(compact);
+        BackingParts parts = BackingLayout(compact, game);
         var svg = new Svg(parts.Size.X, parts.Size.Y);
         float f = Frame * BackingBoardScale;
         Framed(svg, new Rect2(Vector2.Zero, parts.Size), BackingRadius, frame, f,
             inside => IconArt.UiStone(svg, inside, parts.Size.X, parts.Size.Y));
         foreach (Rect2 r in new[] { parts.Top, parts.Left, parts.Right })
-            SunkenSection(svg, r);
+            if (r.HasArea())
+                SunkenSection(svg, r);
         if (parts.Strip is Rect2 strip)
             Framed(svg, strip, 18 * BackingBoardScale, frame, f, inside => svg.Fill(inside,
                 Paint.Linear(0, strip.Position.Y, 0, strip.End.Y, (0, new Color("f4e9c3")), (1, new Color("e2cf96")))));
